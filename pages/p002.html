@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 002 讲：初识 DeepSeek Harness：五种运行形态全景导览 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p002" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 002 讲 · 初识 DeepSeek Harness：五种运行形态全景导览</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 1 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+            <span class="tb-pill tb-pill-muted">📂 apps/cli/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/util/official-bundles/src</span>
+        </div>
+        <span class="module-number">002</span>
+        <h1 class="module-title">初识 DeepSeek Harness：五种运行形态全景导览</h1>
+        <p class="module-subtitle">一套插件底座如何同时变身为 Web 应用、桌面客户端、无头命令行、双语 SDK 与编辑器服务</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>同一款模块化底盘拼装出的轿车、越野车与工程车</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：同一款模块化底盘拼装出的轿车、越野车与工程车</h2>
+        <p>
+          走进现代汽车工厂，你会看到一条惊人的流水线：家用轿车、硬派越野车与无人工程车共享同一块模块化动力底盘。这块底盘统一集成了电池包、转向机、刹车系统与行车电脑，工厂只需在底盘上方扣上不同的车壳与方向盘，就能立刻交付给完全不同的使用场景。
+        </p>
+        <p>
+          DeepSeek Harness 采用了一模一样的底盘与车壳分离设计。模型连接、工具管线、沙盒隔离与会话账本全部封装在共享底盘 <code>@deepseek-ai/dsh-base</code> 中；在此之上叠加不同的形态包，就能拼装出五种官方运行形态，每种形态在架构里对应一份命名的 <span class="term" data-definition="Profile（运行形态配置）：存放在 $DSH_HOME/profiles 目录下的命名装配方案，声明按顺序叠加哪些功能包（Bundle）以及用户自定义补丁。">Profile（运行形态配置）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🌐</div>
+            <h4 class="pattern-title">Web 浏览器应用</h4>
+            <p class="pattern-desc">家用全景轿车：挂载本地服务端与全功能网页界面，支持多会话分栏、可视化审批弹窗与实时流式对话。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🖥️</div>
+            <h4 class="pattern-title">Desktop 桌面客户端</h4>
+            <p class="pattern-desc">精装旗舰座舱：基于 <span class="term" data-definition="Electron（跨平台桌面容器）：使用 Node.js 与 Chromium 内核打包原生桌面应用的框架，在 DSH 中独占管理预留的 desktop 形态目录。">Electron（桌面容器）</span> 签名打包独立运行时，复用整套 Web 能力并集成原生窗口与系统级桥接。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚡</div>
+            <h4 class="pattern-title">Headless 无头命令行</h4>
+            <p class="pattern-desc">极简场地赛车：省去图形界面与常驻端口，在终端接收一句话任务、跑完工具闭环、打印结果后立即干净退出，适合 <span class="term" data-definition="Headless（无头模式）：不启动图形窗口或常驻网页服务器，直接在命令行标准输入输出中单次执行任务并退出的自动化运行方式。">Headless（无头模式）</span> 脚本批处理。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">双语 SDK 编程底座</h4>
+            <p class="pattern-desc">工业动力总成：通过 <span class="term" data-definition="JSON-RPC（基于 JSON 的远程过程调用协议）：客户端与服务端通过标准化的 JSON 请求/响应消息通信，让不同编程语言都能操控同一个智能体底座。">JSON-RPC（远程调用协议）</span> 暴露标准服务接口，供 TypeScript 与 Python 业务代码以编程方式创建和驱动智能体。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🛠️</div>
+            <h4 class="pattern-title">ACP 编辑器自动化服务</h4>
+            <p class="pattern-desc">特种工程挂车：遵循 <span class="term" data-definition="ACP（Agent Client Protocol，智能体客户端协议）：面向代码编辑器与自动化宿主的标准通信协议，把智能体会话能力无缝嵌入外部 IDE 侧边栏。">ACP（智能体客户端协议）</span> 启动专用服务，让外部代码编辑器与自动化流水线直接接入智能体。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔑</div>
+          <div class="callout-content">
+            <strong class="callout-title">单一入口铁律：万车同钥匙</strong>
+            <p>无论你使用网页版、无头脚本还是 Python SDK，底层全部通过唯一的 <code>dsh</code> 命令行启动器挂载指定 Profile 启动；架构门禁脚本会严格拦截任何绕过 <code>dsh</code> 私自拼装应用的行为。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一条启动命令如何唤醒不同形态的智能体？</h2>
+        <p>
+          在 DeepSeek Harness 中，外壳层只负责「从哪里接收人类或外部程序的输入，以及把会话事件渲染到哪里」。点击下方架构图中的任意模块，查看共享底盘与五种上装车壳的具体分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">上装车壳层（Surface Bundles · 负责输入入口与输出呈现）</div>
+            <div class="arch-component" data-desc="dsh-web-app：监听 HTTP/WebSocket 连接，将浏览器点击与提问转交 Agent，并把会话流实时推送到网页卡片。">
+              <span class="arch-icon">🌐</span>
+              <span>dsh-web-app</span>
+            </div>
+            <div class="arch-component" data-desc="Desktop Host：Electron 宿主进程拉起内置 dsh 运行时并管理专属 $DSH_HOME/profiles/desktop，通过本地安全通道渲染完整 Web 界面。">
+              <span class="arch-icon">🖥️</span>
+              <span>Desktop Host</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-headless：直接读取命令行传入的任务文本送入智能体收件箱，在终端打印最终回复后自动回收进程退出。">
+              <span class="arch-icon">⚡</span>
+              <span>dsh-headless</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-sdk-app：启动 JSON-RPC 服务端，让 TypeScript 或 Python 客户端像调本地函数一样收发智能体消息。">
+              <span class="arch-icon">🔌</span>
+              <span>dsh-sdk-app</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-acp-app：将外部 IDE 编辑器的协议指令翻译为标准智能体调用，专供自动化与编辑器集成场景。">
+              <span class="arch-icon">🛠️</span>
+              <span>dsh-acp-app</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">模块化公共底盘（@deepseek-ai/dsh-base · 负责核心推理与执行闭环）</div>
+            <div class="arch-component" data-desc="dsh-agent-loop & dsh-llm：驱动多步思考循环，统一对接 DeepSeek 及各类模型适配器。">
+              <span class="arch-icon">🧠</span>
+              <span>主循环与模型层</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-tools & dsh-sandbox：维护作用域工具注册表，在操作系统沙盒与审批策略保护下执行文件读写和命令。">
+              <span class="arch-icon">🛡️</span>
+              <span>工具管线与沙盒</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-session：管理只追加写入的 SessionEvent 账本，任何上装车壳看到的对话历史都由这份账本投影而来。">
+              <span class="arch-icon">📒</span>
+              <span>持久化会话账本</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意车壳或底盘部件，查看它在整体数据流中的真实职责</div>
+        </div>
+
+        <p>
+          当你在终端敲下 <code>dsh headless "run the tests"</code> 时，外层启动器与内层应用插件如何交接棒？点击「下一步」追踪参数流转：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p002-cli","label":"1. 终端收到命令 dsh headless \"run the tests\"，首先交给 apps/cli 参数解析器"},
+          {"highlight":"flow-p002-boot","label":"2. 启动器识别出目标形态 profile=\"headless\"，其余参数原封不动打包进 args 数组","packet":true,"from":"p002-cli","to":"p002-boot"},
+          {"highlight":"flow-p002-base","label":"3. app-boot 按模板顺序先装入 dsh-base 底盘，再叠加上装包 dsh-headless，并通过 ctx.cmdlineArgs 注入剩余参数","packet":true,"from":"p002-boot","to":"p002-base"},
+          {"highlight":"flow-p002-app","label":"4. dsh-headless 插件读取 ctx.cmdlineArgs 拿到 \"run the tests\"，创建会话并驱动底盘跑完测试任务后请求退出","packet":true,"from":"p002-base","to":"p002-app"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p002-cli">
+              <div class="flow-actor-icon">⌨️</div>
+              <span>CLI 入口解析<br>(parseDshArgs)</span>
+            </div>
+            <div class="flow-actor" id="flow-p002-boot">
+              <div class="flow-actor-icon">📦</div>
+              <span>形态装配器<br>(profile-boot)</span>
+            </div>
+            <div class="flow-actor" id="flow-p002-base">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>共享底盘层<br>(dsh-base)</span>
+            </div>
+            <div class="flow-actor" id="flow-p002-app">
+              <div class="flow-actor-icon">🚀</div>
+              <span>上装应用插件<br>(dsh-headless)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察命令行参数如何穿透启动器直达应用插件</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看官方装机配方与两段式参数移交</h2>
+        <p>
+          打开官方包目录 <code>@deepseek-ai/dsh-official-bundles</code>，<code>PROFILE_TEMPLATES</code> 常量用短短十几行字典，就把出厂自带的五套 <span class="term" data-definition="Bundle（功能束/配置包）：一种标准的 npm 包分发格式，在 package.json 的 dsh.bundle 字段中指向一组 Cordis 配置补丁文件及其依赖插件。">Bundle（功能包）</span> 叠装配方写得清清楚楚：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/official-bundles/src/bundles.ts · L9–L26</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** The shipped profile templates auto-initialized on first use, by name. */</span></span>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">PROFILE_TEMPLATES</span>: Record&lt;<span class="code-keyword">string</span>, ProfileTemplate&gt; = {</span>
+<span class="code-line">  <span class="code-property">acp</span>: {</span>
+<span class="code-line">    <span class="code-property">bundles</span>: [<span class="code-string">'@deepseek-ai/dsh-base'</span>, <span class="code-string">'@deepseek-ai/dsh-acp-app'</span>],</span>
+<span class="code-line">  },</span>
+<span class="code-line">  <span class="code-property">web</span>: {</span>
+<span class="code-line">    <span class="code-property">bundles</span>: [<span class="code-string">'@deepseek-ai/dsh-base'</span>, <span class="code-string">'@deepseek-ai/dsh-web-app'</span>],</span>
+<span class="code-line">  },</span>
+<span class="code-line">  <span class="code-property">headless</span>: {</span>
+<span class="code-line">    <span class="code-property">bundles</span>: [<span class="code-string">'@deepseek-ai/dsh-base'</span>, <span class="code-string">'@deepseek-ai/dsh-headless'</span>],</span>
+<span class="code-line">  },</span>
+<span class="code-line">  <span class="code-property">sdk</span>: {</span>
+<span class="code-line">    <span class="code-property">bundles</span>: [<span class="code-string">'@deepseek-ai/dsh-base'</span>, <span class="code-string">'@deepseek-ai/dsh-sdk-app'</span>],</span>
+<span class="code-line">  },</span>
+<span class="code-line">  <span class="code-string">'sdk-minimal'</span>: {</span>
+<span class="code-line">    <span class="code-property">bundles</span>: [<span class="code-string">'@deepseek-ai/dsh-sdk-minimal'</span>],</span>
+<span class="code-line">  },</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释说明：首次运行某个内置形态名时，系统会自动按这份字典在本地初始化配置目录。</p>
+              <p class="tl">导出 <code>PROFILE_TEMPLATES</code> 映射表，键名就是你在命令行输入的形态名称。</p>
+              <p class="tl"><code>acp</code> 形态：先铺设公共底盘 <code>dsh-base</code>，再叠加上装包 <code>dsh-acp-app</code>。</p>
+              <p class="tl"><code>web</code> 形态：同样的公共底盘，换成浏览器应用上装包 <code>dsh-web-app</code>。</p>
+              <p class="tl"><code>headless</code> 形态：公共底盘配单次命令行执行器 <code>dsh-headless</code>。</p>
+              <p class="tl"><code>sdk</code> 形态：公共底盘配完整的 JSON-RPC 服务端包 <code>dsh-sdk-app</code>。</p>
+              <p class="tl">唯一的刻意例外 <code>'sdk-minimal'</code>：跳过庞大底盘，由单包显式声明最小闭环插件树，方便开发者嵌入极轻量宿主。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          既然五种形态接受的命令行参数千差万别（例如 Web 需要端口号，Headless 需要任务提示词），外层 <code>dsh</code> 启动器怎样避免跟所有上装包耦合？答案藏在 <code>apps/cli/src/args.ts</code> 的 <code>ProfileInvocation</code> 结构里：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 apps/cli/src/args.ts · L20–L30</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Boot a named profile and hand it the invocation's inner arguments. */</span></span>
+<span class="code-line"><span class="code-keyword">interface</span> <span class="code-function">ProfileInvocation</span> {</span>
+<span class="code-line">  <span class="code-property">mode</span>: <span class="code-string">'profile'</span></span>
+<span class="code-line">  <span class="code-property">profile</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Shipped template that replaces the named profile. */</span></span>
+<span class="code-line">  <span class="code-property">fromDefaultProfile</span>?: <span class="code-keyword">string</span> | <span class="code-keyword">undefined</span></span>
+<span class="code-line">  <span class="code-comment">/** Extra patch-list overlays applied after the profile's own layer, in argv order. */</span></span>
+<span class="code-line">  <span class="code-property">patches</span>: <span class="code-keyword">string</span>[]</span>
+<span class="code-line">  <span class="code-comment">/** Everything after the launcher's own flags, verbatim, for injected app plugins. */</span></span>
+<span class="code-line">  <span class="code-property">args</span>: <span class="code-keyword">string</span>[]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释一语道破：启动命名 Profile，并把属于内层应用的参数原样转交过去。</p>
+              <p class="tl">定义 <code>ProfileInvocation</code>（启动形态调用指令）数据结构。</p>
+              <p class="tl">标记当前调用模式为 <code>'profile'</code>（区别于仅打印配置的 <code>dump-config</code> 或插件管理模式）。</p>
+              <p class="tl"><code>profile</code>：要唤醒的形态名称（如 <code>web</code> 或 <code>headless</code>）。</p>
+              <p class="tl"><code>fromDefaultProfile</code>：可选参数，用于从出厂模板重置恢复自定义形态。</p>
+              <p class="tl"><code>patches</code>：命令行通过 <code>--patch</code> 临时追加的配置补丁文件路径列表。</p>
+              <p class="tl">最精妙的 <code>args</code> 字段：启动器遇到第一个自己不认识的参数就立刻停手，把后面所有字符一字不改地装进数组交给内层应用自己解析（连 <code>dsh web -h</code> 打印的都是 Web 专属帮助信息）。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：同源底盘带来的工程红利</h2>
+        <p>
+          很多团队在业务扩张时会把网页版、命令行工具和 SDK 拆成三个独立仓库各自维护，结果每加一个新工具或安全补丁都得改三遍代码，不同入口的行为还经常对不上。DeepSeek Harness 用「共享底盘 + 形态包 + 唯一启动器」彻底消除了这种分裂成本。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>一次开发，全形态同步生效</strong>
+              <p>只要把新能力挂载进 <code>dsh-base</code>，Web 页面、Desktop 客户端、Headless 脚本、双语 SDK 与 ACP 编辑器服务在同一秒全部获得该能力。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>Python SDK 同样复用真身引擎</strong>
+              <p>Python SDK 没有用 Python 把整套循环重写一遍；它的运行时安装包直接内嵌了对应平台的标准 <code>dsh</code> 可执行文件，默认拉起 <code>dsh --profile sdk</code> 通信，保证双语表现分毫不差。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">先动手热身：为业务需求挑选最匹配的运行形态</strong>
+            <p>把下方胶囊标签拖拽到对应的工程需求框内，点击「核对匹配」检验你的选型直觉：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p002">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="headless">headless（无头单次运行）</div>
+            <div class="dnd-chip" draggable="true" data-answer="web">web（浏览器全功能端）</div>
+            <div class="dnd-chip" draggable="true" data-answer="sdk">sdk（JSON-RPC 编程服务）</div>
+            <div class="dnd-chip" draggable="true" data-answer="acp">acp（编辑器协议服务）</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="headless">
+              <div class="dnd-zone-label">场景 A：在 GitHub Actions 持续集成流水线里自动扫描一次报错日志，输出总结后立刻释放机器</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="sdk">
+              <div class="dnd-zone-label">场景 B：公司现有的 Python 数据分析后台需要在代码里动态创建多轮智能体会话并读取结构化事件</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="web">
+              <div class="dnd-zone-label">场景 C：工程师在本机打开可视化对话工作台，边看实时流式输出边点击审批高危命令</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="acp">
+              <div class="dnd-zone-label">场景 D：将 DeepSeek Harness 作为后端智能体引擎直接接入支持标准客户端协议的外部代码编辑器</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p002')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p002')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p002">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="DeepSeek Harness 严格规定所有受支持的 Node 应用都必须通过命名 dsh Profile 启动，自定义组装通过新建 Profile 或追加有序 --patch 补丁完成；门禁脚本 verify-application-entrypoints 会直接拦截私自新建启动脚本的行为。"
+               data-explanation-wrong="回想一下「万车同钥匙」架构约束：私自编写独立启动脚本会绕过 Profile 配置合成、环境变量快照与安全退出机制，并被仓库门禁脚本直接拒绝。正确做法是基于官方 Profile 叠加 --patch 补丁文件。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 定制化应用接入</span>
+              <p>团队想做一个内部专用代码审查机器人，只需在标准无头形态的基础上替换默认系统提示词并加装一个内部工单插件。一位新同事提议在包目录里新建一个独立的 <code>my-bot-bin.ts</code> 脚本，在代码里手动 <code>new Context()</code> 把十几个插件硬编码挂载进去直接运行。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的架构准则，你该如何评审这个方案？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>赞同通过，独立脚本想怎么引包就怎么引包，最省事</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求他把底盘源码复制一份到新目录里直接修改默认配置</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>驳回私自建启动器的做法，指导他复用统一的 dsh 启动器，通过自定义 Profile 加有序 patch 补丁文件完成插件挂载与配置覆写</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="apps/cli/src/args.ts 专门关闭了外层默认拦截并启用透传选项：当指定了 web 形态时，后面的 --port 4000 和 --help 全部原封不动放进 ProfileInvocation.args 交给 Web 应用插件自己处理，实现启动器与各形态自有参数的彻底解耦。"
+               data-explanation-wrong="再看一眼 ProfileInvocation.args 的源码注释：启动器只认自己的 --profile 和 --patch 等少量标志，遇到后续参数会原样打包透传给挂载后的内层应用插件，由 Web 插件自己打印专属帮助说明。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 命令行透传排障</span>
+              <p>同事在终端执行 <code>dsh --profile web --help</code>，惊讶地发现屏幕上打印出了网页端专属的端口与监听地址参数说明，外层 CLI 的 <code>apps/cli/src/args.ts</code> 代码里却根本搜不到这些端口参数的名字。</p>
+            </div>
+            <h3 class="quiz-question">为什么外层启动器没有定义这些参数，却能精准打印出 Web 形态的专属帮助？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为终端自动联网去官方网站下载了一份最新帮助文档</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>外层启动器解析完 --profile web 后，将后续的 --help 原样放入 args 通过 ctx.cmdlineArgs 移交给内层 Web 启动插件自行解析并输出</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 内置了针对所有网页框架的自动参数猜测功能</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p002')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p002')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 002 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p001.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 001 讲</span>
+        <span class="tb-pager-title">大脑与躯干：为什么光有大语言模型干不了工程活？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p003.html">
+        <span class="tb-pager-dir">下一讲 · 第 003 讲 →</span>
+        <span class="tb-pager-title">打破特权内核：全插件框架 Cordis 的五个核心直觉</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 1 章 · 第 002 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

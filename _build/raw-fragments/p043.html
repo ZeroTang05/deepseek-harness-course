@@ -1,0 +1,367 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：跨越千里同步操控异地机械臂的达芬奇手术机器人</h2>
+        <p>
+          想象一台跨城远程外科手术：主刀医生坐在北京的主控台前观察高清视野、推动操纵杆，千里之外机房里的达芬奇机械臂毫秒级同步完成切开、缝合与止血。医生手里的操纵杆手感完全一致，无需为了异地手术重新学习另一套陌生的器械。
+        </p>
+        <p>
+          DeepSeek Harness 的 <code>ssh/</code> 家族正是这套跨城手术系统：智能体主循环、大模型通信与会话账本留在你的本地电脑，而文件读写、终端命令与沙盒隔离整套瞬移到远端 Linux 服务器。这一整套同属一台机器的路径、进程与权限坐标空间，在架构中称为<span class="term" data-definition="执行世界（Execution World）指文件系统身份、可执行程序查找、子进程工作目录与沙盒边界共同归属的同一台宿主机坐标空间。">执行世界（Execution World）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">连接底座：<code>dsh-ssh</code></h4>
+            <p class="pattern-desc">托管单条<span class="term" data-definition="OpenSSH 主控连接（ControlMaster）指通过 ssh -M 建立的一条持久化加密主隧道，后续多个数据流可复用同一条底层连接动态开辟独立通道。">OpenSSH 主控连接（ControlMaster）</span>，核验远端守护程序哈希指纹并维持心跳租约。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📂</div>
+            <h4 class="pattern-title">远端感官：<code>dsh-fs-ssh</code></h4>
+            <p class="pattern-desc">接管 <code>ctx.fs</code> 服务，在远端服务器就地解析符号链接、读取文件并执行带版本锁的原子修改。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🦾</div>
+            <h4 class="pattern-title">远端双手与紧箍咒：<code>subprocess-ssh</code> + <code>sandbox-ssh</code></h4>
+            <p class="pattern-desc">成对替换 <code>ctx.subprocess</code> 与 <code>ctx.sandbox</code>，在远端同一台机器上拉起受沙盒约束的子进程与交互终端。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">✨</div>
+          <div class="callout-content">
+            <strong class="callout-title">能力接缝（Capability Seam）的最高光时刻</strong>
+            <p>依靠<span class="term" data-definition="能力接缝（Capability Seam）将系统能力拆分为服务定义、服务提供者与上层消费者三层；消费者只依赖抽象服务定义，更换底层提供者时消费者零代码改动。">能力接缝（Capability Seam）</span>设计，上层的 <code>read_file</code>、<code>bash</code>、语言服务器（LSP）等工具消费者一行代码不用改，大模型也无需学习任何名为 <code>ssh_exec</code> 的专用工具，全套能力直接原样在远程服务器生效。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：控制流与数据流分离的双轨跨机接力</h2>
+        <p>
+          如果把进程的海量日志输出和启停管理指令挤在同一根管道里，一旦某个程序疯狂刷屏，取消指令和心跳包就会被堵死在半路。为此，<code>dsh-ssh</code> 将管理指令与进程输入输出拆成了两条互不阻塞的轨道。
+        </p>
+        <p>
+          点击下方架构图中的各个模块，查看本地控制面与远程执行世界的精确分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">本地宿主控制面（Local Harness Host）</div>
+            <div class="arch-component active" data-desc="上层工具消费者（Bash / FS Tools / LSP / PTC）：只调用标准的 ctx.fs、ctx.subprocess 与 ctx.sandbox 接口，完全感知不到底层网络传输细节。">
+              <span class="arch-icon">🧰</span>
+              <span>上层工具消费者</span>
+            </div>
+            <div class="arch-component" data-desc="三剑客 Provider（fs-ssh / subprocess-ssh / sandbox-ssh）：将本地服务调用翻译为结构化协议请求，并把远端错误码还原为统一的 FsError 或沙盒异常。">
+              <span class="arch-icon">🔄</span>
+              <span>SSH Providers 三剑客</span>
+            </div>
+            <div class="arch-component" data-desc="连接管家 SshConnection（ctx.ssh）：启动本地 ssh -M 主控进程，通过标准流收发管理 RPC，并通过 ssh -O forward 为每个流动态挂载本地临时 Unix Socket。">
+              <span class="arch-icon">🛰️</span>
+              <span>ctx.ssh 连接管家</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">远程服务器执行世界（Remote POSIX SSH Host）</div>
+            <div class="arch-component" data-desc="远端守护助手（SSH Helper）：预装在服务器上的受信任执行体，启动时向本地汇报自身 SHA-256 摘要，并监控心跳租约；一旦失联立即清剿残留进程。">
+              <span class="arch-icon">🛡️</span>
+              <span>SSH Helper 守护助手</span>
+            </div>
+            <div class="arch-component" data-desc="独立转发流（Authenticated Stream Sockets）：每个子进程的 stdin/stdout/stderr 与终端流各自走独立的 SSH 转发通道并做单流 TLS 鉴权，拥有独立流量窗口，刷屏绝不堵塞控制信令。">
+              <span class="arch-icon">🚄</span>
+              <span>独立鉴权数据流通道</span>
+            </div>
+            <div class="arch-component" data-desc="远端真实文件系统与内核沙盒：在文件真正所在的磁盘上解析软链接与权限，并用远端宿主支持的 Landlock、bwrap 或 Seatbelt 限制文件写入效果。">
+              <span class="arch-icon">🐧</span>
+              <span>远端磁盘与内核沙盒</span>
+            </div>
+          </div>
+          <div class="arch-description">上层工具消费者（Bash / FS Tools / LSP / PTC）：只调用标准的 ctx.fs、ctx.subprocess 与 ctx.sandbox 接口，完全感知不到底层网络传输细节。</div>
+        </div>
+
+        <p>
+          当模型发起一次远程命令执行时，<code>subprocess-ssh</code> 采用严谨的「先预约槽位、再接通管道、最后点火启动」两阶段握手。点击「下一步」观察完整数据流转：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p043-tool","label":"1. Bash 工具通过 sandbox-ssh 生成远端沙盒包裹参数，随后调用 ctx.subprocess.spawn() 请求启动进程"},
+          {"highlight":"flow-p043-sub","label":"2. SshSubprocessRuntime 立即同步返回本地 PassThrough 流句柄，并在后台发起两阶段远端建连","packet":true,"from":"p043-tool","to":"p043-sub"},
+          {"highlight":"flow-p043-ssh","label":"3. 发送 process.prepare 管理请求，向远端预约进程 ID 与各标准流的私有套接字坐标","packet":true,"from":"p043-sub","to":"p043-ssh"},
+          {"highlight":"flow-p043-helper","label":"4. 远端 SSH Helper 准备好监听端点并返回凭证，此时子进程尚未真正点火运行","packet":true,"from":"p043-ssh","to":"p043-helper"},
+          {"highlight":"flow-p043-ssh","label":"5. ctx.ssh 执行 ssh -O forward 建立独立转发隧道并完成单流 TLS 鉴权，接通全部输入输出管道","packet":true,"from":"p043-helper","to":"p043-ssh"},
+          {"highlight":"flow-p043-helper","label":"6. 管道就绪后发送 process.start 正式拉起远端进程；进程退出后排空尾流并经 process.done 回传退出码","packet":true,"from":"p043-ssh","to":"p043-helper"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p043-tool">
+              <div class="flow-actor-icon">💻</div>
+              <span>Bash 工具消费层<br>(Consumer)</span>
+            </div>
+            <div class="flow-actor" id="flow-p043-sub">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>远程子进程提供者<br>(subprocess-ssh)</span>
+            </div>
+            <div class="flow-actor" id="flow-p043-ssh">
+              <div class="flow-actor-icon">🔐</div>
+              <span>SSH 连接与流转发<br>(ctx.ssh)</span>
+            </div>
+            <div class="flow-actor" id="flow-p043-helper">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>远端守护助手<br>(SSH Helper)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍远程子进程的两阶段安全拉起</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：铁面哈希门禁与跨机接口透明接管</h2>
+        <p>
+          首先看 <code>dsh-ssh</code> 建立连接后的第一道安检源码。本地底座连上远端<span class="term" data-definition="远端守护助手（SSH Helper）是部署在目标 POSIX 服务器上的执行代理程序，必须与本地配置的 SHA-256 指纹完全匹配才允许建立会话。">远端守护助手（SSH Helper）</span>后，绝不轻信对方的文件名，当场核对协议版本与二进制哈希指纹：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/ssh/ssh/src/index.ts · L312–L319</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> hello = <span class="code-keyword">await</span> rpc.<span class="code-function">request</span>(<span class="code-string">'hello'</span>, {</span>
+<span class="code-line">      <span class="code-property">protocol</span>: SSH_PROTOCOL_VERSION, <span class="code-property">workspace</span>: <span class="code-keyword">this</span>.config.workspace, <span class="code-property">leaseMs</span>: <span class="code-keyword">this</span>.config.leaseMs,</span>
+<span class="code-line">      ...(bootstrapPath === <span class="code-keyword">undefined</span> ? {} : { bootstrapPath }),</span>
+<span class="code-line">    }, helloSchema, AbortSignal.<span class="code-function">timeout</span>(<span class="code-keyword">this</span>.config.requestTimeoutMs))</span>
+<span class="code-line">    <span class="code-keyword">if</span> (hello.hash !== <span class="code-keyword">this</span>.config.helperHash) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'SSH helper digest differs from the configured artifact'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (hello.kind !== launch.kind) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'SSH helper runtime differs from the configured launch kind'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (hello.bootstrapHash !== bootstrapHash) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'SSH PTC bootstrap digest differs from the configured artifact'</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.remote = hello</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">向刚启动的远端助手发出第一声握手请求 <code>'hello'</code>。</p>
+              <p class="tl">带上协议版本号、远端默认工作区路径与<span class="term" data-definition="租约时限（leaseMs）规定远端助手允许失联的最长毫秒数；本地定时发送心跳续期，超时未收到心跳则远端自动终止所有受管子进程。">租约时限（leaseMs）</span>。</p>
+              <p class="tl">如果部署了远程 PTC 脚本引导文件，把引导文件路径一并发过去校验。</p>
+              <p class="tl">用 <code>helloSchema</code> 严格校验返回字段，并套上连接超时硬上限。</p>
+              <p class="tl">第一道铁闸：远端实测的 SHA-256 摘要一旦与本地配置的 <code>helperHash</code> 不符，当场抛错拒连，防止远端程序版本错配或被篡改。</p>
+              <p class="tl">第二道铁闸：确认远端运行形态（独立可执行文件或 Node 脚本）与配置完全一致。</p>
+              <p class="tl">第三道铁闸：核对 PTC 引导脚本哈希，确保远程代码执行环境同样完整可信。</p>
+              <p class="tl">三重核验全部通过，正式记录远端身份坐标，允许插件进入就绪状态。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>dsh-fs-ssh</code> 如何接管文件系统服务，以及 <code>dsh-subprocess-ssh</code> 如何管理远程进程的完整生命周期：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/ssh/fs-ssh/src/index.ts · L16–L25</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export class</span> <span class="code-function">SshFileSystem</span> <span class="code-keyword">extends</span> FileSystem {</span>
+<span class="code-line">  <span class="code-keyword">static</span> <span class="code-property">inject</span> = [<span class="code-string">'ssh'</span>, <span class="code-string">'sandboxPolicy'</span>]</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">override get</span> <span class="code-function">sandboxMode</span>(): SandboxMode { <span class="code-keyword">return this</span>.ctx.sandboxPolicy.defaultMode }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">override async</span> <span class="code-function">resolve</span>(path: <span class="code-keyword">string</span>, opts?: { <span class="code-property">cwd</span>?: <span class="code-keyword">string</span>; <span class="code-property">signal</span>?: AbortSignal }): Promise&lt;FsTarget&gt; {</span>
+<span class="code-line">    <span class="code-keyword">return await this</span>.<span class="code-function">call</span>(<span class="code-string">'fs.resolve'</span>, { path, <span class="code-property">cwd</span>: opts?.cwd }, targetSchema, opts?.signal) <span class="code-keyword">as</span> FsTarget</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">override</span> <span class="code-function">processPath</span>(target: FsTarget): <span class="code-keyword">string</span> { <span class="code-keyword">return</span> <span class="code-function">String</span>(target.targetKey) }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>SshFileSystem</code> 直接继承抽象基类 <code>FileSystem</code>，对外暴露与本地文件插件一模一样的调用签名。</p>
+              <p class="tl">通过 Cordis 依赖注入声明需要 <code>ssh</code> 连接服务与 <code>sandboxPolicy</code> 沙盒策略服务。</p>
+              <p class="tl">空行分隔属性与方法定义。</p>
+              <p class="tl">同步汇报当前默认沙盒模式，供上层工具决策权限提示。</p>
+              <p class="tl">空行分隔核心路径解析方法。</p>
+              <p class="tl">重写 <code>resolve</code>：路径解析绝不在本地电脑猜结果，必须发往远端执行。</p>
+              <p class="tl">调用远端 <code>'fs.resolve'</code> 在文件真实所在的 Linux 磁盘上展开 <code>symlink/..</code>，保证符号链接语义丝毫不差。</p>
+              <p class="tl">闭合 <code>resolve</code> 方法。</p>
+              <p class="tl">空行分隔路径转换方法。</p>
+              <p class="tl"><code>processPath</code> 返回可供配对的 <code>subprocess-ssh</code> 直接使用的远端绝对路径；同时故意不覆盖 <code>processPathFromHostPath</code>，阻止任何代码把本机路径误当成远端路径。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/ssh/subprocess-ssh/src/index.ts · L274–L282</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">override</span> <span class="code-function">spawn</span>(spec: SubprocessSpawnSpec): SubprocessHandle {</span>
+<span class="code-line">    <span class="code-keyword">this</span>.lifetime.signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">    spec.signal?.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> handle = <span class="code-keyword">new</span> <span class="code-function">RemoteProcess</span>(<span class="code-keyword">this</span>.ctx.ssh, spec)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.live.<span class="code-function">add</span>(handle)</span>
+<span class="code-line">    <span class="code-keyword">void</span> handle.done.<span class="code-function">then</span>(() =&gt; handle.<span class="code-function">waitForExit</span>()).<span class="code-function">then</span>(() =&gt; handle.streamsClosed)</span>
+<span class="code-line">      .<span class="code-function">then</span>(() =&gt; { <span class="code-keyword">this</span>.live.<span class="code-function">delete</span>(handle) }).<span class="code-function">catch</span>(() =&gt; {})</span>
+<span class="code-line">    <span class="code-keyword">return</span> handle</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">重写同步的 <code>spawn</code> 接口：哪怕底层隔着跨国网络，也保持与本地子进程完全一致的同步返回体验。</p>
+              <p class="tl">若整个 SSH 子进程插件已进入卸载销毁流程，立即拒绝新进程启动。</p>
+              <p class="tl">若单次调用方的取消信号已触发，同样在发车前当场中止。</p>
+              <p class="tl">构造 <code>RemoteProcess</code>：内部预先建好内存缓冲管道，调用方立刻就能往 <code>stdin</code> 写数据，无需干等网络建连。</p>
+              <p class="tl">登记到存活集合 <code>this.live</code>，保证插件卸载时能逐一终止并等待确认。</p>
+              <p class="tl">严格串联三重收尾里程碑：主进程结束 <code>done</code> → 远端受管进程组全部退出 <code>waitForExit</code> → 转发流彻底关闭 <code>streamsClosed</code>。</p>
+              <p class="tl">只有三件事全部落停，才将句柄从存活账本中移除，杜绝后台孤儿进程泄漏。</p>
+              <p class="tl">立即把进程句柄交还给上层调用者。</p>
+              <p class="tl">闭合 <code>spawn</code> 方法。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：分布式执行世界的两条军规</h2>
+        <p>
+          把本地工具链无缝搬上远程服务器，最容易踩两个致命工程陷阱：一是「网络抖动时自作聪明静默重连重试」，二是「把本机和远程的组件混搭装配」。DeepSeek Harness 用两条硬核契约正面封死了这两类故障。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🚫</div>
+            <div>
+              <strong>断连绝不静默重放（Non-Reconnecting Session）</strong>
+              <p><code>SshConnection</code> 明确定义为单次不重连会话：一旦底层连接中断，正在执行的写文件或脚本结果处于未知状态，盲目重连重放极易造成重复扣款或二次删改。系统立即将所有挂起操作标为失效，如实向上层汇报未知结果，同时远端助手因收不到心跳在租约到期后自动清场。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧭</div>
+            <div>
+              <strong>部署配置垄断连接身份（Deployment-Owned Identity）</strong>
+              <p>目标主机别名、私钥配置、远端助手路径与 SHA-256 哈希全部锁死在宿主的 <code>cordis.yml</code> 部署配置中；大模型没有任何参数能篡改 SSH 目标机器，从根源消除模型私自连向外部未知主机的风险。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p043">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 动手配对：将 SSH 家族四个核心包拖入对应的能力槽位</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="pkg-ssh">dsh-ssh (ctx.ssh)</div>
+            <div class="dnd-chip" draggable="true" data-answer="pkg-fs">dsh-fs-ssh (ctx.fs)</div>
+            <div class="dnd-chip" draggable="true" data-answer="pkg-sub">dsh-subprocess-ssh (ctx.subprocess)</div>
+            <div class="dnd-chip" draggable="true" data-answer="pkg-sbx">dsh-sandbox-ssh (ctx.sandbox)</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="pkg-ssh">
+              <div class="dnd-zone-label">1. 校验远端 Helper 的 SHA-256 摘要、发送心跳续期并开辟独立转发流</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="pkg-fs">
+              <div class="dnd-zone-label">2. 在远端磁盘就地展开软链接路径并执行带版本校验的原子文件写入</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="pkg-sub">
+              <div class="dnd-zone-label">3. 通过 prepare / connectStream / start 流程管理远程进程与 PTY 终端生命周期</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="pkg-sbx">
+              <div class="dnd-zone-label">4. 在远端同一台宿主机上为命令行参数包裹文件读写隔离策略</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p043')">核对配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p043')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p043">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="执行世界（Execution World）要求路径解析、进程运行与沙盒包裹必须处于同一台宿主机。成对挂载 fs-ssh、subprocess-ssh 与 sandbox-ssh 后，所有绝对路径、软链接与沙盒边界全部统一指向该远程服务器。"
+               data-explanation-wrong="回想执行世界（Execution World）的一致性原则：本地磁盘与远程服务器拥有完全独立的文件树与内核环境，只有将 fs-ssh、subprocess-ssh 和 sandbox-ssh 成套挂载，文件工具与终端命令看到的才会是同一个世界。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 装配排障</span>
+              <p>一位同事在编写自定义 Profile 配置文件时，只把 <code>subprocess-local</code> 换成了 <code>subprocess-ssh</code>，却忘记替换 <code>fs-local</code> 和 <code>sandbox-local</code>。结果智能体用 <code>read_file</code> 读完代码后，一跑 <code>bash</code> 编译就报「找不到目录」。</p>
+            </div>
+            <h3 class="quiz-question">造成这一故障的根本架构原因及正确修复方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>大模型忘记在命令前手动加上 ssh 前缀，应在系统提示词里教模型手写 ssh 命令</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>OpenSSH 不支持同时运行读文件和跑命令，必须开启两个独立的 Agent 实例</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>破坏了执行世界坐标一致性（读的是本机硬盘、跑的是远端机器）；必须将 fs-ssh、subprocess-ssh 与 sandbox-ssh 成套配对挂载</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="非幂等副作用一旦发往远端，断连瞬间客户端无法确认远端是否已经执行完毕。当场失效挂起请求、如实报告结果未知，并依靠远端心跳租约（leaseMs）自动清剿残留进程，才能守住数据与状态安全底线。"
+               data-explanation-wrong="思考一下：如果一条包含文件修改或部署脚本的请求在收到回包前断网，底层悄悄重连并重新发一遍，极可能导致非幂等动作被重复执行两次！因此 SshConnection 坚持不自动重连重放。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 容错架构权衡</span>
+              <p>在跨公网连接远程开发机时，办公室 Wi-Fi 突然中断了 40 秒。团队讨论是否要给 <code>SshConnection.request()</code> 加上「断网自动重连并把刚才未收到回复的请求静默重发一遍」的逻辑。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的错误处理哲学，为什么源码坚决禁止这种静默重放？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 的 child_process 模块在语法上不支持再次启动 ssh 命令</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>断连时无法判断远端副作用是否已发生，静默重放会引发危险的重复变更；应立即使挂起操作失效、诚实上报未知结果，并由远端租约到期自动回收托管进程</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了强迫开发者每次遇到网络波动都重新编译一遍整个仓库</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p043')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p043')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

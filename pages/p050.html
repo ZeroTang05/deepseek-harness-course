@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 050 讲：工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p050" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 050 讲 · 工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 8 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/deliverables/tool-present/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/deliverables/workspace-changes/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/deliverables.md</span>
+        </div>
+        <span class="module-number">050</span>
+        <h1 class="module-title">工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码</h1>
+        <p class="module-subtitle">模型做完任务后如何把生成的关键产物清晰呈递给用户？拆解 tool-present 与变更快照实现</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>装修完工时的竣工验收清单与前后实拍对比册</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：装修完工时的竣工验收清单与前后实拍对比册</h2>
+        <p>
+          想象一支施工队刚给你家做完局部改造：全屋动了二十多处墙面、管线和插座，同时还专门为你制作了一份《全屋水电走向图.pdf》和《质保凭证.xlsx》。如果工长只丢下一句「活干完了」，你既找不到那两份关键成品文件，也搞不清施工队到底改了家里哪些角落。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，单轮对话结束时呈递给用户的全部工作成果统称为 <span class="term" data-definition="交付物（Deliverables）指智能体在单轮任务结束时向用户呈递的成果集合，由模型主动申报的关键文件清单与底座自动统计的工作区变更摘要两部分组成。">交付物（Deliverables）</span>。系统专门准备了「竣工验收清单」与「前后实拍对比册」两套互补机制，让每一次任务收尾都清晰透明。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📋</div>
+            <h4 class="pattern-title">竣工验收清单（tool-present）</h4>
+            <p class="pattern-desc">模型在文件定稿后主动调用 <code>present</code> 工具申报 1 到多个核心成品（如报表、幻灯片或独立文档）。文件留在原路径原地打开，零字节冗余拷贝。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📸</div>
+            <h4 class="pattern-title">全屋前后快照（Git Tree Snapshot）</h4>
+            <p class="pattern-desc"><code>workspace-changes</code> 插件在轮次开始与结束时各拍一张私密 <span class="term" data-definition="Git 工作树快照（Git Tree Snapshot）指借用独立的私密对象库与临时索引文件生成的目录树哈希，全程不触碰用户真实的 Git 暂存区与提交历史。">Git 工作树快照（Git Tree Snapshot）</span>，精准算出所有受管文件的净增删行数。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧷</div>
+            <h4 class="pattern-title">死角单点底片（Whole-File Capture）</h4>
+            <p class="pattern-desc">遇到 <code>.gitignore</code> 忽略文件或非 Git 目录时，底座在文件工具首次落笔修改前执行 <span class="term" data-definition="写前整文件捕获（Whole-File Capture）指在文件工具首次写入、编辑或删除某个路径前，先将修改前的原文件拷贝到会话临时目录留作比对基准。">写前整文件捕获（Whole-File Capture）</span>，确保监控无死角。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">只给人类看，绝不塞回模型上下文</strong>
+            <p>无论是 <code>deliverables/presented</code> 还是 <code>workspace/changes</code>，它们都属于 <span class="term" data-definition="仅记账事件（Log-Only Event）指写入会话事件账本供客户端界面渲染读取、但在拼装大模型请求时完全跳过的事件类型，零 Token 消耗。">仅记账事件（Log-Only Event）</span>。前端网页插件在回合末尾把它们渲染成精美的成品卡片与代码差异抽屉，大模型下一轮推理时丝毫不会被这些界面元数据干扰。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一轮任务从动工拍照到竣工呈递的全链路</h2>
+        <p>
+          当智能体在你的项目里既跑了脚本修改源码、又编辑了忽略配置、最后还导出一份汇总报告时，显式申报与隐式变更追踪两条流水线是如何严丝合缝配合的？
+        </p>
+        <p>
+          点击下方动画中的「下一步」，逐步观察一轮完整交付的生命周期：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p050-turn","label":"1. 顶层轮次开启（turn/start）：TurnRecorder 立即锁定当前工作目录，在私密临时库里拍下轮初 Git 树快照 before"},
+          {"highlight":"flow-p050-fs","label":"2. 文件工具准备改写某路径（fs/write-intent）：若该路径本轮首次被碰，先将原文件备份进临时 captures 目录并等待落盘","packet":true,"from":"p050-turn","to":"p050-fs"},
+          {"highlight":"flow-p050-present","label":"3. 模型完成任务后调用 present 工具：核验目标确为存在的常规文件后，在 tools/result 阶段写入 deliverables/presented 事件","packet":true,"from":"p050-fs","to":"p050-present"},
+          {"highlight":"flow-p050-rec","label":"4. 轮次收尾（agent/turn-stopping）：拍下轮末 Git 快照 after，合并 Git 未覆盖的捕获文件净变更，向日志追加轻量级 workspace/changes 事件","packet":true,"from":"p050-present","to":"p050-rec"},
+          {"highlight":"flow-p050-ui","label":"5. 前端界面收到事件通知：向宿主服务拉取变更汇总列表，用户点开某文件时再按需计算 Unified Diff 差异块展示！","packet":true,"from":"p050-rec","to":"p050-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p050-turn">
+              <div class="flow-actor-icon">🎬</div>
+              <span>轮次起点<br>(turn/start)</span>
+            </div>
+            <div class="flow-actor" id="flow-p050-fs">
+              <div class="flow-actor-icon">📝</div>
+              <span>写前拦截器<br>(fs/*-intent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p050-present">
+              <div class="flow-actor-icon">🎁</div>
+              <span>显式交付工具<br>(tool-present)</span>
+            </div>
+            <div class="flow-actor" id="flow-p050-rec">
+              <div class="flow-actor-icon">🔍</div>
+              <span>变更记录仪<br>(TurnRecorder)</span>
+            </div>
+            <div class="flow-actor" id="flow-p050-ui">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>宿主查询服务<br>(workspaceChanges)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍竣工清单与变更快照的协同流转</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的各个模块，查看它们在运行期的精确分工与存储边界：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">通道 A · 模型显式申报（packages/deliverables/tool-present）</div>
+            <div class="arch-component" data-desc="present 工具入口：校验会话处于打开的轮次中，逐一通过 lstat 与 stat 检查申报路径必须是真实存在的常规文件（拒绝目录或悬空软链），默认单次上限 maxFiles 为 8 个。">
+              <span class="arch-icon">🧰</span>
+              <strong>present Tool</strong>
+            </div>
+            <div class="arch-component" data-desc="pending WeakMap 暂存表：工具 execute 跑完先将待交付文件挂在执行句柄 exec 上；等外层 tools/result 确认本次调用未因中途取消或后置守卫变成错误结果后，才正式写入会话事件。">
+              <span class="arch-icon">⏳</span>
+              <strong>pending WeakMap</strong>
+            </div>
+            <div class="arch-component" data-desc="deliverables/presented 会话事件：持久化保存 { turn, callId, files }，即使重启宿主服务器，历史会话里的显式交付卡片依然可以从日志恢复显示。">
+              <span class="arch-icon">📒</span>
+              <strong>deliverables/presented</strong>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">通道 B · 底座自动追踪（packages/deliverables/workspace-changes）</div>
+            <div class="arch-component" data-desc="GitRunner 私密快照器：通过 GIT_INDEX_FILE 指向临时索引、将原仓库对象库挂载为只读 alternate，把新快照对象全部写入会话私密目录，绝不污染用户自己的 git status。">
+              <span class="arch-icon">🌿</span>
+              <strong>GitRunner 快照器</strong>
+            </div>
+            <div class="arch-component" data-desc="TurnRecorder 串行记录器：内部用一条 Promise 链（this.chain）把快照、写前捕获与轮末结算严格排队；工具执行前会 await recorder.settled()，杜绝边改文件边拍照的竞态撕裂。">
+              <span class="arch-icon">⛓️</span>
+              <strong>TurnRecorder 队列</strong>
+            </div>
+            <div class="arch-component" data-desc="ctx.workspaceChanges 宿主服务：对外提供 summary(sessionId, seq) 与按需 diff(sessionId, seq, index, signal) 两个接口；会话销毁（session/disposed）时自动清空内存记录并递归删除临时快照目录。">
+              <span class="arch-icon">🗂️</span>
+              <strong>workspaceChanges 服务</strong>
+            </div>
+          </div>
+
+          <div class="arch-description">👆 点击上方任意模块卡片，查看对应的源码职责与边界约束</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：两阶段交付落账与写前首次底片捕获</h2>
+        <p>
+          先看 <code>tool-present</code> 的收尾源码。为什么工具函数 <code>execute</code> 跑完时没有立刻往会话账本里写事件，偏偏借用 <span class="term" data-definition="弱引用映射（WeakMap）是键名必须为对象的特殊哈希表；一旦键对象不再被其他地方引用，垃圾回收器会自动清理对应条目，常用于挂载临时生命周期状态。">弱引用映射（WeakMap）</span> 等到 <code>tools/result</code> 信号触发才落账？我们逐行细看：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/deliverables/tool-present/src/index.ts · L96–L109</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      exec.signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">      pending.<span class="code-function">set</span>(exec, { <span class="code-property">session</span>: exec.agent.session, <span class="code-property">turn</span>: boundary.lastTurn, files })</span>
+<span class="code-line">      <span class="code-keyword">return</span> { <span class="code-property">turn</span>: boundary.lastTurn, files }</span>
+<span class="code-line">    },</span>
+<span class="code-line">  }))</span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'tools/result'</span>, (exec, result) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> delivery = pending.<span class="code-function">get</span>(exec)</span>
+<span class="code-line">    pending.<span class="code-function">delete</span>(exec)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (delivery === <span class="code-keyword">undefined</span> || result.isError) <span class="code-keyword">return</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> { session, turn, files } = delivery</span>
+<span class="code-line">    session.<span class="code-function">append</span>(<span class="code-string">'deliverables/presented'</span>, {</span>
+<span class="code-line">      turn, <span class="code-property">callId</span>: exec.callId, files,</span>
+<span class="code-line">    })</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">文件存在性校验全部跑完后，最后再检查一次取消信号；若用户刚点了停止则立即中断抛出。</p>
+              <p class="tl">把校验合格的交付包裹暂存进 <code>pending</code> 表，以本次工具执行上下文对象 <code>exec</code> 作为唯一钥匙。</p>
+              <p class="tl">向工具管线返回结构化输出（渲染为模型可见的 <code>Presented xxx</code> 确认文本）。</p>
+              <p class="tl">结束 <code>execute</code> 函数与工具定义注册。</p>
+              <p class="tl">监听全局工具管线最终结算事件 <code>tools/result</code>——此时所有后置校验与输出装配均已尘埃落定。</p>
+              <p class="tl">凭同一个 <code>exec</code> 对象引用取出刚才暂存的待交付记录，并立即从表中删除以释放引用。</p>
+              <p class="tl">核心护栏：若这不是一次 <code>present</code> 调用，或者最终结果标记了 <code>result.isError</code>（例如输出阶段被取消），直接放弃记账！</p>
+              <p class="tl">只有最终确认成功，才解构出所属会话、轮次号与规范化后的文件列表。</p>
+              <p class="tl">正式向会话日志追加 <code>deliverables/presented</code> 事件，带上 <code>callId</code> 与工具结果严格关联。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>workspace-changes</code> 中 <code>TurnRecorder.capture</code> 的实现。当模型在同一轮里连续三次修改同一个未被 Git 追踪的配置文件时，它怎样保证留住最原始的那张底片？
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/deliverables/workspace-changes/src/recorder.ts · L175–L184</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">capture</span>(<span class="code-property">path</span>: <span class="code-keyword">string</span>): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> state = <span class="code-keyword">this</span>.state</span>
+<span class="code-line">    <span class="code-keyword">void</span> <span class="code-keyword">this</span>.<span class="code-function">enqueue</span>(<span class="code-keyword">async</span> () =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (state.paths === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> absolute = <span class="code-keyword">await</span> <span class="code-function">canonicalPath</span>(path)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (state.captures.<span class="code-function">has</span>(absolute)) <span class="code-keyword">return</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> capture = <span class="code-keyword">await</span> <span class="code-function">captureFile</span>(absolute, <span class="code-function">join</span>(<span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">scratchDir</span>(), <span class="code-string">'captures'</span>), <span class="code-keyword">this</span>.env.maxFileBytes)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (capture !== <span class="code-keyword">undefined</span>) state.captures.<span class="code-function">set</span>(absolute, capture)</span>
+<span class="code-line">    })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明 <code>capture</code> 方法，在文件工具准备落笔修改目标路径前被钩子调用。</p>
+              <p class="tl">同步拍下当前活跃轮次状态 <code>this.state</code> 的局部引用，防止异步排队期间新轮次覆盖指针。</p>
+              <p class="tl">把捕获任务塞进串行队列 <code>this.enqueue</code>，确保排在轮初基线快照完成之后顺序执行。</p>
+              <p class="tl">如果轮初路径解析因异常未能就绪（<code>state.paths === undefined</code>），安全跳过本次捕获。</p>
+              <p class="tl">调用 <code>canonicalPath</code> 解析软链接并还原真实绝对路径，消除不同相对路径写法造成的重复键。</p>
+              <p class="tl">关键幂等锁：只要 <code>state.captures</code> 里已经存过这个路径，立刻直接返回，死死守住「轮初第一次修改前」的原始状态！</p>
+              <p class="tl">按 <code>maxFileBytes</code>（默认 2 MiB）上限读取原文件（若原文件尚不存在则记为 <code>absent</code>，超限则记为 <code>oversized</code>）。</p>
+              <p class="tl">捕获成功后存入当前轮次的 <code>captures</code> 字典，留待轮末与最终磁盘文件做净变更对比。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：账本极简主义与渐进式降级保护</h2>
+        <p>
+          细读 <code>deliverables</code> 子系统的两套代码，能提炼出三条极具实战价值的工程架构准则：
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>事件只存「门牌号」，重数据留给宿主按需服务</strong>
+              <p>一轮任务可能改动上百个源码文件。<code>workspace/changes</code> 事件在持久化日志里只存 <code>{ turn }</code> 一个数字，避免把几十兆的代码差异永久塞爆会话文件；详细摘要和 <span class="term" data-definition="统一差异块（Unified Diff Hunk）指把修改前后的文件按变更位置切分，上下各保留 3 行不变代码作为定位背景，并用 + 和 - 标注增删行的标准差异块。">统一差异块（Unified Diff Hunk）</span> 全部由宿主 <code>workspaceChanges</code> 在会话存活期内按需计算提供。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>净变更抵消（Net Changes Only）</strong>
+              <p>模型在探索过程中先新建了一个临时测试文件，调试完又亲手删掉了它。因为轮末对比看的是「轮初底片」与「轮末实况」的两端净差，这类中间折腾会自动抵消归零，绝不拿无效噪音打扰用户。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>双重防卡死阈值（字节上限 + 对比超时降级）</strong>
+              <p>单文件超过 <code>maxFileBytes</code>（2 MiB）直接标记 <code>oversized</code> 拒绝行级比对；即使在 2 MiB 以内，行对比耗时一旦超过 <code>diffTimeoutMs</code>（默认 100 毫秒），立即降级为 <code>coarse: true</code> 整文件替换展示，保证主进程事件循环永不卡顿。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 揪出代码隐患挑战：为什么第二次编辑后 Diff 统计变少了？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">
+            某位开发者模仿 DSH 手写了一个简化版写前捕获函数，结果发现：当模型在同一轮里先往配置文件加了 20 行、紧接着又微调了其中 1 行时，轮末变更卡片竟然只显示「新增 1 行」！请点击下方导致该 Bug 的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="异步队列串行化本身是正确的，问题不在这里。">
+              <span class="line-num">1</span>
+              <code>enqueue(async () =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="解析规范绝对路径可以消除软链接歧义，这一行没毛病。">
+              <span class="line-num">2</span>
+              <code>  const absolute = await canonicalPath(targetPath)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取当前磁盘内容生成备份快照的操作本身正常，想想什么时候不该再读？">
+              <span class="line-num">3</span>
+              <code>  const snapshot = await captureFile(absolute, scratchDir, maxBytes)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="缺少 if (state.captures.has(absolute)) return 幂等保护！无条件执行 set 会让第二次编辑前的中间态覆盖掉轮初真正的原始底片，导致第一次改动的 20 行在轮末对比时凭空消失。">
+              <span class="line-num">4</span>
+              <code>  if (snapshot) state.captures.set(absolute, snapshot) // 每次编辑前都直接写入</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合括号没有问题，往上看第 4 行的字典写入条件。">
+              <span class="line-num">5</span>
+              <code>})</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p050">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="present 工具提示词与实现明确规定：宿主通常在整轮结束后才展示交付卡片，且用户直接打开原路径上的当前文件。因此应在文件彻底定稿后再调用 present；若需在轮次中途停下来让用户先审阅再回答问题，直接在对话消息中附上文件链接更合适。"
+               data-explanation-wrong="回看 tool-present 的设计契约：present 不会拷贝文件内容快照，用户点开的是原路径的最新文件，且宿主界面往往等本轮结束才渲染交付物面板。半成品阶段过早调用既无快照意义，也无法保证用户在轮次中途立刻看见。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 工具使用时机决策</span>
+              <p>你正在调教一个自动写季度财务分析的智能体：它会先生成初稿 <code>report.xlsx</code>，接着跑自检脚本修正公式，全部核对无误后结束本轮对话并把报表交由用户查阅。</p>
+            </div>
+            <h3 class="quiz-question">智能体应该在哪个时机调用 <code>present</code> 工具最为稳妥？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>刚创建空白文件还没填数据时立刻调用，提前占好位置</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>等自检脚本修正完毕、确认 <code>report.xlsx</code> 处于最终定稿状态后再调用一次</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把整个生成目录的文件夹路径传给 <code>present</code> 批量打包交付</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="workspace/changes 日志事件仅保存 { turn } 序号，真正的变更摘要与临时快照副本由宿主内存中的 TurnRecorder 托管并在会话释放或进程重启时清理；而 deliverables/presented 将完整的文件路径与描述持久化在会话日志中，因此重启后显式交付卡片仍在，历史轮次的工作区变更卡片则不再显示。"
+               data-explanation-wrong="区分两条通道的持久化粒度：deliverables/presented 事件本身完整记录了 files 列表，重启后照常渲染；而 workspace/changes 事件只记录了 { turn }，具体文件摘要与 diff 存储在当前宿主内存与会话临时目录中，重启宿主后旧轮次不会重建变更卡片。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 线上现象排障</span>
+              <p>一位开发者昨天在 Web 界面完成了一轮重构并申报了一份架构文档，当时界面底部同时展示了「交付文件卡片」和「工作区变更文件列表」。今天他重启了本地 DSH 宿主进程并重新打开昨天的历史会话。</p>
+            </div>
+            <h3 class="quiz-question">此时他在昨天那轮历史对话末尾会看到什么现象？为什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两张卡片全部消失，因为所有交付物事件都不会写入磁盘会话文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两张卡片完整重现且能点开每一行历史 Diff，因为全量快照永久保存在会话日志里</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>显式申报的「交付文件卡片」照常显示，而昨天旧轮次的「工作区变更卡片」不再显示，因为变更摘要与快照仅由原宿主进程在会话存活期托管</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p050')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p050')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 050 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p049.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 049 讲</span>
+        <span class="tb-pager-title">二进制附件仓库 attachment：图片与文件的哈希寻址存储源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p051.html">
+        <span class="tb-pager-dir">下一讲 · 第 051 讲 →</span>
+        <span class="tb-pager-title">上下文瘦身术 compaction：逼近窗口上限时的摘要压缩与系统头重建</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 8 章 · 第 050 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

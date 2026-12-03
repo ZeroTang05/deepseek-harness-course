@@ -1,0 +1,351 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：给建筑巡检员配发能透视钢筋走向的超声波探测仪</h2>
+        <p>
+          如果只允许建筑巡检员用肉眼敲墙面，遇到名叫 <code>run()</code> 的开关，整栋大楼里有两百个同名标记，靠全文搜索只能挨个翻墙皮碰运气。一旦给巡检员配发一台超声波钢筋探测仪，轻轻贴在开关上就能瞬间顺着暗线定位到总配电箱的真实源头。
+        </p>
+        <p>
+          在大型代码仓库里，纯文本正则搜索（<code>grep</code>）看到的是扁平字符，而 <span class="term" data-definition="LSP（Language Server Protocol，语言服务器协议）是由微软发起的行业通用标准，让任何编辑器或智能体都能通过统一消息格式向各门语言的编译器询问类型、定义与引用关系。">LSP（语言服务器协议）</span> 背后站着真正的编译器前端与<span class="term" data-definition="抽象语法树（AST，Abstract Syntax Tree）是编译器将源代码解析成的树状语法与作用域结构，能精确区分不同模块里的同名变量与接口实现。">抽象语法树（AST）</span>引擎。DeepSeek Harness 把这台「代码超声波探测仪」拆成三层干净的包协作交付：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧭</div>
+            <h4 class="pattern-title">dsh-lsp · 语义路由接缝</h4>
+            <p class="pattern-desc">注册各语言后端并按文件最终扩展名（如 <code>.ts</code>、<code>.py</code>）自动分发查询，绝不暴露杂乱的底层协议细节。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔌</div>
+            <h4 class="pattern-title">dsh-lsp-stdio · 进程池桥接器</h4>
+            <p class="pattern-desc">按工作区按需拉起语言服务器子进程，通过<span class="term" data-definition="标准输入输出（stdio，Standard Input/Output）指操作系统进程自带的 stdin 写入管道和 stdout 读取管道，本地子进程间无需开放网络端口即可高速收发字节流。">标准输入输出（stdio）</span>收发定长报文并串行管理生命周期。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">👁️</div>
+            <h4 class="pattern-title">dsh-tool-lsp · 智能体探测手柄</h4>
+            <p class="pattern-desc">把人类与模型习惯的「从 1 开始的行列号」换算成协议底层的「从 0 开始坐标」，并裁剪控制返回条数防爆上下文。</p>
+          </div>
+        </div>
+
+        <p>
+          底座刻意将模型可用的探测动作收敛为以下 4 个只读语义查询，兼顾精准度与安全性：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">goToDefinition</span>
+            <span class="badge-desc">跳转到定义：穿过层层重导出与别名，直达符号声明的源文件路径与精确行列。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">findReferences</span>
+            <span class="badge-desc">查找全部引用：在全工作区找出所有真正调用该符号的位置（固定包含声明处，防止漏改源头）。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">goToImplementation</span>
+            <span class="badge-desc">跳转到具体实现：面对抽象接口或基类方法时，一键定位所有具体的实现类代码。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">hover</span>
+            <span class="badge-desc">悬停类型透视：就像鼠标停在 IDE 变量上一样，即时读取编译器推导出的完整类型签名与文档注释。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、架构与数据流：从一次光标查询到子进程管道往返</h2>
+        <p>
+          语言服务器通常是重量级常驻进程（例如 TypeScript 的 <code>tsserver</code> 或 Python 的 <code>pyright</code>）。每次查询都重启进程会慢得无法忍受，而长期不关又怕读到过期代码——点击下方架构图中的各个模块，看看 DSH 如何兼顾复用速度与实时准确度：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">模型交互层（Model-Facing Tool）</div>
+            <div class="arch-component active" data-desc="tool-lsp：校验会话工作区根目录，将模型传入的 1-based 行列号减 1 转为 0-based UTF-16 坐标，并在返回时最多保留 100 条位置、16000 字符上限。">
+              <span class="arch-icon">🎯</span>
+              <strong>tool-lsp</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">能力接缝层（Capability Seam · ctx.lsp）</div>
+            <div class="arch-component" data-desc="Lsp 路由表：提取查询文件的最终后缀（如 Foo.TS 归一化为 .ts），原子校验多插件后缀冲突，与注册先后顺序彻底无关。">
+              <span class="arch-icon">🔀</span>
+              <strong>Lsp 扩展名路由器</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">标准输入输出宿主层（Stdio Provider · dsh-lsp-stdio）</div>
+            <div class="arch-component" data-desc="LocalLspProvider：按「Provider ID + 规范化工作区」惰性单飞（Single-flight）池化进程，首次查某语言才真正拉起对应服务器。">
+              <span class="arch-icon">🏊</span>
+              <strong>工作区实例池</strong>
+            </div>
+            <div class="arch-component" data-desc="LspInstance：内部维护串行 Promise 队列，每次查询通过 ctx.fs 读取最新源码，执行 didOpen → 语义请求 → didClose 瞬态三步曲。">
+              <span class="arch-icon">🔄</span>
+              <strong>瞬态文档同步队列</strong>
+            </div>
+            <div class="arch-component" data-desc="MessageDecoder / encodeMessage：严格按照 Content-Length 字节头切分与拼装 JSON-RPC 数据帧，拦截超过 16MB 的异常包保护内存。">
+              <span class="arch-icon">📦</span>
+              <strong>定长报文编解码器</strong>
+            </div>
+          </div>
+          <div class="arch-description">tool-lsp：校验会话工作区根目录，将模型传入的 1-based 行列号减 1 转为 0-based UTF-16 坐标，并在返回时最多保留 100 条位置、16000 字符上限。</div>
+        </div>
+
+        <p>
+          再点击下方动画的「下一步」，亲眼观察一次 <code>goToDefinition</code> 请求如何在管道中完成<span class="term" data-definition="瞬态文档同步（Transient Document Sync）指每次查询前把磁盘最新全文通过 didOpen 推给语言服务器，拿到查询结果后立刻发送 didClose 关闭内存副本，无需复杂的增量文件监听也能保证每次看到的都是最新代码。">瞬态文档同步（Transient Document Sync）</span>：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p047-tool","label":"1. 模型调用 lsp 工具查 src/index.ts 第 12 行第 5 列，tool-lsp 将坐标换算为 { line: 11, character: 4 }"},
+          {"highlight":"flow-p047-seam","label":"2. ctx.lsp 提取后缀 .ts，命中已注册的 TypeScript 提供者并附上 languageId: \"typescript\"","packet":true,"from":"p047-tool","to":"p047-seam"},
+          {"highlight":"flow-p047-pool","label":"3. lsp-stdio 通过 ctx.fs 校验文件未越出工作区且小于 4MB，从连接池复用（或首次拉起）语言服务器实例","packet":true,"from":"p047-seam","to":"p047-pool"},
+          {"highlight":"flow-p047-server","label":"4. 实例发送 textDocument/didOpen 推送最新源码，紧跟发送 textDocument/definition 语义请求","packet":true,"from":"p047-pool","to":"p047-server"},
+          {"highlight":"flow-p047-pool","label":"5. 语言服务器返回精准 URI 与起止范围，实例在 finally 块发送 textDocument/didClose 清理现场","packet":true,"from":"p047-server","to":"p047-pool"},
+          {"highlight":"flow-p047-tool","label":"6. 结果回传到 tool-lsp，被格式化为简洁的相对路径与 1-based 行列号交还给大模型！","packet":true,"from":"p047-pool","to":"p047-tool"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p047-tool">
+              <div class="flow-actor-icon">🎯</div>
+              <span>模型工具<br>(tool-lsp)</span>
+            </div>
+            <div class="flow-actor" id="flow-p047-seam">
+              <div class="flow-actor-icon">🔀</div>
+              <span>路由接缝<br>(ctx.lsp)</span>
+            </div>
+            <div class="flow-actor" id="flow-p047-pool">
+              <div class="flow-actor-icon">🔌</div>
+              <span>桥接实例<br>(LspInstance)</span>
+            </div>
+            <div class="flow-actor" id="flow-p047-server">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>语言服务器<br>(Stdio Process)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪超声波语义查询全链路</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：闭合操作契约、后缀路由与定长帧编码</h2>
+        <p>
+          先看 <code>packages/lsp/lsp/src/types.ts</code> 最开头的契约定义——没有留任何万能后门，只有四个编译期锁死的操作名与精确到 <span class="term" data-definition="UTF-16 码元偏移（UTF-16 Code-Unit Offset）是 JavaScript 字符串与 LSP 协议默认采用的列号计量单位：普通英文字母和常见汉字占 1 个单位，部分 Emoji 表情占 2 个单位。">UTF-16 码元偏移</span> 的坐标结构：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/lsp/lsp/src/types.ts · L17–L25</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">LspOperation</span> = <span class="code-string">'goToDefinition'</span> | <span class="code-string">'findReferences'</span> | <span class="code-string">'goToImplementation'</span> | <span class="code-string">'hover'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** A zero-based UTF-16 cursor coordinate, matching the LSP wire convention. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">LspPosition</span> {</span>
+<span class="code-line">  <span class="code-comment">/** Zero-based line. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">line</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">  <span class="code-comment">/** Zero-based UTF-16 code-unit offset within the line. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">character</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">闭合联合类型 <code>LspOperation</code>：未来若要新增第 5 种操作，TypeScript 编译器会强制所有后端与渲染层同步补齐分支。</p>
+              <p class="tl"><code>LspPosition</code> 在内部接缝层统一采用从 0 起算的行列号，与底层协议保持一致；面向模型的「加 1 / 减 1」转换全部收口在最外层工具中完成。</p>
+              <p class="tl"><code>line</code> 与 <code>character</code> 全部标记为 <code>readonly</code>，杜绝跨层传递时被意外原地修改。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/lsp/lsp/src/index.ts</code> 中极简却滴水不漏的 <code>query</code> 分发方法：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/lsp/lsp/src/index.ts · L154–L160</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">query</span>(request: LspQueryRequest, signal?: AbortSignal): Promise&lt;LspQueryResult&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> route = <span class="code-keyword">this</span>.routes.<span class="code-function">get</span>(<span class="code-function">finalExtension</span>(request.filePath))</span>
+<span class="code-line">    <span class="code-keyword">if</span> (route === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">LspError</span>(<span class="code-string">`no LSP provider handles "${request.filePath}"`</span>, <span class="code-string">'LSP_UNAVAILABLE'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> route.provider.<span class="code-function">query</span>({ ...request, <span class="code-property">languageId</span>: route.languageId }, signal)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收归一化请求与可选的取消信号 <code>AbortSignal</code>（工具超时即可随时掐断长耗时分析）。</p>
+              <p class="tl">调用 <code>finalExtension</code> 提取小写末尾扩展名（例如 <code>foo.d.ts</code> 精准取出 <code>.ts</code>），O(1) 查哈希表定位路由。</p>
+              <p class="tl">若该后缀未配置语言服务器（如查了 <code>.md</code> 文件），立即抛出稳定错误码 <code>LSP_UNAVAILABLE</code>，让模型平滑改用普通文本搜索。</p>
+              <p class="tl">把路由表绑定的 <code>languageId</code> 拼进请求，转交给对应语言后端执行。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后打开 <code>packages/lsp/lsp-stdio/src/framing.ts</code>，看标准输入输出管道如何封装一条 <span class="term" data-definition="JSON-RPC 是一种轻量级远程调用协议，用包含 jsonrpc、id、method、params 字段的 JSON 对象表达一次请求或通知。">JSON-RPC</span> 报文：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/lsp/lsp-stdio/src/framing.ts · L21–L25</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">encodeMessage</span>(message: <span class="code-keyword">unknown</span>): Buffer {</span>
+<span class="code-line">  <span class="code-keyword">const</span> body = Buffer.<span class="code-function">from</span>(JSON.<span class="code-function">stringify</span>(message), <span class="code-string">'utf8'</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> header = Buffer.<span class="code-function">from</span>(<span class="code-string">`Content-Length: ${body.length}\r\n\r\n`</span>, <span class="code-string">'ascii'</span>)</span>
+<span class="code-line">  <span class="code-keyword">return</span> Buffer.<span class="code-function">concat</span>([header, body])</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">先将消息序列化为 UTF-8 <code>Buffer</code>——注意这里必须先转字节再量长度，一旦中文占 3 字节，按字符数算长度就会导致整个管道粘包错位！</p>
+              <p class="tl">用纯 ASCII 拼出标准协议头 <code>Content-Length: 字节数\r\n\r\n</code>。</p>
+              <p class="tl">合并头尾一次性写入子进程 <code>stdin</code>，干净利落。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：跨执行世界的工业级稳健细节</h2>
+        <p>
+          把本地玩具级脚本升级为生产级智能体底座，差距全藏在边界异常治理上。在 <code>lsp-stdio</code> 源码里，有三处极易被忽略却至关重要的架构深思：
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🔬</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么握手时故意传 <code>processId: null</code>？</strong>
+            <p>很多开源客户端习惯把当前 Node 宿主进程的 <code>process.pid</code> 传给语言服务器，让服务器在宿主挂掉时自杀。但在 DSH 中，<code>ctx.subprocess</code> 可能运行在隔离沙盒、Docker 容器甚至远程 SSH 机器上！如果在远程机器上传了本地宿主的 PID，语言服务器就会去监控远程机器上一个毫不相干的陌生进程，甚至误触发提前退出。传 <code>null</code> 并由插件生命周期显式管控销毁，才真正做到了本地与远程同一套代码无缝运行。</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p047">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-2)">🧩 拖拽配对：把工程痛点与 DSH 的源码级解法连起来</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">将上方的四个机制胶囊，拖入下方对应的工程痛点槽位中：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="atomic-reg">全量预检原子注册（All-or-Nothing）</div>
+            <div class="dnd-chip" draggable="true" data-answer="transient-sync">didOpen → 查询 → didClose 瞬态同步</div>
+            <div class="dnd-chip" draggable="true" data-answer="byte-cap">64KB 报头上限与 16MB 消息体积封顶</div>
+            <div class="dnd-chip" draggable="true" data-answer="fs-contains">ctx.fs.contains 工作区边界核验</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="transient-sync">
+              <div class="dnd-zone-label">痛点 1：工具刚在磁盘上改完代码，不依赖慢速文件监听器也要让语言服务器立刻读到最新全文</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="byte-cap">
+              <div class="dnd-zone-label">痛点 2：异常或失控的语言服务器往 stdout 疯狂吐乱码，防止把宿主 Node 进程内存撑爆</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="atomic-reg">
+              <div class="dnd-zone-label">痛点 3：某插件声明了 5 个后缀但第 5 个与现有插件冲突，确保前 4 个后缀也不会残留在路由表里</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="fs-contains">
+              <div class="dnd-zone-label">痛点 4：防止模型传入 <code>../../etc/passwd</code> 借语言服务器读取工作区之外的敏感文件</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p047')">核对配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p047')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p047">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="答对了！在 tool-lsp 的系统提示词指导与架构设计中，普通关键词定位直接用轻量快速的 grep/read；只有当同名函数满天飞、重载消歧或重构前必须确认全部精确引用与实现类时，才动用编译器级的 lsp 工具。"
+               data-explanation-wrong="回想 tool-lsp 注入的系统提示词：Use search/read for ordinary navigation. Use lsp when textual matches are ambiguous or before a change requires precise definitions, implementations, or references。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 工具选型与提示词策略</span>
+              <p>你在调优智能体重构大型 TypeScript 项目的表现，发现项目里有 40 个不同的类都定义了名为 <code>dispose()</code> 的方法，模型用全文搜索翻了十几个文件已经晕头转向。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>tool-lsp</code> 的设计定位，模型何时最该动用这台「超声波探测仪」？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>当纯文本匹配存在同名歧义，或修改接口前必须精准锁定某一个符号的定义、具体实现类与全量调用点时</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把所有查看 README 文档和 JSON 配置文件的操作全部改用 lsp 工具执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用 lsp 工具直接向语言服务器发送代码格式化保存请求来自动改写磁盘文件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="非常敏锐！JavaScript 的 String.length 统计的是 UTF-16 字符单元数，而 LSP 协议头 Content-Length 严格要求填 UTF-8 字节长度（Buffer.length）。一旦报文含中文或特殊符号，字符数小于字节数会导致接收端提前截断 JSON，后续整条数据流全部错位报 LSP_PROTOCOL_ERROR！"
+               data-explanation-wrong="对比一下 encodeMessage 源码：它先把 JSON 转成 UTF-8 Buffer 再读取 body.length。在 UTF-8 编码下一个汉字占 3 个字节，但在字符串 .length 中只算 1，混用会导致数据包边界彻底错乱。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 协议层排障实战</span>
+              <p>一位同事手写了一个简化版 LSP 客户端，发送报文时写了 <code>const json = JSON.stringify(msg); stdin.write(`Content-Length: ${json.length}\r\n\r\n${json}`)</code>。测试纯英文路径时一切正常，一旦查询包含中文注释的源文件就立刻报 JSON 解析失败。</p>
+            </div>
+            <h3 class="quiz-question">结合本讲精读的 <code>framing.ts</code> 源码，引发该故障的根本原因是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>LSP 协议先天不支持在源码注释中出现任何非英文字母</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>Content-Length 必须填写 UTF-8 编码后的字节长度（Buffer.byteLength），误填字符串字符长度会导致含中文报文被半途截断粘包</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>标准输入输出管道每次最多只能传输 128 个字节</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p047')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p047')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

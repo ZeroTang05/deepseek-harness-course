@@ -1,0 +1,319 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：把易融化的冰雕提前翻模铸成青铜母模</h2>
+        <p>
+          写过 <span class="term" data-definition="TypeScript 是带静态类型系统的 JavaScript 超集，开发阶段帮程序员检查字段拼写与参数类型。">TypeScript</span> 的人都会遇到一个头疼现象：你在代码里精心写了厚厚一叠接口类型，可一旦编译成 JavaScript 真正跑起来，这些类型信息就像阳光下的冰雕一样彻底融化消失了。这种机制在编译器领域叫作<span class="term" data-definition="类型擦除（Type Erasure）指编译器在生成目标运行代码时把静态类型声明全部剥离，导致程序在运行阶段无法直接读取原本的类型结构。">类型擦除（Type Erasure）</span>。
+        </p>
+        <p>
+          然而智能体运行底座在真正运转时，恰恰最需要看清每一处结构细节：前端发来的网络数据包合不合法？大模型要读的工具参数表长什么样？如果靠程序员手动抄写第二份校验规则，两份代码迟早会出现偏差。
+        </p>
+        <p>
+          DeepSeek Harness 给出的解法就是 <code>typert</code>（Type Runtime，运行时类型系统）——<strong>赶在冰雕融化前的编译阶段，用精密翻模机把 TypeScript 类型结构提取出来，直接铸造成永久保留细节的青铜母模</strong>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧊</div>
+            <h4 class="pattern-title">易融化的源码冰雕</h4>
+            <p class="pattern-desc">业务包里编写的 TypeScript 接口、方法签名与 <span class="term" data-definition="JSDoc 是写在源码 /** ... */ 注释块里的结构化文档说明，用于标注函数用途、参数含义与返回值约束。">JSDoc（源码文档注释）</span>，原本只在编辑器与编译检查阶段存在。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔥</div>
+            <h4 class="pattern-title">编译期精密翻模机</h4>
+            <p class="pattern-desc"><code>typert/generator</code> 调用编译器语义分析，把复杂的类型引用织成一张不依赖编译器的<span class="term" data-definition="类型图（Type Graph）是把接口、联合类型、数组、泛型引用表示为节点与有向边的结构化数据图，方便生成器遍历输出校验代码。">类型图（Type Graph）</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏺</div>
+            <h4 class="pattern-title">永久定型的青铜母模</h4>
+            <p class="pattern-desc">自动吐出可执行的 <span class="term" data-definition="Zod 是 TypeScript 生态主流的运行时数据校验库，能在程序运行期间校验未知 JSON 是否符合预期结构。">Zod（运行时校验器）</span>工厂、服务反射目录与远程调用说明书，统一装进运行时注册表 <code>ctx.typert</code>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">零手写胶水代码的秘密起点</strong>
+            <p>有了这尊青铜母模，业务开发者只需专注写一份干净的 TypeScript 类型与注释；网络网关校验、工具 Schema 投影、插件文档目录全部由母模自动衍生，彻底消灭双份维护。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从一行源码类型到运行时注册表的铸造之旅</h2>
+        <p>
+          <code>typert</code> 体系由三个职责分明的子包接力运转：编译期生成包、跨端共享协议包、以及轻巧的运行时注册表包。打包工具 <code>tsdown</code> 启动时，生成任务还会在独立的后台工作线程（Worker Thread）中并行分析，丝毫不耽误主线程打包速度。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，观察一行 TypeScript 类型如何一步步化身运行时护栏：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p077-src","label":"1. 业务开发者在源码包里编写标准 TypeScript 服务接口、事件声明与 @Remote 标记方法"},
+          {"highlight":"flow-p077-analyzer","label":"2. WorkspaceAnalyzer 按 host 与 client 双编译面扫描导出图，提取出与编译器解耦的 FaceModel 与 TypeGraph","packet":true,"from":"p077-src","to":"p077-analyzer"},
+          {"highlight":"flow-p077-emitter","label":"3. FaceModelEmitter 遍历类型图，渲染生成 Zod 校验工厂、反射元数据与远程契约 JS/d.ts 产物","packet":true,"from":"p077-analyzer","to":"p077-emitter"},
+          {"highlight":"flow-p077-registry","label":"4. 应用启动加载产物时，整包贡献作为原子单元挂载进 ctx.typert 运行时注册表","packet":true,"from":"p077-emitter","to":"p077-registry"},
+          {"highlight":"flow-p077-consumer","label":"5. BFF 网关、工具组装器按需触发 schema.create() 完成延迟实例化，执行严格的运行时边界校验！","packet":true,"from":"p077-registry","to":"p077-consumer"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p077-src">
+              <div class="flow-actor-icon">📝</div>
+              <span>业务源码冰雕<br>(.ts Source)</span>
+            </div>
+            <div class="flow-actor" id="flow-p077-analyzer">
+              <div class="flow-actor-icon">🔍</div>
+              <span>工作区分析器<br>(WorkspaceAnalyzer)</span>
+            </div>
+            <div class="flow-actor" id="flow-p077-emitter">
+              <div class="flow-actor-icon">⚒️</div>
+              <span>产物铸造器<br>(FaceModelEmitter)</span>
+            </div>
+            <div class="flow-actor" id="flow-p077-registry">
+              <div class="flow-actor-icon">🏛️</div>
+              <span>运行时注册表<br>(ctx.typert)</span>
+            </div>
+            <div class="flow-actor" id="flow-p077-consumer">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>网关与工具消费方<br>(Gateway / Tools)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍青铜母模的铸造与挂载全链路</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方标签卡，分层检阅 <code>packages/typert/</code> 三大子包的严格边界：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p077-gen', this)">1. generator（编译期铸造厂）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p077-proto', this)">2. protocol（零依赖协议书）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p077-reg', this)">3. registry（运行时陈列馆）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p077-gen" style="display: block">
+              <strong>路径：<code>packages/typert/generator/src</code></strong>
+              <p class="layer-description">唯一允许引入庞大 <code>typescript</code> 编译器包的模块。它在构建阶段读取宿主面（Host Face）与客户端面（Client Face）的工程配置，把语法树转化为纯净的 <code>FaceModel</code>，再输出静态 JS 与类型声明文件，绝不进入生产运行时内存。</p>
+            </div>
+            <div class="layer" id="layer-p077-proto" style="display: none">
+              <strong>路径：<code>packages/typert/protocol/src</code></strong>
+              <p class="layer-description">业务包、网关与前端共同遵守的轻量级通用词汇表。定义了 <code>@Remote</code> 装饰器、统一结果信封 <code>RemoteResult&lt;T&gt;</code>、对象与线上 ID 映射表 <code>TypertLookup</code>，以及延迟组装远程元数据的 <code>createTypertRemoteInfo</code>。</p>
+            </div>
+            <div class="layer" id="layer-p077-reg" style="display: none">
+              <strong>路径：<code>packages/typert/registry/src</code></strong>
+              <p class="layer-description">挂载在 Cordis 上下文上的 <code>ctx.typert</code> 服务。内部掌管 <code>local</code>、<code>remotes</code>、<code>lookups</code>、<code>contexts</code>、<code>resources</code> 五本动态账册，随插件加载原子注册、随插件卸载自动撤回，遇到重复端点立即报错阻断。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看母模成品结构与运行时原子贡献单</h2>
+        <p>
+          先打开 <code>packages/typert/generator/src/emitter.ts</code>，看看铸造器 <code>FaceModelEmitter.emit()</code> 为每个包输出的成品说明书 <code>ModelEmitResult</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/typert/generator/src/emitter.ts · L33–L41</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** JavaScript and declaration artifacts for one package on one face. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">ModelEmitResult</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">package</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">face</span>: FaceModel[<span class="code-string">'face'</span>]</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">exports</span>: <span class="code-keyword">readonly</span> <span class="code-keyword">string</span>[]</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">js</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">dts</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">remote</span>?: RemoteModelEmitResult</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释点明：这是单个包在某一个<span class="term" data-definition="编译面（Compiler Face）在 DSH 中特指独立编译的 host（Node 宿主侧）与 client（浏览器客户端侧）两套视图，防止后端私有依赖泄漏进前端包。">编译面（Face）</span>上生成的完整产物集。</p>
+              <p class="tl">声明只读输出接口 <code>ModelEmitResult</code>。</p>
+              <p class="tl"><code>package</code>：所属 npm 包名（例如 <code>@deepseek-ai/dsh-api-session-controller</code>）。</p>
+              <p class="tl"><code>face</code>：标明这份产物属于 <code>'host'</code> 还是 <code>'client'</code> 编译面。</p>
+              <p class="tl"><code>exports</code>：本包显式导出的全部 Schema 名称清单。</p>
+              <p class="tl"><code>js</code>：铸造好的运行时 JavaScript 源码字符串（内含 Zod 工厂与服务/事件反射数据）。</p>
+              <p class="tl"><code>dts</code>：配套生成的精确 <code>.d.ts</code> 类型声明文本，让下游获得丝滑的编辑器自动补全。</p>
+              <p class="tl"><code>remote</code>：当宿主包导出了 <code>@Remote</code> 方法时，额外生成专供客户端消费的跨端调用契约包！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/typert/registry/src/types.ts</code>，当上述生成的 JS 产物在运行时被加载时，它向注册表提交的是一份原子贡献单 <code>TypertContribution</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/typert/registry/src/types.ts · L81–L89</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** One generated package contribution registered and withdrawn atomically. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">TypertContribution</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">package</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">face</span>: TypertFace</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">schemas</span>: <span class="code-keyword">readonly</span> TypertSchemaFactory[]</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">model</span>: TypertPackageModel</span>
+<span class="code-line">  <span class="code-comment">/** Host invocation definitions, empty when the package exports no Remote methods. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">invocations</span>: <span class="code-keyword">readonly</span> InvocationDescriptor[]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">关键契约：整份贡献必须随插件生命周期<strong>原子注册、原子撤回</strong>，绝不留半截脏状态。</p>
+              <p class="tl">声明 <code>TypertContribution</code>（运行时单包贡献单元）。</p>
+              <p class="tl"><code>package</code> 与 <code>face</code> 共同组成全局唯一键 <code>&lt;package&gt;#&lt;face&gt;</code>。</p>
+              <p class="tl"><code>schemas</code>：注意存的是 <code>TypertSchemaFactory</code>（工厂函数列表），首次真正调用时才构造 Zod 实例，保证启动如闪电般迅速。</p>
+              <p class="tl"><code>model</code>：保留了服务、事件、成员签名与 JSDoc 注释的运行时反射档案。</p>
+              <p class="tl"><code>invocations</code>：宿主远程方法调用描述符数组，下一讲的 BFF 网关全靠它做自动过磅校验！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：单一事实来源与按需惰性物化</h2>
+        <p>
+          在大型全栈工程尤其是 AI 辅助编码场景下，最危险的腐化往往始于「同一份协议在三个地方各写一遍」——后端接口改了一个可选字段，前端调用方和校验 Schema 忘了同步，上线立刻崩盘。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎯</div>
+            <div>
+              <strong>源码类型即唯一事实来源（Single Source of Truth）</strong>
+              <p><code>typert</code> 让 TypeScript 声明同时承担编译检查、运行时 Zod 校验、跨端客户端 SDK 类型与文档目录生成四重职责，从根源上杜绝协议漂移。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚡</div>
+            <div>
+              <strong>惰性工厂物化（Lazy Schema Materialization）</strong>
+              <p>全仓上百个包若在启动瞬间同时构造数千个复杂 Zod 对象，冷启动时间会大幅拖慢；源码中 <code>TypertSchemaFactory</code> 采用 <code>create: () =&gt; z.ZodType</code> 按需首次生成并缓存，兼顾了完备校验与毫秒级启动。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p077">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 互动配对：将 Typert 核心模块拖入对应的职责槽位</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="analyzer">WorkspaceAnalyzer</div>
+            <div class="dnd-chip" draggable="true" data-answer="emitter">FaceModelEmitter</div>
+            <div class="dnd-chip" draggable="true" data-answer="registry">ctx.typert 注册表</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="analyzer">
+              <div class="dnd-zone-label">1. 在编译阶段读取 TypeScript 工程并提取与编译器无关的 TypeGraph：</div>
+              <div class="dnd-zone-target">拖拽模块卡片到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="emitter">
+              <div class="dnd-zone-label">2. 根据类型图渲染出可执行的 Zod 工厂代码、.d.ts 声明与远程契约：</div>
+              <div class="dnd-zone-target">拖拽模块卡片到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="registry">
+              <div class="dnd-zone-label">3. 在应用运行期随 Cordis 插件生命周期原子挂载与卸载产物贡献：</div>
+              <div class="dnd-zone-target">拖拽模块卡片到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p077')">检查配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p077')">重置</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p077">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="typescript 编译器包体积高达数十兆且 AST 解析开销巨大；将其严格隔离在构建期的 typert/generator 中，生产运行时只加载轻量的 protocol 与 registry，既保住了完整的运行时类型图能力，又让安装包与内存占用保持极致精简。"
+               data-explanation-wrong="回想一下三层模块分工：在用户的生产运行环境里随身携带整个 TypeScript 编译器每次启动现场解析源码，会导致体积膨胀与冷启动卡顿；编译期提前翻模生成静态产物才是高性能之道。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 架构边界权衡</span>
+              <p>新同事提议：「既然运行时需要读取类型信息，我们在主程序启动时直接 <code>import ts from 'typescript'</code> 现场解析全仓库源码就行，何必单独拆出构建期的 <code>typert/generator</code>？」</p>
+            </div>
+            <h3 class="quiz-question">结合本讲源码设计，这项提议会带来什么严重后果？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>TypeScript 官方禁止在 Node.js 程序中通过代码调用编译器 API</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把庞大的编译器塞进生产运行时会剧增分发体积与启动耗时，且丢失打包后纯 JS 分发产物的独立运行能力</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>现场解析无法读取源码中的 JSDoc 注释内容</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="TypertContribution 的 schemas 字段保存的是带 create() 方法的惰性工厂（以及 remote-info 中的按需缓存解析），只有某个端点或工具真正被访问时才首次实例化对应的 Zod 解析器，从而彻底规避启动期全量构造开销。"
+               data-explanation-wrong="仔细看 TypertContribution 源码中的字段类型：schemas 存的是 TypertSchemaFactory（包含 create: () => z.ZodType），正是通过惰性实例化策略解决大规模插件树的启动性能问题。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 冷启动性能优化</span>
+              <p>随着业务扩展，系统挂载了上百个插件包、累计上千条远程方法与复杂嵌套 Schema。团队担心应用启动注册阶段一次性构建全部 Zod 校验对象会拖慢 CLI 冷启动速度。</p>
+            </div>
+            <h3 class="quiz-question"><code>typert</code> 在源码结构中是如何提前化解这个性能瓶颈的？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>生产环境下直接关闭所有网络入参校验以换取速度</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>限制整个仓库最多只允许声明 20 个远程方法</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>注册表只保存轻量级 Schema 工厂函数（<code>create: () =&gt; z.ZodType</code>），等到对应接口首次被消费时才按需实例化并缓存</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p077')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p077')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

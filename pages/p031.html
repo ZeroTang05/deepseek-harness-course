@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 031 讲：缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p031" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 031 讲 · 缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/README.md</span>
+        </div>
+        <span class="module-number">031</span>
+        <h1 class="module-title">缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？</h1>
+        <p class="module-subtitle">大模型协议严禁有 tool_call 却无对应结果——看主循环如何在崩溃或取消时自动缝合账本缺口</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>图书馆借阅登记簿在闭馆清点时自动补盖的未归还注销章</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：图书馆借阅登记簿在闭馆清点时自动补盖的未归还注销章</h2>
+        <p>
+          想象一座规矩极严的国立图书馆：只要借阅登记簿上记下了一笔「借出某书（编号 <code>call_01</code>）」，当天闭馆结账前，这一行后面<strong>必须</strong>紧跟一枚对应的归还章或挂失章。哪怕漏盖了一枚章，第二天开馆时整本登记簿都会被审计系统判定为坏账锁死，谁也别想再借新书！
+        </p>
+        <p>
+          所有主流大模型接口（DeepSeek、Anthropic、OpenAI）都有一模一样的<span class="term" data-definition="协议不变量（Protocol Invariant）指通信双方绝对不可违背的铁律：在工具调用协议中，assistant 消息里的每一个 tool-call 都必须在后续历史中拥有唯一匹配 callId 的 tool-result，否则远端 API 会直接返回 400 错误拒绝整段会话。">协议不变量（Protocol Invariant）</span>：只要 <code>assistant/message</code> 开出了工具调用单，历史记录里就严禁留下任何无回执的<span class="term" data-definition="悬挂工具调用（Dangling Tool Call）指大模型已经输出了某个 tool-call 请求，但因步骤报错、用户取消或进程断电导致日志中缺失对应 tool/result 的半截状态。">悬挂工具调用（Dangling Tool Call）</span>。为此，<code>AgentLoop</code> 配备了全自动闭馆清点员 <code>ToolCallRecovery</code>，在异常或重启时精准补盖三种不同含义的「注销章」：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-error-light)">❓</div>
+            <h4 class="pattern-title">已启动但结果未知（TOOL_OUTCOME_UNKNOWN）</h4>
+            <p class="pattern-desc">账本里已记下 <code>tool/call</code> 开始事件，却没等到 <code>tool/result</code> 就崩了。补录回执郑重警告模型：只读或<span class="term" data-definition="幂等操作（Idempotent Operation）指执行一次与重复执行多次产生的系统状态完全相同的操作（例如读取文件或查询状态）；相反，扣款、发邮件或追加写文件属于非幂等副作用操作。">幂等操作（Idempotent）</span>可重试，可能产生外部<span class="term" data-definition="副作用（Side Effect）指工具在执行过程中对外部真实世界造成的持久改变，例如修改磁盘文件、提交 Git 记录、写入数据库或调用外部付费接口。">副作用（Side Effect）</span>的操作必须先查验现场或询问用户！</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏸️</div>
+            <h4 class="pattern-title">尚未启动即中断（TOOL_NOT_STARTED）</h4>
+            <p class="pattern-desc">模型在回复里列出了这张调用单，但在底座记下 <code>tool/call</code> 之前步骤就异常终止了。补录回执明确告知模型：该工具完全未曾启动，若任务仍需要可直接放心重试。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚫</div>
+            <h4 class="pattern-title">派发前取消（ABORTED_BEFORE_DISPATCH）</h4>
+            <p class="pattern-desc">批量工具执行途中收到取消信号时，排在队列后面还没来得及派发的调用，会由工具管线成对补上合成的 <code>tool/call</code> 与 <code>ABORTED_BEFORE_DISPATCH</code> 错误结果。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🩹</div>
+          <div class="callout-content">
+            <strong class="callout-title">自动缝合账本的工程价值</strong>
+            <p>无论工具中途抛出异常、用户狂按 Ctrl+C 取消，还是整台电脑突然断电重启，你的历史长会话永远不会因为「少了一条 <code>tool/result</code>」而沦为无法继续提问的死档！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次「三连调中途崩盘」是如何被无缝缝合的？</h2>
+        <p>
+          假设大模型在同一条回复里一口气开出了 <code>call_1</code>（读文件）、<code>call_2</code>（改配置）、<code>call_3</code>（跑测试）三张单子，不料执行到 <code>call_2</code> 一半时发生了意外崩溃。点击下方动画的「下一步」，亲眼见证 <code>ToolCallRecovery</code> 如何按实时事件逐笔对账并补齐缺口：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p031-llm","label":"1. 大模型输出含 call_1、call_2、call_3 三个调用块的 assistant/message，写入会话账本"},
+          {"highlight":"flow-p031-tracker","label":"2. 旁路监听 session/event 的 ToolCallRecovery 立即把 call_1、call_2、call_3 全部登记到待核销名单","packet":true,"from":"p031-llm","to":"p031-tracker"},
+          {"highlight":"flow-p031-tools","label":"3. 工具管线顺利跑完 call_1（记下 tool/call 与 tool/result），清点员立刻将已结清的 call_1 从待办名单划掉","packet":true,"from":"p031-tracker","to":"p031-tools"},
+          {"highlight":"flow-p031-tools","label":"4. 突发故障！call_2 刚写完 tool/call（已启动）就遭遇底层崩溃抛错，排在后面的 call_3 连 tool/call 都还没写！"},
+          {"highlight":"flow-p031-recover","label":"5. 主循环 catch 块启动缝合：遍历 toolRecovery.results()，为已记过启动的 call_2 补盖 TOOL_OUTCOME_UNKNOWN，为未启动的 call_3 补盖 TOOL_NOT_STARTED","packet":true,"from":"p031-tools","to":"p031-recover"},
+          {"highlight":"flow-p031-log","label":"6. finally 块解绑观察器并写入 step/end——三张调用单在账本里全部配齐回执，下一轮对话随时可无缝继续！","packet":true,"from":"p031-recover","to":"p031-log"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p031-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>模型三连单<br>(assistant/message)</span>
+            </div>
+            <div class="flow-actor" id="flow-p031-tracker">
+              <div class="flow-actor-icon">📋</div>
+              <span>实时清点员<br>(ToolCallRecovery)</span>
+            </div>
+            <div class="flow-actor" id="flow-p031-tools">
+              <div class="flow-actor-icon">⚡</div>
+              <span>工具执行现场<br>(call_2 半途崩溃)</span>
+            </div>
+            <div class="flow-actor" id="flow-p031-recover">
+              <div class="flow-actor-icon">🩹</div>
+              <span>异常捕获补录<br>(catch 缝合器)</span>
+            </div>
+            <div class="flow-actor" id="flow-p031-log">
+              <div class="flow-actor-icon">📒</div>
+              <span>闭合会话账本<br>(Session Log)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察三张调用单在崩溃瞬间的对账与补录</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          动手练一练！请将上方的三枚「补录错误码印章」拖拽到下方对应的中断现场描述框中，点击「核对匹配」检验你的判断：
+        </p>
+
+        <div class="dnd-container animate-in" id="dnd-p031">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="unknown">TOOL_OUTCOME_UNKNOWN（结果未知，慎防副作用）</div>
+            <div class="dnd-chip" draggable="true" data-answer="not-started">TOOL_NOT_STARTED（尚未启动，可安全重试）</div>
+            <div class="dnd-chip" draggable="true" data-answer="aborted-dispatch">ABORTED_BEFORE_DISPATCH（取消拦截，未进入派发）</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="unknown">
+              <div class="dnd-zone-label">现场 A：会话日志里已经写入了该调用的 <code>tool/call</code> 记录，但在等待子进程返回时步骤突然异常中断，无法确定外部文件是否已被修改。</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="not-started">
+              <div class="dnd-zone-label">现场 B：<code>assistant/message</code> 包含了该工具调用，但底座还没来得及写入它的 <code>tool/call</code> 开始记录，整个步骤就提前报错退出了。</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="aborted-dispatch">
+              <div class="dnd-zone-label">现场 C：同批次前一个工具运行时用户按下了停止键，排在批次后方、因取消信号而被工具管线直接跳过的调用。</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p031')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p031')">重置拖拽</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：在线步骤异常补录与断电重启冷恢复</h2>
+        <p>
+          <code>AgentLoop</code> 在两个关键位置布下了账本缝合防线。第一道防线位于运行期 <code>agent.ts</code> 的 <code>turn()</code> 循环中——每当单步 <code>this.step(decision)</code> 抛出异常时，在 <code>finally</code> 写入 <code>step/end</code> 之前立即把未结清的回执补齐：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L360–L375</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        } <span class="code-keyword">catch</span> (error: <span class="code-keyword">unknown</span>) {</span>
+<span class="code-line">          <span class="code-keyword">try</span> {</span>
+<span class="code-line">            <span class="code-keyword">for</span> (<span class="code-keyword">const</span> event <span class="code-keyword">of</span> toolRecovery.<span class="code-function">results</span>()) {</span>
+<span class="code-line">              <span class="code-keyword">this</span>.<span class="code-property">session</span>.<span class="code-function">append</span>(<span class="code-string">'tool/result'</span>, event.<span class="code-property">data</span>, {</span>
+<span class="code-line">                <span class="code-property">surfaceOp</span>: <span class="code-string">'append'</span>,</span>
+<span class="code-line">                ...event.<span class="code-property">sourceEventSeqs</span> === <span class="code-keyword">undefined</span> ? {} : { <span class="code-property">sourceEventSeqs</span>: event.<span class="code-property">sourceEventSeqs</span> },</span>
+<span class="code-line">              })</span>
+<span class="code-line">            }</span>
+<span class="code-line">          } <span class="code-keyword">catch</span> (recoveryError: <span class="code-keyword">unknown</span>) {</span>
+<span class="code-line">            <span class="code-keyword">throw new</span> <span class="code-function">AggregateError</span>([error, recoveryError], <span class="code-string">'Step failed and its pending tool results could not be recorded'</span>, { <span class="code-property">cause</span>: error })</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">throw</span> error</span>
+<span class="code-line">        } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">          <span class="code-function">stopRecovery</span>()</span>
+<span class="code-line">          <span class="code-keyword">this</span>.<span class="code-property">session</span>.<span class="code-function">append</span>(<span class="code-string">'step/end'</span>, { turn, step })</span>
+<span class="code-line">        }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">捕获步骤运行期间抛出的任何异常（如网络中断、取消异常或插件崩溃）。</p>
+              <p class="tl">向本步挂载的 <code>toolRecovery</code> 索要所有尚未收到结果的调用补丁列表（严格保持模型原本声明的顺序）。</p>
+              <p class="tl">逐条作为标准 <code>'tool/result'</code> 事件追加进会话账本；若之前记录过 <code>tool/call</code> 序号，还通过 <code>sourceEventSeqs</code> 精确关联溯源。</p>
+              <p class="tl">防掩盖设计：万一连补写日志本身也报错了，使用标准<span class="term" data-definition="复合异常（AggregateError）是 JavaScript 内置的多错误容器类，能把主故障 error 与清理恢复故障 recoveryError 同时打包抛出，避免后发生的异常把真正的原始病因覆盖弄丢。">复合异常（AggregateError）</span>把原错误与恢复错误一起打包抛出，绝不吞掉第一案发现场的病因！</p>
+              <p class="tl">补齐完毕后原样重新抛出 <code>error</code> 交给外层回合处理器记录 <code>turn/end</code>。</p>
+              <p class="tl">在 <code>finally</code> 中注销本步的事件监听器 <code>stopRecovery()</code>，并在所有补录结果之后规整地盖上 <code>step/end</code> 句号。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          那如果遭遇断电或进程被强杀（<code>kill -9</code>），连 <code>catch</code> 和 <code>finally</code> 都没机会执行怎么办？看第二道防线——<code>index.ts</code> 中 <code>resumeWith()</code> 在冷启动恢复会话时的 11 行自愈代码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L808–L818</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">          <span class="code-keyword">const</span> coldRead = <span class="code-keyword">await</span> handle.<span class="code-function">read</span>(<span class="code-number">0</span>, <span class="code-keyword">undefined</span>, { <span class="code-property">signal</span>: fused })</span>
+<span class="code-line">          fused.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">          <span class="code-keyword">const</span> persisted = coldRead.<span class="code-property">events</span></span>
+<span class="code-line">          <span class="code-keyword">const</span> closers = <span class="code-function">interruptedTurnClosers</span>(persisted)</span>
+<span class="code-line">          <span class="code-keyword">if</span> (closers.<span class="code-property">length</span> &gt; <span class="code-number">0</span>) <span class="code-keyword">await</span> handle.<span class="code-function">append</span>(closers)</span>
+<span class="code-line">          preparation = SessionPreparation.<span class="code-function">create</span>(<span class="code-keyword">this</span>.<span class="code-property">runtime</span>.<span class="code-property">ctx</span>.<span class="code-property">sessions</span>.<span class="code-function">prepare</span>(id, {</span>
+<span class="code-line">            <span class="code-property">seed</span>: [...persisted, ...closers],</span>
+<span class="code-line">            <span class="code-property">meta</span>: <span class="code-function">structuredClone</span>(handle.<span class="code-property">header</span>),</span>
+<span class="code-line">            <span class="code-property">inheritedEventCount</span>: handle.<span class="code-property">inheritedEventCount</span>,</span>
+<span class="code-line">            <span class="code-property">eventState</span>: coldRead.<span class="code-property">eventState</span>,</span>
+<span class="code-line">          }))</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">先拿到独占写句柄 <code>handle</code>，一口气读出磁盘上保存的全部历史事件 <code>persisted</code>。</p>
+              <p class="tl">调用 <code>interruptedTurnClosers(persisted)</code> 扫描日志尾部：如果上次断电留下了未闭合的回合或悬挂工具调用，立即在内存中算出需要补齐的错误 <code>tool/result</code>、<code>step/end</code> 与 <code>turn/end</code>。</p>
+              <p class="tl">只要存在未封口的残尾（<code>closers.length &gt; 0</code>），当场通过同一个写句柄作为普通增量事件落盘保存，绝不涂改原有历史记录！</p>
+              <p class="tl">把原日志与补齐事件拼接为完整合法的 <code>seed</code> 种子装入内存 <code>Session</code>——智能体醒来时看到的是一本严丝合缝的健康账本。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：面向大模型的「错误诚实性」与缓存友好性</h2>
+        <p>
+          为什么 DeepSeek Harness 不偷懒直接把出错的那半截 <code>assistant/message</code> 从日志里删掉，或者随便塞一句笼统的 <code>"Error: interrupted"</code> 糊弄过去？这背后藏着极深的<strong>代理体验（AX）</strong>与推理成本考量：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧭</div>
+            <div>
+              <strong>诚实区分「未知后果」与「未曾启动」，防止盲目重试闯祸</strong>
+              <p>如果工具正在调用支付接口或执行远程部署时断网，底座诚实填入 <code>Its outcome is unknown</code> 并叮嘱模型「有副作用请先查询状态或询问人类」；大模型读到这句精确提示后，下一步就会主动调用查询工具核实现场，彻底避免了灾难性的盲目二次提交。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-success-light)">⚡</div>
+            <div>
+              <strong>纯追加修补（Append-Only），100% 保住前文 KV Cache</strong>
+              <p>无论是运行期 <code>catch</code> 补录还是重启后 <code>closers</code> 封口，全部采用在日志末尾追加事件的方式完成，前序成千上万 Token 的历史字节纹丝不动，云端大模型的<span class="term" data-definition="KV Cache（键值缓存）是大模型推理服务端对已计算过的上下文前缀缓存；只要历史消息前缀一字不改、仅在末尾追加新消息，就能直接命中缓存，大幅降低首字延迟与调用成本。">KV Cache（前缀缓存）</span>依然全额命中！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">维护者边界提醒：已闭合的历史旧账不会重翻</strong>
+            <p>正如 <code>agent-loop/README.md</code> 所声明，缺席补齐仅针对「当前正在关闭的失败步骤」与「持久化日志最末尾未封口的中断回合」生效；早先已经盖上 <code>turn/end</code> 封条的历史回合永远保持不可变。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p031">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="当日志已记录 tool/call 却缺失 tool/result 时，底座无法凭空猜测外部副作用是否已经生效；写入 TOOL_OUTCOME_UNKNOWN 并明确要求非幂等操作先核实外部状态或询问用户，既满足了 LLM 协议配对要求，又防止了危险的重复执行。"
+               data-explanation-wrong="思考一下非幂等副作用的风险：工具已经写下了 tool/call 开始记录，说明请求很可能已经发往远端服务器了！盲目自动重跑或告诉模型『放心重试』会导致重复建单或重复扣款。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 生产事故防御设计</span>
+              <p>你的智能体连接了企业工单系统，模型调用 <code>create_ticket</code> 创建故障工单（已写入 <code>tool/call</code>），在等待工单系统返回响应时网络网关突然闪断导致步骤抛错退出。紧接着用户在下一轮说：「网络恢复了，继续刚才的工作。」</p>
+            </div>
+            <h3 class="quiz-question">得益于 <code>ToolCallRecovery</code> 补录的 <code>TOOL_OUTCOME_UNKNOWN</code> 回执，大模型在下一轮最合理的表现是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为缺少上一轮的 tool/result，大模型 API 直接返回 400 Bad Request 报错，会话彻底卡死</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>正常发起请求，且大模型读到「结果未知、非幂等操作请先检查外部状态」的回执后，先调用 list_tickets 查询工单是否已创建成功，避免重复建单</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>主循环在后台静默把 create_ticket 自动重跑三次直到成功为止</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="查看 resumeWith 源码 L811–L814：interruptedTurnClosers(persisted) 只负责为末尾未封口的回合生成缺失的 tool/result、step/end 与 turn/end，并调用 handle.append(closers) 纯追加落盘，既保留了用户已见到的真实历史，又完整守住了前缀缓存与只追加存储契约。"
+               data-explanation-wrong="回看 index.ts L811–L812：DSH 的会话日志遵循严格的只追加（Append-only）原则，绝不回退删除已落盘事件；恢复时是通过 handle.append(closers) 追加合成收尾事件来闭合残尾的。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 进程断电后的冷恢复机制</span>
+              <p>智能体在桌面端执行长任务时遭遇笔记本电脑没电关机，磁盘上的 JSONL 日志停留在一条包含 2 个 <code>tool-call</code> 的 <code>assistant/message</code>，后面既没有 <code>tool/result</code> 也没有 <code>turn/end</code>。插上电源重启应用恢复该会话时，底座会如何修复日志？</p>
+            </div>
+            <h3 class="quiz-question">下列哪项准确描述了 <code>AgentLoop.resumeWith</code> 的修复动作？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>打开 JSONL 文件从后往前截断删除最后半轮的所有记录，假装那轮对话从未发生过</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>拒绝加载该会话，弹窗提示用户日志文件已损坏只能新建会话</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先获取独占写句柄，调用 interruptedTurnClosers 计算缺失的工具错误结果、step/end 与 turn/end，通过 handle.append 追加落盘后再装入内存 Session</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p031')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p031')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 031 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p030.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 030 讲</span>
+        <span class="tb-pager-title">步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p032.html">
+        <span class="tb-pager-dir">下一讲 · 第 032 讲 →</span>
+        <span class="tb-pager-title">循环卫士 packages/guard：重复调用提醒与超时熔断器源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 031 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

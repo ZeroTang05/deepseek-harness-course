@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 070 讲：可观测性神经脉络 telemetry 与匿名身份 identity 源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #B8861B;
+      --color-accent-hover: #9A6F14;
+      --color-accent-light: #FDF5E0;
+      --color-accent-muted: #DDA938;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p070" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第四卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 070 讲 · 可观测性神经脉络 telemetry 与匿名身份 identity 源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第四卷 · 第 11 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/telemetry/otel/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/session/session-telemetry/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/identity/anonymous-user-id/src</span>
+        </div>
+        <span class="module-number">070</span>
+        <h1 class="module-title">可观测性神经脉络 telemetry 与匿名身份 identity 源码</h1>
+        <p class="module-subtitle">看 OpenTelemetry 指标追踪、会话级耗时统计与隐私安全的本地匿名标识如何贯穿全链路</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>民航客机上的飞行数据黑匣子与不记名气象探空仪编号</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：民航客机上的飞行数据黑匣子与不记名探空仪编号</h2>
+        <p>
+          现代民航客机能够在全球保持极高的安全水准，离不开机尾那只橙红色的<strong>飞行数据黑匣子</strong>——它实时旁路记录引擎转速、舵面角度与告警信号，但有一个铁打的前提：哪怕黑匣子的电路板突然烧毁短路，也绝不能影响飞行员拉杆驾驶飞机半毫！
+        </p>
+        <p>
+          与此同时，气象局放飞的探空气球只需要印上一串随机生成的<strong>不记名探空仪编号</strong>，就能把同一只气球沿途测到的气压串成曲线，丝毫不需要收集放球人的姓名、网卡地址或家庭住址。在 DeepSeek Harness 中，可观测性与隐私保护正是沿着这套哲学构建的三块拼图：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📡</div>
+            <h4 class="pattern-title">双通道传输底座（dsh-otel）</h4>
+            <p class="pattern-desc">基于 <span class="term" data-definition="OpenTelemetry（简称 OTel，协议为 OTLP）：云原生基金会统领的开源可观测性行业标准，统一了日志、指标与链路追踪的数据格式和 HTTP 导出规范。">OpenTelemetry（OTLP）</span> 封装两个物理隔离队列：按条数攒批的普通产品事件队列，与按 4 MB 字节封顶的会话日志队列。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📼</div>
+            <h4 class="pattern-title">黑匣子采集器（session-telemetry）</h4>
+            <p class="pattern-desc">监听会话事件流，深拷贝生成 <code>ledger</code>（账本镜像）与 <code>ops</code>（异常及关机运维信号）记录，经脱敏瀑布加工后非阻塞投递。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎭</div>
+            <h4 class="pattern-title">零指纹匿名号（anonymous-user-id）</h4>
+            <p class="pattern-desc">在 <code>$DSH_HOME/.anonymous-user-id</code> 存一行纯随机 UUID v4；绝不采集主机名、MAC 地址或 Git 仓库信息，删掉文件重启即换新号。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔒</div>
+          <div class="callout-content">
+            <strong class="callout-title">按需与实时双模采集（live vs on-demand）</strong>
+            <p>部署方拥有完全的分享自主权：<code>sharing: 'full'</code> 模式下协调器实时订阅事件流；<code>'feedback-only'</code>（仅用户主动点反馈时上传）模式下平时零监听器挂载，只有用户点击提交反馈那一刻才调用 <code>captureSession</code> 按需读取历史日志并当场脱敏。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：深拷贝隔离、瀑布脱敏与 4MB 字节守门员</h2>
+        <p>
+          当主循环往会话里追加一条工具结果时，遥测链路如何在<strong>零阻塞主循环、零污染原对象、零泄露敏感凭据</strong>的前提下把数据包送上云端采集器？点击下方动画「下一步」跟拍一条事件的安全出海之旅：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p070-sess","label":"1. Session 追加新事件触发 session/event 广播；Coordinator 立即用 contain() 防爆罩接住回调"},
+          {"highlight":"flow-p070-coord","label":"2. Coordinator 调用 structuredClone 深拷贝信封与载荷，预判告警级别（如工具报错自动标 error）","packet":true,"from":"p070-sess","to":"p070-coord"},
+          {"highlight":"flow-p070-redact","label":"3. 副本流经 session-telemetry/record 瀑布钩子，由部署方挂载的脱敏插件擦除密钥与隐私路径","packet":true,"from":"p070-coord","to":"p070-redact"},
+          {"highlight":"flow-p070-otel","label":"4. 干净记录非阻塞推入 SessionLogProcessor，精确测算 OTLP 序列化字节数，凑齐批次或满 4MB 发车！","packet":true,"from":"p070-redact","to":"p070-otel"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p070-sess">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话事件总线<br>(Session Event)</span>
+            </div>
+            <div class="flow-actor" id="flow-p070-coord">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>防爆采集协调器<br>(Coordinator)</span>
+            </div>
+            <div class="flow-actor" id="flow-p070-redact">
+              <div class="flow-actor-icon">🧹</div>
+              <span>同步脱敏瀑布<br>(Redact Hook)</span>
+            </div>
+            <div class="flow-actor" id="flow-p070-otel">
+              <div class="flow-actor-icon">📦</div>
+              <span>字节封顶传输队列<br>(SessionLog OTel)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察遥测黑匣子的无损旁路管线</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          遥测链路上还有许多暗礁：假如某条脱敏规则自己写出了 Bug 抛异常怎么办？单条巨型日志超过收集器 4MB 上限怎么办？来看看各组件的群聊交底：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p070">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="coord" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">罩</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Coordinator（采集协调器）</span>
+                <p>记住 Cordis 的 <code>emit</code> 一旦遇到监听器抛错就会中断后续订阅者！所以我用 <code>contain()</code> 把每一步包得严严实实：万一脱敏插件抛错，我立刻<span class="term" data-definition="故障闭锁（Fail-Closed）：安全组件或脱敏规则发生异常时，宁可扣留丢弃这一条待上报记录，也绝不把未经脱敏的裸数据放行出去。">故障闭锁（Fail-Closed）</span>扣留这条记录并打一行警告，主循环毫发无伤！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="otel" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">队</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">SessionLogProcessor（4MB 字节守门员）</span>
+                <p>普通埋点一条才几百字节，但会话事件里可能装着整份代码阅读结果！我每次入队前先用 <code>JsonLogsSerializer</code> 实测单条字节数：攒批绝不超过 <code>4,000,000</code> 字节；若单条就超 4MB，我直接拒收告警，绝不暴力腰斩截断半截损坏的 JSON。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="id" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">号</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">AnonymousUserId（匿名编号官）</span>
+                <p>而且大家放心，挂在 OTLP Resource 上的匿名 ID 只跟当前 <code>$DSH_HOME</code> 目录绑定。就算测试环境一口气并发拉起十个独立 <code>DSH_HOME</code>，我的内存缓存也是按完整文件路径隔离的，绝不会串号！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p070-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：深拷贝脱敏移交与排他锁并发建号</h2>
+        <p>
+          先看 <code>packages/session/session-telemetry/src/coordinator.ts</code> 中的 <code>captureEvent</code> 方法。注意它是如何把原始事件拆成信封与载荷两份深拷贝，并送进脱敏瀑布的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-telemetry/src/coordinator.ts · L179–L195</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-comment">/** Copy, redact, and hand one canonical event to the backend. */</span></span>
+<span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">captureEvent</span>(session: Session, event: SessionEvent): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> { data, ...envelope } = event</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">deliver</span>(session, {</span>
+<span class="code-line">      <span class="code-property">record</span>: <span class="code-keyword">this</span>.<span class="code-function">redact</span>({</span>
+<span class="code-line">        <span class="code-property">sourceEvent</span>: { <span class="code-property">sessionId</span>: session.<span class="code-property">id</span>, <span class="code-property">envelope</span>: <span class="code-function">structuredClone</span>(envelope) },</span>
+<span class="code-line">        <span class="code-property">channel</span>: <span class="code-string">'ledger'</span>,</span>
+<span class="code-line">        <span class="code-property">time</span>: event.<span class="code-property">time</span>,</span>
+<span class="code-line">        <span class="code-property">severity</span>: <span class="code-function">severityOf</span>(event),</span>
+<span class="code-line">        <span class="code-property">attributes</span>: <span class="code-function">identityOf</span>(session, event),</span>
+<span class="code-line">        <span class="code-comment">// The canonical event object is mutable and the backend serializes</span></span>
+<span class="code-line">        <span class="code-comment">// later; append-time validation guarantees this clone cannot throw.</span></span>
+<span class="code-line">        <span class="code-property">body</span>: <span class="code-function">structuredClone</span>(data),</span>
+<span class="code-line">      }),</span>
+<span class="code-line">      <span class="code-property">seq</span>: event.<span class="code-property">seq</span>,</span>
+<span class="code-line">    })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">将标准会话事件解构为业务载荷 <code>data</code> 与元数据信封 <code>envelope</code>（含序号 <code>seq</code>、事件类型与时间戳）。</p>
+              <p class="tl">对信封与载荷分别执行原生的<span class="term" data-definition="结构化深拷贝（structuredClone）：JavaScript 标准内置的深度复制函数，递归复制嵌套对象与数组，彻底切断导出副本与原内存对象之间的共享引用。">结构化深拷贝（structuredClone）</span>：由于后端是异步延迟序列化的，深拷贝确保脱敏修改只作用于导出件，原始会话账本一丝一毫都不会被改动。</p>
+              <p class="tl"><code>channel: 'ledger'</code> 标明这是与会话日志严格一一对应的账本镜像行；<code>severityOf(event)</code> 在采集端就把工具报错和异常结轮自动映射为 <code>'error'</code>，方便监控后台零配置报警。</p>
+              <p class="tl">经过 <code>this.redact(...)</code> 瀑布脱敏后交给 <code>deliver</code> 入队，只有后端顺利收下记录后才推进该会话的移交游标 <code>seq</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/identity/anonymous-user-id/src/index.ts</code> 中首次创建本地匿名标识的核心段——短短 20 行同时摆平了<strong>多进程并发撞车、历史坏文件自愈与只读文件系统降级</strong>三大棘手现场：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/identity/anonymous-user-id/src/index.ts · L77–L96</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-function">mkdirSync</span>(<span class="code-function">dirname</span>(file), { <span class="code-property">recursive</span>: <span class="code-keyword">true</span> })</span>
+<span class="code-line">      <span class="code-function">writeFileSync</span>(file, <span class="code-string">`${created}\n`</span>, { <span class="code-property">encoding</span>: <span class="code-string">'utf8'</span>, <span class="code-property">flag</span>: <span class="code-string">'wx'</span> })</span>
+<span class="code-line">      id = created</span>
+<span class="code-line">    } <span class="code-keyword">catch</span> {</span>
+<span class="code-line">      <span class="code-comment">// A wx refusal (EEXIST) covers both a concurrent winner and a</span></span>
+<span class="code-line">      <span class="code-comment">// pre-existing corrupt file: the reread adopts a valid winner, and an</span></span>
+<span class="code-line">      <span class="code-comment">// invalid reread falls through to the overwrite path. Non-EEXIST</span></span>
+<span class="code-line">      <span class="code-comment">// failures (read-only home) land there too, accepted best-effort below.</span></span>
+<span class="code-line">      id = <span class="code-function">readPersistedId</span>(file)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (id === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">        <span class="code-keyword">try</span> {</span>
+<span class="code-line">          <span class="code-function">writeFileSync</span>(file, <span class="code-string">`${created}\n`</span>, <span class="code-string">'utf8'</span>)</span>
+<span class="code-line">        } <span class="code-keyword">catch</span> (_homeUnwritable) {</span>
+<span class="code-line">          <span class="code-comment">// An unwritable home only loses persistence: the fresh id stays in</span></span>
+<span class="code-line">          <span class="code-comment">// memory, so this run still reports a consistent id.</span></span>
+<span class="code-line">        }</span>
+<span class="code-line">        id = created</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">首选使用操作系统级<span class="term" data-definition="排他创建标志（flag: 'wx'）：POSIX 文件打开标志 O_CREAT | O_EXCL，若目标文件已存在则内核原子报错 EEXIST，常用于无锁化决出并发创建竞争的唯一赢家。">排他创建标志（flag: 'wx'）</span>写入新生成的随机 UUID。</p>
+              <p class="tl">若两个终端同时首次启动，慢半拍的进程触发 <code>EEXIST</code> 落入 <code>catch</code>，立即调用 <code>readPersistedId(file)</code> 读取并采纳快手赢家写好的 UUID！</p>
+              <p class="tl">若重读返回 <code>undefined</code>（说明磁盘上原本躺着一个格式损坏的旧文件），则走不带 <code>wx</code> 的覆盖写把坏文件修复掉。</p>
+              <p class="tl">若连覆盖写都失败（例如运行在只读 Docker 容器目录 <code>_homeUnwritable</code>），静默放行并把本次生成的 <code>created</code> 缓存在进程内存里，保证单次运行期内身份一致且绝不拖垮主程序启动！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：热重载游标破例与关机优雅排空</h2>
+        <p>
+          读透 <code>dsh-session-telemetry</code> 与 <code>dsh-otel</code>，你会发现架构师在严守全局规矩的同时，极其清醒地知道什么时候该做「有文档备案的精准权衡」：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">📌</div>
+            <div>
+              <strong>模块级 WeakMap 游标：防止插件热重载重复上报整本旧账</strong>
+              <p>DSH 全局规定插件状态随生命周期销毁，唯独 <code>coordinator.ts</code> 用模块级 <code>WeakMap&lt;Session, SessionSeqCursor&gt;</code> 记录每个会话已移交的最高序号 <code>handoffCursor</code>。这样当遥测插件在运行中途<span class="term" data-definition="热重载（Hot Reload / HMR）：在不重启宿主进程、不中断存活会话的前提下动态卸载并重新挂载插件实例的运行时能力。">热重载（HMR）</span>重新领养存活会话时，能紧接上次序号续传，并在会话对象销毁时自动随垃圾回收释放。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🛬</div>
+            <div>
+              <strong>双独立通道隔离：大体积会话日志绝不堵死轻量产品埋点</strong>
+              <p><code>OTel</code> 服务挂载时零网络连接、零后台队列，由消费者按需调用 <code>createEventReporter</code> 与 <code>createSessionLogReporter</code> 创建完全独立的 SDK 管线；即使 4MB 会话日志通道正在排队重传，几百字节的关键异常计数埋点依然畅通无阻，且关机时支持传入 <code>AbortSignal</code> 截止时间果断切断超时重连。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🎓</div>
+          <div class="callout-content">
+            <strong class="callout-title">第 11 章收官全景回顾</strong>
+            <p>至此你已贯通 DSH 长程自治与外围底座的六大支柱：用 <code>todo</code> 锚定多步清单、用 <code>plan</code> 先审图再动工、用 <code>goal</code> 驱动百轮续航、用 <code>schedule</code> 托管非阻塞唤醒、用 <code>storage + workspace</code> 沉淀跨会话资产、用 <code>telemetry + identity</code> 守护全链路可观测性与用户隐私！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p070">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="session-telemetry/record 瀑布运行在 Coordinator 的 contain() 异常保护罩内：一旦某条脱敏规则抛出异常，该次 captureEvent 在 deliver 之前就被中断并记录一条本地 warn 日志，这条可能未完成脱敏的敏感记录被安全扣留（Fail-Closed），同时异常被完全吞吐隔离，绝不影响 AgentLoop 或后续事件采集。"
+               data-explanation-wrong="回看 coordinator.ts 中 captureEvent 与 contain() 的嵌套关系：this.redact(...) 在 this.deliver(...) 内部求值前就会先执行，一旦抛错直接跳进 contain 的 catch 打出警告日志，既不会把未脱敏的裸记录发给 backend.emit，也不会向外冒泡弄崩主循环！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 脱敏插件异常时的安全兜底</span>
+              <p>企业安全团队挂载了一个自定义的 <code>session-telemetry/record</code> 脱敏监听器来擦除内部 Token。某天模型输出了一段极其特殊的正则边界文本，导致这个自定义脱敏函数在处理第 42 号会话事件时抛出了未捕获的 <code>TypeError</code>。</p>
+            </div>
+            <h3 class="quiz-question">此时智能体主循环以及第 42 号、第 43 号遥测记录分别会怎样？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>异常直接穿透回会话总线，导致正在对话的智能体当场崩溃退出</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>异常被 contain() 隔离并记录警告；第 42 号记录因故障闭锁（Fail-Closed）被扣留不上报，智能体主循环正常继续，第 43 号事件照常采集</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动绕过报错的脱敏插件，把第 42 号未脱敏的原始敏感内容直接明文发往远端服务器</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="anonymous-user-id 纯粹是在 $DSH_HOME/.anonymous-user-id 写入随机 UUID，从不读取主机名、网卡 MAC 或账号信息；因此指定新的 DSH_HOME 环境变量或直接删除该隐藏文件重启进程，就会立即获得一个毫无历史关联的全新随机 UUID。"
+               data-explanation-wrong="查看 anonymous-user-id/src/index.ts 文件头注释：never derived from the hostname, network address, git remote, or any other identifying source。它完全按 $DSH_HOME 目录作用域持久化随机 UUID，删除文件或切换 DSH_HOME 即可重置匿名身份。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 隐私审计与身份重置</span>
+              <p>一位注重隐私的开发者在审查 DSH 客户端时询问：「如果我想在同一台笔记本上彻底重置我的本地遥测匿名标识，或者让工作目录和个人目录使用完全无关的两个匿名编号，我需要改网卡 MAC 地址或重装系统吗？」</p>
+            </div>
+            <h3 class="quiz-question">依据 <code>@deepseek-ai/dsh-anonymous-user-id</code> 的真实源码实现，你给他的准确答复是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完全不需要；该标识不采集任何硬件或网络指纹，删除 $DSH_HOME/.anonymous-user-id 即可在下一次启动时生成全新随机 UUID，配置不同 DSH_HOME 目录天然拥有各自独立的编号</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>需要修改电脑主机名（Hostname），因为它是用主机名加网卡序列号哈希算出来的</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>无法重置，除非重新克隆一份新的 Git 代码仓库</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p070')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p070')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 070 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p069.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 069 讲</span>
+        <span class="tb-pager-title">非会话数据中心 storage 与工作区实体 workspace 源码解析</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p071.html">
+        <span class="tb-pager-dir">下一讲 · 第 071 讲 →</span>
+        <span class="tb-pager-title">斜杠命令 commands 与结构化提问 ask-user：零浪费的人机对话通道</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第四卷 · 第 11 章 · 第 070 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

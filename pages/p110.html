@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 110 讲：全书大贯通毕业实战：从零设计并接入一个完整的 DSH 能力插件 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p110" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 110 讲 · 全书大贯通毕业实战：从零设计并接入一个完整的 DSH 能力插件</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 18 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/cookbook/adding-a-package.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/cookbook/adding-a-tool.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/cookbook/extension-cookbook.md</span>
+        </div>
+        <span class="module-number">110</span>
+        <h1 class="module-title">全书大贯通毕业实战：从零设计并接入一个完整的 DSH 能力插件</h1>
+        <p class="module-subtitle">融会贯通 110 讲全部心法：亲历接缝三角色设计、数据流规划、事件挂载、UI 卡片派生与门禁验收全流程！</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>学徒出师独立锻造并装配一枚严丝合缝嵌入天文钟的新月相齿轮组</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：出师匠人亲手锻造并嵌入天文钟的新月相齿轮组</h2>
+        <p>
+          恭喜你走到全书第 110 讲的终极毕业大考！想象你面前伫立着整座精密运转的天文大钟——它的中央发条与擒纵主轴（<code>dsh-agent-loop</code>）早已封装定型，全书 109 讲拆解过的工具管线、会话账本、沙盒护栏与多端表盘各司其职。
+        </p>
+        <p>
+          今天作为出师架构师，你的任务是<strong>零侵入主循环源码</strong>，从零锻造一枚全新的能力齿轮组（例如「代码规范扫描能力 <code>dsh-lint</code>」），让它严丝合缝地卡进底座齿槽：大模型能精准调动它、PTC 脚本能编程组合它、断电重启能无损重放它的前端卡片、40+ 道门禁全部绿灯放行！
+        </p>
+        <p>
+          串联全书六卷心法，锻造并接入一套生产级能力插件只需走通以下六步标准工序：
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>切分包拓扑：兑现 <span class="term" data-definition="能力接缝三角色（Capability Seam Trio）：当一项能力支持多种底层实现（如本地执行与远程 SSH 执行）时，拆分为服务定义包（Service Definition）、服务提供方包（Service Provider）与消费端工具包（Consumer）；单一固定用途插件则保持单包内聚。">能力接缝三角色</span></strong>
+              <p>需要兼容本地与远程 SSH 双环境时，参考 <code>shell</code> 模板拆为抽象服务接口、环境实现提供方与模型工具消费端；按 <code>adding-a-package.md</code> 角色词典精准命名（如 <code>Executor</code>、<code>Policy</code>、<code>Presenter</code>），并在 <code>tsconfig.host.json</code> 注册引用。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>打磨模型界面：用 <span class="term" data-definition="defineTool（类型化工具定义器）：@deepseek-ai/dsh-tools 提供的核心工厂函数，基于统一参数与输出 Schema 自动完成入参校验、TypeScript 类型推导、模型请求投影以及 PTC 编程调用桥接。">defineTool</span> 声明输入与 <span class="term" data-definition="规范返回值（Canonical JSON Output）：execute() 返回并经 output.schema 校验冻结的纯结构化 JSON 数据；PTC 编程模式直接消费该结构化值，原生对话模式再经 output.render 渲染为模型可读文本。">规范返回值</span></strong>
+              <p>遵循准则 P.1 把刻度贴在参数上，返回纯净的结构化 JSON 值交给 <code>output.render</code> 转译文本，一举两得免费打通原生工具调用与 PTC 编程模式！</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>接入安全管线：透传取消信号、抛出 <code>HarnessError</code> 与挂载瀑布流钩子</strong>
+              <p>全程向底层传递 <code>exec.signal</code> 响应即时取消；预期失败抛出带稳定大写机器码的领域错误提供自愈指引；审批与拦截逻辑独立挂在 <code>tools/pre-execute</code> 瀑布流上并调用 <code>next()</code> 放行。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>设计双端卡片：恪守 <span class="term" data-definition="纯度铁律（Presenter Purity）：工具呈现函数必须仅依赖 args 与持久化的结果元数据做纯计算，严禁发起文件 I/O、读取实时会话状态或调用随机数，确保实时流式与历史日志回放渲染出完全一致的卡片。">纯度铁律</span> 与 <span class="term" data-definition="presentationMeta（持久化呈现元数据）：output.presentationMeta(args, value) 从规范返回值中提炼出的精简可重放 JSON，随 tool/result 事件写入会话账本，供终端与 Web 卡片在回放时精准还原视图。">presentationMeta</span></strong>
+              <p>通过 <code>output.presentationMeta</code> 把 UI 必需的结构化摘要存进 <code>tool/result</code>，在 Host 侧提供纯函数呈现器，在 Web 客户端插件注册 <code>tool.call.toolview</code> 卡片与八国语言字典。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">5</div>
+            <div class="step-body">
+              <strong>装配形态与文档：注入 Profile 补丁并撰写 <span class="term" data-definition="Model Experience（模型体验披露章节）：每个包 README.md 末尾受 verify-package-readme-model-experience 门禁强制检查的标准章节，如实披露模型可见文本、词元开销（Token effect）与前缀缓存影响（KV Cache effect）。">Model Experience</span></strong>
+              <p>通过 <code>cordis.patch.yml</code> 或 <code>scripts/product-package-policy.ts</code> 明确产品挂载归属，并在包 <code>README.md</code> 完整交代模型可见文本、Token 影响与 KV Cache 稳定性。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">6</div>
+            <div class="step-body">
+              <strong>全门禁通关：100% 覆盖率、真实组合测试与无密钥快照验真</strong>
+              <p>补齐纤维卸载清理（HMR-safety）单测、Loader 真实配置启动测试与 <code>test:snapshot</code> 会话风洞快照，最后执行 <code>doc-sync</code>、<code>constraints</code>、<code>build</code> 与 <code>hygiene</code> 亮起满屏绿灯！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、全链路贯通：一枚新插件如何同时点亮模型、账本、PTC 与多端界面？</h2>
+        <p>
+          把全书所有子系统拼回一张全景蓝图！点击下方架构图中的六大咬合齿槽，检视你的新插件如何在<strong>一行主循环代码都不改</strong>的前提下嵌入整座大厦：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">宿主运行时层（Host Plane · 挂载于 tsconfig.host.json 与 dsh Profile）</div>
+            <div class="arch-component" data-desc="Service Seam（dsh-lint / dsh-lint-local）：定义平台无关的扫描服务接口并挂载到 Cordis Context，所有注册包裹在 ctx.effect() 中支持随时干净卸载。">
+              <span class="arch-icon">⚙️</span>
+              <span>能力服务接缝</span>
+            </div>
+            <div class="arch-component" data-desc="Tool Consumer（dsh-tool-lint）：调用 ctx.tools.register(defineTool(...))，自动将参数 Schema 送入系统提示词装配器，并免费生成 PTC 模式下的 await tools.lint_check(args) 强类型接口！">
+              <span class="arch-icon">🛠️</span>
+              <span>defineTool 工具端</span>
+            </div>
+            <div class="arch-component" data-desc="Policy Hook（tools/pre-execute &amp; tools.guard）：在瀑布流钩子上挂载可重排权限策略，未命中拦截时务必 return next() 将接力棒传给下游插件。">
+              <span class="arch-icon">🛡️</span>
+              <span>瀑布流安全策略</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">持久化账本与跨端投影层（Session Log &amp; Client / SDK Surfaces）</div>
+            <div class="arch-component" data-desc="Session Persistence：tool/call 冻结原始入参，tool/result 持久化模型可见文本、HarnessError 机器码与 presentationMeta 卡片元数据，满足「模型可见 ⟺ 账本可还原」铁律。">
+              <span class="arch-icon">📒</span>
+              <span>Session 事件账本</span>
+            </div>
+            <div class="arch-component" data-desc="Web Client Card（packages/client/*）：归属 tsconfig.client.json，向 tool.call.toolview 槽位注册组件，直接从 wire 传来的 ToolCallBlock 与 result.meta 派生响应式 UI，绝不混入 Host 实现代码。">
+              <span class="arch-icon">🖥️</span>
+              <span>Web 专属工具卡片</span>
+            </div>
+            <div class="arch-component" data-desc="Keyless Snapshot &amp; Gates：通过 snapshots/ 下的录制场景锁定模型请求头、账本输出与磁盘世界状态，由 run-gates.ts 40+ 守护神持续护航。">
+              <span class="arch-icon">✅</span>
+              <span>快照风洞与门禁网</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意架构节点，串联回顾全书对应章节的核心工程契约</div>
+        </div>
+
+        <p>
+          点击「下一步」，目送你亲手设计的这枚新插件在真实运行态中走完五步高光时刻：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p110-boot","label":"1. 形态启动：dsh 加载 Profile 与补丁，激活插件纤维，ctx.tools.register 将工具 Schema 自动汇入请求头"},
+          {"highlight":"flow-p110-hook","label":"2. 策略放行：模型发起调用，参数经统一 Schema 校验并深冻结后，穿过 tools/pre-execute 瀑布流（调用 next 顺利过关）","packet":true,"from":"p110-boot","to":"p110-hook"},
+          {"highlight":"flow-p110-exec","label":"3. 服务执行：execute 携带 exec.signal 调动底层领域服务，返回符合 output.schema 的纯净规范 JSON 对象","packet":true,"from":"p110-hook","to":"p110-exec"},
+          {"highlight":"flow-p110-log","label":"4. 双路分流：output.render 生成精炼文本喂回模型；output.presentationMeta 提取结构化摘要随 tool/result 永久记入会话账本","packet":true,"from":"p110-exec","to":"p110-log"},
+          {"highlight":"flow-p110-ui","label":"5. 多端同频：PTC 脚本直接拿到强类型 JSON，终端与 Web 界面凭持久化 meta 渲染出可随时离线回放的精美卡片！","packet":true,"from":"p110-log","to":"p110-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p110-boot">
+              <div class="flow-actor-icon">📦</div>
+              <span>形态装载注册<br>(Profile &amp; Fiber)</span>
+            </div>
+            <div class="flow-actor" id="flow-p110-hook">
+              <div class="flow-actor-icon">🚦</div>
+              <span>校验与瀑布流<br>(pre-execute)</span>
+            </div>
+            <div class="flow-actor" id="flow-p110-exec">
+              <div class="flow-actor-icon">⚡</div>
+              <span>领域执行器<br>(execute + signal)</span>
+            </div>
+            <div class="flow-actor" id="flow-p110-log">
+              <div class="flow-actor-icon">📒</div>
+              <span>转译与落盘<br>(render &amp; meta)</span>
+            </div>
+            <div class="flow-actor" id="flow-p110-ui">
+              <div class="flow-actor-icon">✨</div>
+              <span>PTC 与多端卡片<br>(Web / SDK / CLI)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」检阅全书知识融会贯通的端到端生命线</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：重温最小工具骨架与瀑布流拦截范式</h2>
+        <p>
+          打开官方权威指南 <code>docs/cookbook/adding-a-tool.md</code>，这份精炼的工具注册模板浓缩了效果生命周期、准则 P.1 描述、参数校验与结构化输出分离的全部核心契约：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/cookbook/adding-a-tool.md · L17–L28</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(ctx: Context) {</span>
+<span class="code-line">  ctx.tools.<span class="code-function">register</span>(<span class="code-function">defineTool</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: <span class="code-string">'read_file'</span>,</span>
+<span class="code-line">    <span class="code-property">description</span>: <span class="code-string">'Read a file from disk.'</span>,          <span class="code-comment">// what the model sees</span></span>
+<span class="code-line">    <span class="code-property">parameters</span>: {</span>
+<span class="code-line">      <span class="code-property">path</span>: { <span class="code-property">type</span>: <span class="code-string">'string'</span>, <span class="code-property">required</span>: <span class="code-keyword">true</span>, <span class="code-property">description</span>: <span class="code-string">'Absolute path'</span> },</span>
+<span class="code-line">      <span class="code-property">limit</span>: { <span class="code-property">type</span>: <span class="code-string">'number'</span> },                     <span class="code-comment">// optional by default</span></span>
+<span class="code-line">    },</span>
+<span class="code-line">    <span class="code-property">output</span>: {</span>
+<span class="code-line">      <span class="code-property">schema</span>: { <span class="code-property">type</span>: <span class="code-string">'string'</span> },</span>
+<span class="code-line">      <span class="code-property">render</span>: (_args, value) =&gt; [{ <span class="code-property">type</span>: <span class="code-string">'text'</span>, <span class="code-property">text</span>: value }],</span>
+<span class="code-line">    },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">标准 Cordis 插件入口函数 <code>apply</code>（上方已声明 <code>inject = ['tools']</code> 确保依赖就绪）。</p>
+              <p class="tl">注册即副作用：当前插件纤维卸载时，<code>read_file</code> 自动从工具表与提示词中无痕撤出。</p>
+              <p class="tl">声明模型与 PTC 脚本共同使用的工具标识符。</p>
+              <p class="tl">遵循准则 P.1：直白描述工具外在行为，随 Schema 直接呈现给大模型。</p>
+              <p class="tl">声明入参结构，管线在进入 <code>execute</code> 前自动完成 JSON 校验并推导出静态类型。</p>
+              <p class="tl">必填字段 <code>path</code>，把「需要绝对路径」的约束直接贴在参数自身上。</p>
+              <p class="tl">未标 <code>required: true</code> 的字段默认可选，自动推导为 <code>number | undefined</code>。</p>
+              <p class="tl">闭合入参表。</p>
+              <p class="tl">开启输出双通道定义块 <code>output</code>。</p>
+              <p class="tl"><code>schema</code> 规定 <code>execute</code> 返回的规范值结构——PTC 模式直接拿到该类型的真实返回值！</p>
+              <p class="tl"><code>render</code> 纯函数负责把规范值渲染为原生对话模式下大模型阅读的文本内容块。</p>
+              <p class="tl">闭合输出定义，清晰隔离程序消费数据与模型阅读文本。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>docs/cookbook/extension-cookbook.md</code>，重温「部署策略与工具本体解耦」的黄金范式——一段仅 11 行的独立钩子插件即可为任意工具加上权限闸门：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/cookbook/extension-cookbook.md · L21–L31</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">name</span> = <span class="code-string">'permission-gate'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(ctx: Context) {</span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'tools/pre-execute'</span>, <span class="code-keyword">async</span> (exec, next): Promise&lt;PreToolDecision&gt; =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!(<span class="code-keyword">await</span> <span class="code-function">isAllowed</span>(exec))) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'deny'</span>, <span class="code-property">reason</span>: <span class="code-string">'Denied by policy.'</span> }</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-function">next</span>()</span>
+<span class="code-line">  })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出独立的插件名称 <code>'permission-gate'</code>，无需侵入任何具体工具源码。</p>
+              <p class="tl">空行分隔。</p>
+              <p class="tl">插件挂载入口。</p>
+              <p class="tl">监听可重排的 <code>'tools/pre-execute'</code> 瀑布流事件，接收冻结后的执行上下文 <code>exec</code> 与下游委托函数 <code>next</code>。</p>
+              <p class="tl">异步评估当前调用是否满足安全策略。</p>
+              <p class="tl">不满足策略时短路返回类型化拒绝决策（生产环境还会附带结构化 <code>info: { name, code }</code> 供日志路由）。</p>
+              <p class="tl">闭合拒绝分支。</p>
+              <p class="tl">全书反复强调的瀑布流保命铁律：放行时<strong>必须显式调用并返回 <code>next()</code></strong>，把控制权交棒给链条上的下一个插件！</p>
+              <p class="tl">结束事件监听注册（<code>ctx.on</code> 自动绑定在当前插件生命周期上）。</p>
+              <p class="tl">闭合插件定义。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、毕业总检阅：带着 DeepSeek Harness 的架构灵魂重返实战战场</h2>
+        <p>
+          走完这 110 讲，你已经完整掌握了拆解顶级智能体架构与构建面向 AI 时代现代软件系统的核心方法论：用微内核插件与能力接缝实现自由组合演进，用只追加事件账本锁死可观测性与确定性回放，用高信噪比 Schema 与可自愈报错成就卓越的代理体验（AX），再用机械化门禁守护每一寸架构净土。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🎓</div>
+          <div class="callout-content">
+            <strong class="callout-title">毕业拼图挑战：为新能力插件的四个需求选准扩展锚点</strong>
+            <p>将上方的核心机制标签拖放到对应的毕业设计任务框内，验证你的全栈架构直觉：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p110">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="meta">output.presentationMeta</div>
+            <div class="dnd-chip" draggable="true" data-answer="guard">ctx.tools.guard()</div>
+            <div class="dnd-chip" draggable="true" data-answer="toolview">tool.call.toolview 槽位</div>
+            <div class="dnd-chip" draggable="true" data-answer="jobs">ctx.jobs.start()</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="meta">
+              <div class="dnd-zone-label">任务 1：让文件修改工具在离线重放历史会话时，无需重新读硬盘也能精准还原当时实际应用的 Diff 块</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="guard">
+              <div class="dnd-zone-label">任务 2：施加一道单调不可撤销的最终安全否决锁，确保排在后面的任何监听器都无法推翻拒绝决定</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="toolview">
+              <div class="dnd-zone-label">任务 3：在内置 Web 浏览器客户端中为你的新工具定制专属交互卡片（严禁把 Host 工具实现打进浏览器包）</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="jobs">
+              <div class="dnd-zone-label">任务 4：支持耗时数分钟的 <code>run_in_background</code> 后台异步任务，并返回结构化 <code>jobId</code> 句柄供后续轮询与终止</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p110')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p110')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p110">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🏆 全书毕业实战大考（全部答对点亮第 110 讲终极徽章！）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="adding-a-tool.md 的纯度铁律明确指出：presentCall 与 presentResult 同时运行在实时流式和离线日志回放中，绝不可执行磁盘 I/O 或读取外部易变状态；需要在回放中保留的执行期结构化事实必须通过 output.presentationMeta 提炼并持久化到 result.meta 中，Web 端再注册 tool.call.toolview 消费该元数据。"
+               data-explanation-wrong="回想 adding-a-tool.md 的 Hard rules（纯度铁律与 Web 呈现契约）：在呈现函数里偷读实时磁盘文件会在历史会话回放时读到早已改变甚至删除的文件导致渲染失真或崩溃；且内置 Web 客户端并不消费 Host 的 presentResult，必须通过持久化的 presentationMeta 加客户端 tool.call.toolview 槽位实现！">
+            <div class="scenario-context">
+              <span class="scenario-label">毕业考题 1 · 工具结果呈现与历史回放一致性</span>
+              <p>你正在开发一个数据库迁移预览工具 <code>db_migrate</code>，希望在工具执行完毕后，终端与内置 Web 客户端都能展示一张包含「变更表名与影响行数」的精美可视化卡片，且半年后打开旧会话回放时卡片依然分毫不差。一位组员提议在 <code>presentCall</code> 里直接用 <code>fs.readFileSync</code> 读取本地临时统计文件来画卡片。</p>
+            </div>
+            <h3 class="quiz-question">作为主架构师，你应当如何纠正并给出符合全栈契约的设计方案？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>同意在 <code>presentCall</code> 里同步读本地文件，顺便把整段 HTML 标签直接塞进返回给大模型的文本里</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>严守呈现纯度铁律：<code>execute</code> 返回结构化规范值，<code>output.render</code> 输出干净的模型可读摘要，<code>output.presentationMeta</code> 提炼有界统计摘要随 <code>tool/result</code> 落盘；Host 侧用纯函数 <code>presentResult</code> 派生终端视图，Web 侧独立插件注册 <code>tool.call.toolview</code> 消费 <code>result.meta</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把 Host 端的 Node.js 数据库工具包原封不动导入浏览器端 React 组件里复用</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="在 PTC 编程模式下，await tools.my_tool(args) 直接拿到经 output.schema 校验后的规范 JSON 值（省去脆弱的文本正则解析）；因此 output.schema 应当如实声明包含 jobId、status 等字段的结构化对象，把面向自然语言对话的解释文案留给 output.render。"
+               data-explanation-wrong="查看 adding-a-tool.md 中「PTC mode reaches your tool for free」章节：PTC 脚本直接消费 execute 返回的规范 JSON 值，如果把 output.schema 定成一整坨人类散文字符串，PTC 程序就不得不靠正则去抠 ID，违背了结构化编程接口的设计初衷。">
+            <div class="scenario-context">
+              <span class="scenario-label">毕业考题 2 · 同时赋能原生对话与 PTC 编程调用</span>
+              <p>你的新工具会创建一项云端构建任务并拿到任务编号 <code>buildId</code> 和队列位置 <code>queueIndex</code>。你希望普通对话模式下大模型能读到简明提示语，而在 PTC 编程模式（<code>run_code</code>）下，模型编写的脚本能直接拿到 <code>result.buildId</code> 传给下一步函数，无需写正则表达式抠字符串。</p>
+            </div>
+            <h3 class="quiz-question">在 <code>defineTool</code> 中该如何设计 <code>output</code> 才能免费同时满足这两种模式？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把同一个工具复制两遍，注册成 <code>build_for_chat</code> 和 <code>build_for_ptc</code> 两个名字</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>execute</code> 直接返回一段自然语言长句子，逼着 PTC 脚本自己写正则匹配提取编号</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将 <code>output.schema</code> 定义为包含 <code>buildId</code> 与 <code>queueIndex</code> 的精确对象结构由 <code>execute</code> 直接返回（供 PTC 强类型直取），再在 <code>output.render</code> 中将其格式化为面向原生对话模型的简明文本</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q3-a"
+               data-explanation-right="满分通关！遵循微内核铁律绝不硬改 agent-loop：注册写入 tsconfig.host.json，可选能力若未进默认 dsh-base 则登记至 product-package-policy.ts，补齐多语言元数据、README 的 Model Experience 与 Limitations 章节，通过无密钥会话快照锁定模型可见输出，最后跑通相关静态与构建门禁！"
+               data-explanation-wrong="最后一道综合题，串联检查清单：Host 包只注册进 tsconfig.host.json（普通包绝不同时挂进 host 和 client 两个聚合）；未默认挂载的非实验正式包需登记进 product-package-policy.ts；且所有模型可见变更必须附带快照测试并通过门禁校验！">
+            <div class="scenario-context">
+              <span class="scenario-label">毕业考题 3 · 新工作区包交付上线前的终极验收清单</span>
+              <p>你已写好可选正式能力包 <code>packages/lsp/tool-symbol-outline</code>（纯 Host 工具包，供按需开启的 Profile 补丁选用），准备提交 PR 合入主干。</p>
+            </div>
+            <h3 class="quiz-question">以下哪套交付清单能够一次性通过 DeepSeek Harness 严苛的自动化门禁矩阵？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q3-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 <code>tsconfig.host.json</code> 添加项目引用；在 <code>scripts/product-package-policy.ts</code> 登记 <code>optional</code> 角色与理由；补齐包 <code>README.md</code> 的 <code>Model Experience</code> 与局限性章节及多语言 <code>locale/*.json</code>；编写 100% 源码覆盖单测、真实 Loader 组合测试与无密钥会话快照；本地跑通 <code>doc-sync</code>、<code>constraints</code>、<code>typecheck</code>、<code>lint</code>、<code>build</code> 与 <code>hygiene</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q3-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>同时把该包塞进 <code>tsconfig.host.json</code> 和 <code>tsconfig.client.json</code>，省去 README 与测试，直接硬改 <code>agent-loop</code> 源码加一个 <code>if</code> 分支调用它</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q3-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在包里新建一个绕过 <code>dsh</code> 的私有 <code>bin/my-app.js</code> 启动器，并用 <code>as unknown</code> 压平所有类型报错</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p110')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p110')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 110 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p109.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 109 讲</span>
+        <span class="tb-pager-title">架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="../glossary.html">
+        <span class="tb-pager-dir">全书通关 · 附录速查 →</span>
+        <span class="tb-pager-title">核心术语词典与 56 包地图总表</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 18 章 · 第 110 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

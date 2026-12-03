@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 033 讲：统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p033" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 033 讲 · 统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 6 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/llm/llm/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/llm-streaming.md</span>
+        </div>
+        <span class="module-number">033</span>
+        <h1 class="module-title">统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码</h1>
+        <p class="module-subtitle">解剖 prepareCall 与标准流式事件帧，看思考过程（Reasoning）、正文与工具调用如何同流传输</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>联合国同声传译中心统一使用的标准中间信号频道</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：联合国同声传译中心的标准中间信号频道</h2>
+        <p>
+          走进联合国大会堂，台上代表有的讲法语、有的讲阿拉伯语、有的讲中文。同传间绝不会在每两种语言之间两两拉专线，那样一百种语言需要近五千条线路；工程师的做法是建立一条<strong>标准中间信号频道（Relay Channel，中继频道）</strong>，所有外语先译入中继频道，再分发给全场听众。
+        </p>
+        <p>
+          大模型世界同样方言林立：DeepSeek 把推理草稿叫 <code>thinking</code>，部分接口把工具申请叫 <code>tool_use</code>，另一些供应商又叫 <code>tool_calls</code>。<code>@deepseek-ai/dsh-llm</code> 包就是整套底座的<strong>标准中间信号频道</strong>：主循环、会话账本与前端界面只认这套统一词表，彻底隔绝外部供应商的报文差异。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧱</div>
+            <h4 class="pattern-title">静态消息积木（ContentBlockMap）</h4>
+            <p class="pattern-desc">每条消息都是由类型化积木拼成的数组：公开正文 <code>text</code>、<span class="term" data-definition="思维链块（ReasoningBlock）：大模型在给出正式回答前生成的内部推演与自我纠错文本，独立于正文保存，方便界面折叠展示或跨轮无损回放。">思维链块（reasoning）</span>、图片附件 <code>image</code> 与工具申请单 <code>tool-call</code> 各司其职。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📡</div>
+            <h4 class="pattern-title">流式事件帧（StreamChunk）</h4>
+            <p class="pattern-desc">模型边想边说时吐出的<span class="term" data-definition="流式事件帧（StreamChunk）：适配器向底座输出的最小实时信号单元，通过数字编号 index 把交错到达的思考碎片、正文碎片和工具参数碎片精准归位到各自的内容积木上。">流式事件帧（StreamChunk）</span>，用 <code>index</code> 座位号让思考过程、正文与多笔工具调用在同一条管道中井然有序地交错传输。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎫</div>
+            <h4 class="pattern-title">单代锁定发车证（prepareCall）</h4>
+            <p class="pattern-desc">发请求前先调 <span class="term" data-definition="单代预备调用（prepareCall）：在组装请求前一次性锁定当前供应商路由、模型上下文容量与连接配置快照的方法，防止用户在毫秒级间隙修改设置导致能力判断与实际发车地址错位。">prepareCall（单代预备调用）</span>，把模型能力参数与发车通道焊死在同一份快照里。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一松一紧的类型工程美学</strong>
+            <p><code>ContentBlockMap</code> 采用<span class="term" data-definition="声明合并扩展（Declaration Merging）：TypeScript 允许不同插件包向同一个同名 interface 补充新字段的机制，新增业务积木时无需改动核心包源码。">声明合并扩展（Declaration Merging）</span>，方便未来插件挂载新模态积木；而 <code>StreamChunk</code> 采用固定闭合的<span class="term" data-definition="判别联合类型（Discriminated Union）：用共同的字面量标签字段（如 type）区分多种分支结构的类型写法，配合穷尽检查可在编译阶段揪出漏处理的分支。">判别联合类型（Discriminated Union）</span>，一旦未来新增流式帧种类，编译器会立刻标红所有漏写处理分支的消费者。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：思考、正文与工具调用如何同流传输？</h2>
+        <p>
+          一次完整的流式模型调用分为「锁定配置」与「按号入座拼装」两个阶段。模型先输出一段内部思考（<code>index: 0</code>），紧接着说一句话安抚用户（<code>index: 1</code>），随后开出工具调用单（<code>index: 2</code>），全程共用一条异步流。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，观察 <code>prepareCall</code> 与 <code>StreamChunk</code> 在四个角色间的完整接力：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p033-loop","label":"1. AgentLoop 准备发起本步推理，先向 LlmRuntime 请求锁定目标路由与模型元数据"},
+          {"highlight":"flow-p033-prep","label":"2. prepareCall 捕获当前这一代适配器连接快照与上下文窗口容量，签发一次性发车句柄","packet":true,"from":"p033-loop","to":"p033-prep"},
+          {"highlight":"flow-p033-adapter","label":"3. 携带深度冻结的请求体调用 stream()，经过 llm/stream 瀑布流拦截链直达供应商适配器","packet":true,"from":"p033-prep","to":"p033-adapter"},
+          {"highlight":"flow-p033-asm","label":"4. 适配器依次推送 index=0 的 reasoning-delta 与 index=1 的 text-delta，组装器按座位号分槽拼接","packet":true,"from":"p033-adapter","to":"p033-asm"},
+          {"highlight":"flow-p033-asm","label":"5. 适配器继续推送 index=2 的 tool-call-delta 参数碎片，并在每块结束时补发完整 block-end 帧","packet":true,"from":"p033-adapter","to":"p033-asm"},
+          {"highlight":"flow-p033-loop","label":"6. 收到 usage 用量帧与带回放信封的 finish 结束帧，组装器交出定稿积木数组供主循环派发工具！","packet":true,"from":"p033-asm","to":"p033-loop"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p033-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>底座主循环<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p033-prep">
+              <div class="flow-actor-icon">🎫</div>
+              <span>预备调用锁<br>(PreparedLlmCall)</span>
+            </div>
+            <div class="flow-actor" id="flow-p033-adapter">
+              <div class="flow-actor-icon">🔌</div>
+              <span>供应商适配器<br>(LlmAdapter)</span>
+            </div>
+            <div class="flow-actor" id="flow-p033-asm">
+              <div class="flow-actor-icon">🧩</div>
+              <span>积木组装器<br>(BlockAssembler)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察多模态积木同流传输全过程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方三个视图标签，切换对比同一轮模型响应在「静态积木层」「实时流式帧层」与「回放信封层」的真实长相：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p033-1', this)">1. 实时交错帧序列</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p033-2', this)">2. 组装后的静态积木</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p033-3', this)">3. 回放信封 ReplayEnvelope</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p033-1" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">block-start #0</span><span class="badge-desc">开启 0 号槽位（<code>blockType: 'reasoning'</code>），界面立刻展开灰字思考卡片。</span></div>
+                <div class="badge-item"><span class="badge-code">reasoning-delta #0</span><span class="badge-desc">流式追加思考文字碎片：<code>"先检查配置文件是否存在…"</code>。</span></div>
+                <div class="badge-item"><span class="badge-code">block-end #0</span><span class="badge-desc">0 号槽位封箱，直接附带拼好的完整 <code>ReasoningBlock</code>，下游无需重复拼接。</span></div>
+                <div class="badge-item"><span class="badge-code">tool-call-delta #1</span><span class="badge-desc">1 号槽位传输 <code>read_file</code> 的原始 JSON 字符串增量 <code>argumentsDelta</code>。</span></div>
+                <div class="badge-item"><span class="badge-code">usage → finish</span><span class="badge-desc">严格保证先汇报 Token 账单，最后以 <code>finish</code> 封口，此后绝不再吐出任何帧。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p033-2" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">content[0]: ReasoningBlock</span><span class="badge-desc"><code>{ type: 'reasoning', text: '先检查配置文件是否存在…' }</code>——独立保存，不混入用户可见正文。</span></div>
+                <div class="badge-item"><span class="badge-code">content[1]: ToolCallBlock</span><span class="badge-desc"><code>{ type: 'tool-call', id: 'call_01', name: 'read_file', arguments: '{"path":"cordis.yml"}' }</code>。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p033-3" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">replayState.response</span><span class="badge-desc">供应商私有的响应级元数据（如服务端响应编号、原生停止原因），对底座核心保持黑盒透明。</span></div>
+                <div class="badge-item"><span class="badge-code">replayState.blocks[]</span><span class="badge-desc">与输出积木按顺序一一对齐的加密签名等私有字段；若组装器丢弃某个残缺积木，会自动同步剔除同位置签名！</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：切换上方选项卡，体会「流式增量帧」与「落盘定稿积木」如何通过编号严丝合缝地对齐。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行解剖 StreamChunk 与 prepareCall</h2>
+        <p>
+          我们先翻开 <code>packages/llm/llm/src/types.ts</code>，精读整个流式引擎最核心的七种信号帧定义 <code>StreamChunk</code>。注意观察每个分支如何围绕 <code>index</code> 与收尾顺序定立规矩：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/llm/llm/src/types.ts · L496–L508</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">StreamChunk</span> =</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'block-start'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">blockType</span>: ContentBlockType }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'text-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">text</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'reasoning-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">text</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'tool-call-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">id</span>: ToolCallId; <span class="code-property">name</span>?: <span class="code-keyword">string</span>; <span class="code-property">argumentsDelta</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'block-end'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">block</span>: ContentBlock }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'usage'</span>; <span class="code-property">usage</span>: TokenUsage }</span>
+<span class="code-line">  | {</span>
+<span class="code-line">    <span class="code-property">type</span>: <span class="code-string">'finish'</span></span>
+<span class="code-line">    <span class="code-property">reason</span>: FinishReason</span>
+<span class="code-line">    <span class="code-comment">/** Replay metadata for a successful response; see {@link ReplayEnvelope}. */</span></span>
+<span class="code-line">    <span class="code-property">replayState</span>?: ReplayEnvelope</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出闭合联合类型 <code>StreamChunk</code>，所有供应商适配器吐出的实时数据都必须翻译成这 7 种格式之一。</p>
+              <p class="tl"><code>block-start</code>：宣告第 <code>index</code> 号内容槽位正式开工，并提前标明积木种类（如正文、思考或工具调用）。</p>
+              <p class="tl"><code>text-delta</code>：向第 <code>index</code> 号槽位追加一小段面向用户展示的正文字符。</p>
+              <p class="tl"><code>reasoning-delta</code>：向第 <code>index</code> 号槽位追加模型内部推理草稿，界面可据此单独渲染可折叠思考框。</p>
+              <p class="tl"><code>tool-call-delta</code>：流式传输工具调用参数碎片 <code>argumentsDelta</code>，携带品牌化编号 <code>id</code> 与可选首帧工具名 <code>name</code>。</p>
+              <p class="tl"><code>block-end</code>：第 <code>index</code> 号槽位完工，直接附上完整组装好的 <code>ContentBlock</code>，免去下游消费者重复拼接的负担。</p>
+              <p class="tl"><code>usage</code>：在结束帧之前汇报本轮精确的输入、输出及缓存命中 Token 统计。</p>
+              <p class="tl"><code>finish</code>：整条流的终结印章，写明停止原因 <code>reason</code>（正常结束、触发工具、超长或报错），并可选附带跨轮无损回放所需的 <span class="term" data-definition="无损回放信封（ReplayEnvelope）：存放供应商私有签名或原生响应元数据的透明容器，保证下一轮把历史消息发回同一家供应商时能通过校验。">ReplayEnvelope（无损回放信封）</span>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着打开同目录下的 <code>packages/llm/llm/src/index.ts</code>，查看抽象基类 <code>LlmAdapter</code> 如何定义 <code>prepareCall</code> 与唯一必填抽象方法 <code>stream</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/llm/llm/src/index.ts · L272–L285</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">prepareCall</span>(provider: <span class="code-keyword">string</span>, model: <span class="code-keyword">string</span>, signal?: AbortSignal): Promise&lt;PreparedAdapterCall&gt; {</span>
+<span class="code-line">    <span class="code-keyword">return</span> {</span>
+<span class="code-line">      <span class="code-property">model</span>: <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">resolveModel</span>(provider, model, signal),</span>
+<span class="code-line">      <span class="code-property">stream</span>: options =&gt; <span class="code-keyword">this</span>.<span class="code-function">stream</span>(options),</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Stream one model call as raw chunks. The only required method.</span></span>
+<span class="code-line"><span class="code-comment">   * @param options - the fully-assembled request; implementations must honor `options.signal`.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns the chunk stream, obeying the adapter contract documented on `StreamChunk`.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">stream</span>(options: GenerateOptions): AsyncIterable&lt;StreamChunk&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>prepareCall</code> 接收供应商路由名、模型名与取消信号，返回一个绑定了单代状态的 <code>PreparedAdapterCall</code>。</p>
+              <p class="tl">默认实现先调用 <code>resolveModel</code> 查清该模型的上下文容量、支持模态与默认参数。</p>
+              <p class="tl">同时返回一个与这代配置绑定的 <code>stream</code> 闭包函数；动态适配器（如可热改 BaseURL 的适配器）会重写此方法，把当时的连接对象直接锁进闭包里。</p>
+              <p class="tl">JSDoc 明确宣告：<code>stream</code> 是编写一个新模型适配器唯一必须实现的抽象方法，极大降低了接入新模型的门槛。</p>
+              <p class="tl"><code>abstract stream(...)</code> 返回标准的 <code>AsyncIterable&lt;StreamChunk&gt;</code>（异步可迭代流），且必须响应 <code>options.signal</code> 取消指令及时断开底层网络连接。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战测验：消灭并发配置撕裂与签名错位</h2>
+        <p>
+          很多智能体框架在发请求前先读一次全局配置判断「这个模型支不支持发图片」，几毫秒后真正发 HTTP 请求时又去读一次全局配置拿接口地址。假如用户恰好在这几毫秒内在设置界面切换了网关配置，就会酿成「按 A 网关的能力裁剪了图片，却发往了 B 网关」的诡异故障。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔒</div>
+            <div>
+              <strong>时点一致性（Generation Binding）</strong>
+              <p><code>prepareCall</code> 在准备阶段一次性拍下连接配置与模型能力的快照，且返回的发车句柄只允许使用一次、禁止篡改参数（违者直接抛 <code>INVALID_PREPARED_CALL</code>），从根源上杜绝前后台并发改配置引发的状态撕裂。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📦</div>
+            <div>
+              <strong>黑盒分槽回放（Opaque Split Replay）</strong>
+              <p>像推理签名这类供应商私有校验数据，如果直接塞进公共积木字段会污染核心模型；<code>ReplayEnvelope</code> 只约定「整体字段 + 按积木下标对齐的数组」这一外壳，让底座既看不懂供应商机密，又能在裁剪积木时自动保持下标对齐。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">先动手连一连：流式事件帧职责配对</strong>
+            <p>把下方的三个流式帧胶囊拖入对应的职责虚线框中，点击「检验配对」验证理解：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p033">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="reasoning-delta">reasoning-delta</div>
+            <div class="dnd-chip" draggable="true" data-answer="block-end">block-end</div>
+            <div class="dnd-chip" draggable="true" data-answer="finish">finish</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="reasoning-delta">
+              <div class="dnd-zone-label">1. 实时推送模型内部思考草稿碎片，与用户可见正文严格隔离</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="block-end">
+              <div class="dnd-zone-label">2. 宣告单个编号槽位传输完毕，并直接交付组装好的完整 ContentBlock</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="finish">
+              <div class="dnd-zone-label">3. 在 usage 之后作为整条流的终点封口，携带停止原因与无损回放信封</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4)">
+            <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p033')">检验配对</button>
+            <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p033')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p033">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="prepareCall 的核心价值就是把「能力查询」与「实际流式发车」锁定在同一个适配器代际快照上，哪怕外部设置在发车前瞬间变更，当次请求依然沿用已对齐的同一代连接与能力约束。"
+               data-explanation-wrong="回看 LlmAdapter.prepareCall 的注释与实现：动态适配器重写 prepareCall 正是为了把解析模型能力时的同一份 connection 锁进返回的 stream 闭包，避免准备阶段和发送阶段读到两代不同的配置。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 并发配置安全</span>
+              <p>主循环刚查完当前路由支持原生视觉输入并完成了图片压缩预算计算，就在真正发起 HTTP 请求的前 2 毫秒，用户在设置面板里修改了该路由的自定义网关地址与模型参数。</p>
+            </div>
+            <h3 class="quiz-question">DeepSeek Harness 靠什么机制保证这次在途请求不会出现「前半截按旧能力组装、后半截发往新地址」的错乱？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在模型推理期间冻结整个前端设置界面，禁止用户点击任何按钮</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>通过 prepareCall 预先将模型元数据与当次连接快照绑定在同一个一次性 PreparedLlmCall 句柄中执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次报错后再随机回退到上一次记住的环境变量重试</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="ReplayEnvelope 将 blocks 设计成与输出积木顺序一一对应的数组，组装器在因超长等原因丢弃第 2 个未完成工具积木时，会按相同下标同步丢弃 blocks[2]，从而保证保留积木与私有回放元数据严格对齐。"
+               data-explanation-wrong="查看 ReplayEnvelope.blocks 的契约：它按流式首次出现的积木顺序存放每块私有元数据；当组装器丢弃某个残缺积木时，会同步移除同下标条目，长度不一致时则整包丢弃以防错位污染。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 回放元数据对齐</span>
+              <p>某供应商要求在多轮对话回传历史消息时，必须为每个思考块附上对应的加密签名。某次生成因达到最大输出上限（<code>max-tokens</code>）截断，组装器保留了前两个完整积木，丢弃了末尾第 3 个只写了一半的工具调用积木。</p>
+            </div>
+            <h3 class="quiz-question">此时随 <code>finish</code> 帧传来的 <code>ReplayEnvelope</code> 会如何处理各积木的私有元数据？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求核心组装器导入该供应商的加密 SDK 重新计算前两个积木的签名</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把全部 3 条私有元数据原封不动存进 2 个积木的消息里，留给下一轮发请求时报 400 错误</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>利用 ReplayEnvelope.blocks 与积木下标一一对齐的约定，在不解析黑盒内容的前提下同步剔除同位置条目</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p033')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p033')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 033 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p032.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 032 讲</span>
+        <span class="tb-pager-title">循环卫士 packages/guard：重复调用提醒与超时熔断器源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p034.html">
+        <span class="tb-pager-dir">下一讲 · 第 034 讲 →</span>
+        <span class="tb-pager-title">提供商适配器实战：DeepSeek 与多模型适配器如何抹平接口差异？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 6 章 · 第 033 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

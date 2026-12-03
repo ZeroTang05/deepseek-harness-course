@@ -1,0 +1,333 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：五星酒店的授权门卡与前台专属保险柜</h2>
+        <p>
+          住进五星级酒店时，前台绝不会把能打开整栋楼的黄铜机械总钥匙交到住客手里；你拿到的只是一张印着房间授权编号的磁卡，真正的开锁密钥严密锁在前台内侧的保险柜里，退房或挂失的一瞬间旧卡立刻作废。
+        </p>
+        <p>
+          DeepSeek Harness 的密钥体系完全遵循这套门卡隔离哲学：会话日志、公开分享文件与普通配置补丁里只允许存放<span class="term" data-definition="凭证引用（Credential Reference，类型名 CredentialRef）是一个符合 POSIX 环境变量命名规范的纯代号（如 DEEPSEEK_API_KEY），代表「去哪里找密钥」，自身不含任何敏感明文。">凭证引用（Credential Reference）</span>；真正的明文 API Key 与登录令牌统一锁在宿主专属的 <code>$DSH_HOME/.credentials.yaml</code> 保险柜内，每次发起请求时实时核验放行。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🪪</div>
+            <h4 class="pattern-title">双键空间语法隔离（Ref vs Key）</h4>
+            <p class="pattern-desc"><code>CredentialRef</code> 采用大写下划线变量名（如 <code>DEEPSEEK_API_KEY</code>）；插件私有<span class="term" data-definition="凭证记录（Credential Record，地址类型 CredentialKey）采用 &lt;scope&gt;/&lt;id&gt; 格式存放插件自有的结构化密钥或 OAuth 授权载荷，中间的斜杠从语法层面保证它与环境变量引用永不重名碰撞。">凭证记录（CredentialKey）</span>强制采用带斜杠的 <code>&lt;插件名&gt;/&lt;路由名&gt;</code>，实现绝对的<span class="term" data-definition="语法不相交（Disjoint Grammar）指两套标识符集合在正则表达式规则上零交集，任何合法字符串只可能属于其中一种，从根源杜绝跨命名空间误读。">语法不相交</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🗄️</div>
+            <h4 class="pattern-title">dsh-credentials-local（本地金库）</h4>
+            <p class="pattern-desc">以<span class="term" data-definition="文件权限模式 0600（Owner-Only Mode）是类 Unix 系统的严格私有权限位，代表仅文件所属用户本人可读写，同组用户与其他系统用户均零权限。">0600 仅属主权限</span>守护 <code>.credentials.yaml</code>，支持保留手写注释的语法树局部更新、文件监听热加载与四层回退解析。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🤝</div>
+            <h4 class="pattern-title">dsh-authorization（人工授权会话）</h4>
+            <p class="pattern-desc">面对需要打开网页扫码或粘贴验证码的复杂登录，<code>ctx.authorization</code> 提供与具体协议解耦的<span class="term" data-definition="授权会话（Authorization Session）是运行底座分配给单次登录流程的交互句柄，封装了进度通知 notify、人类提问 prompt、取消信号与落盘提交 commit。">授权会话</span>，让一套前端界面通吃所有第三方登录协议。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">按次实时解析：改完密钥下一秒即刻生效</strong>
+            <p>消费方插件遵守严格的<span class="term" data-definition="按次解析（Per-Operation Resolution）要求模型或工具插件在每一次发起网络请求时现调 ctx.credentials.resolve()，严禁在插件启动时把密钥读出来永久缓存在内存变量里。">按次解析（Per-Operation Resolution）</span>契约：绝不在构造函数里把密钥缓存死。你在 Web 界面刚换上新的 API Key，下一轮对话无需重启任何插件就能直接用上新密钥！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：四级密钥查找链与单键互斥的人工授权流</h2>
+        <p>
+          当模型插件拿着一张 <code>CredentialRef</code>（例如 <code>DEEPSEEK_API_KEY</code>）来保险柜提货时，<code>LocalCredentialProvider</code> 按固定优先级从高到低依次查找。点击下方架构图中的各个存储层，查看为什么「产品内保存的密钥」排在最顶端：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">四级凭证引用解析优先级（从左至右依次回退，空字符串一律视为未配置）</div>
+            <div class="arch-component" data-desc="第 1 优先级（source: 'file'）：$DSH_HOME/.credentials.yaml 托管金库。用户在产品界面明确保存的密钥排在最高位，确保不受终端残留的旧环境变量或克隆仓库里的测试 .env 干扰；调用 unset 删除后下层回退自动重现。">
+              <span class="arch-icon">🥇</span>
+              <span>1. 托管金库 (.credentials.yaml)</span>
+            </div>
+            <div class="arch-component" data-desc="第 2 优先级（source: 'env'）：启动时继承的操作系统进程环境变量（如 shell export 或 CI Secrets），只读不写。">
+              <span class="arch-icon">🥈</span>
+              <span>2. 进程继承环境 (process.env)</span>
+            </div>
+            <div class="arch-component" data-desc="第 3 优先级（source: 'project-env'）：当前工作目录下的项目级 .env 文件，方便本地项目开箱调试，只读不写。">
+              <span class="arch-icon">🥉</span>
+              <span>3. 项目目录 (.env)</span>
+            </div>
+            <div class="arch-component" data-desc="第 4 优先级（source: 'user-env'）：用户主目录 $DSH_HOME/.env 全局兜底文件，优先级最低，只读不写。">
+              <span class="arch-icon">🏠</span>
+              <span>4. 用户主目录 ($DSH_HOME/.env)</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">三大零泄漏安全护栏（LocalCredentialProvider Security Guards）</div>
+            <div class="arch-component" data-desc="assertOwnerOnly 权限门禁：启动读取前先 stat 检查文件权限位，只要发现组用户或其他用户拥有任何权限（mode & 0o077 !== 0），立即抛错拒绝读取并提示执行 chmod 600！">
+              <span class="arch-icon">🔒</span>
+              <span>0600 属主独占检查</span>
+            </div>
+            <div class="arch-component" data-desc="describeYamlError 报错脱敏：YAML 语法解析出错时绝不使用解析器自带的 error.message（因为它会把含明文密钥的那一行源码拼进报错文本），只输出错误码与行列坐标！">
+              <span class="arch-icon">🙈</span>
+              <span>YAML 报错源码行屏蔽</span>
+            </div>
+            <div class="arch-component" data-desc="maskCredential 掩码预览：向前端返回 CredentialInfo 时，只有在中间隐藏字符不少于 8 位时才展示前 5 后 4 预览，短密钥一律全圆点掩码，绝不暴露完整密钥。">
+              <span class="arch-icon">🎭</span>
+              <span>自适应安全掩码预览</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意优先级卡片或安全护栏，查看本地凭证金库的防呆细节</div>
+        </div>
+
+        <p>
+          而对于 OAuth 网页登录这类无法靠填字符串搞定的凭证，<code>AuthorizationService.begin()</code> 如何保证同一把锁同一时刻只跑一次授权、且绝不假报成功？点击「下一步」追踪全流程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p074-ui","label":"1. 用户在设置界面点击登录某提供商，前端调用 authorization.begin({ key, interaction })"},
+          {"highlight":"flow-p074-auth","label":"2. AuthorizationService 校验该 CredentialKey 无并发进行中的请求，登记 running 互斥槽位并挂载记录更新监听器","packet":true,"from":"p074-ui","to":"p074-auth"},
+          {"highlight":"flow-p074-flow","label":"3. 调用插件注册的 flow.run(session)，插件通过 session.notify 把授权链接和设备码推给前端展示","packet":true,"from":"p074-auth","to":"p074-flow"},
+          {"highlight":"flow-p074-store","label":"4. 人类完成网页授权，插件换回令牌后调用 session.commit(record) 经 30 秒跨进程文件锁写入 .credentials.yaml","packet":true,"from":"p074-flow","to":"p074-store"},
+          {"highlight":"flow-p074-auth","label":"5. 金库落盘后广播 credentials/record-updated，AuthorizationService 亲眼把 observed.committed 标为 true 并二次核验记录存在","packet":true,"from":"p074-store","to":"p074-auth"},
+          {"highlight":"flow-p074-ui","label":"6. 释放互斥槽位并广播 authorization/settled，向发起页返回 status: \"authorized\"，其他旁观标签页同步刷新！","packet":true,"from":"p074-auth","to":"p074-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p074-ui">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>发起端交互界面<br>(Interaction UI)</span>
+            </div>
+            <div class="flow-actor" id="flow-p074-auth">
+              <div class="flow-actor-icon">🛂</div>
+              <span>授权编排服务<br>(ctx.authorization)</span>
+            </div>
+            <div class="flow-actor" id="flow-p074-flow">
+              <div class="flow-actor-icon">🔌</div>
+              <span>插件自定义流程<br>(AuthorizationFlow)</span>
+            </div>
+            <div class="flow-actor" id="flow-p074-store">
+              <div class="flow-actor-icon">🔐</div>
+              <span>本地凭证金库<br>(ctx.credentials)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍人工授权流的互斥执行与双重落盘核验</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读四级解析与防伪造提交核验</h2>
+        <p>
+          先看 <code>packages/credentials/credentials-local/src/index.ts</code> 中的 <code>resolve()</code> 方法——九行代码清晰兑现了四级数据源的先后裁决顺序：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/credentials/credentials-local/src/index.ts · L638–L646</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">override</span> <span class="code-function">resolve</span>(<span class="code-property">ref</span>: CredentialRef): Promise&lt;ResolvedCredential | <span class="code-keyword">undefined</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> stored = <span class="code-keyword">this</span>.values.<span class="code-function">get</span>(ref)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (stored !== <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>({ <span class="code-property">value</span>: stored, <span class="code-property">source</span>: <span class="code-string">'file'</span> })</span>
+<span class="code-line">    <span class="code-keyword">const</span> inherited = <span class="code-keyword">this</span>.<span class="code-function">inherited</span>(ref)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (inherited !== <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>({ <span class="code-property">value</span>: inherited, <span class="code-property">source</span>: <span class="code-string">'env'</span> })</span>
+<span class="code-line">    <span class="code-keyword">const</span> fallback = <span class="code-keyword">this</span>.<span class="code-function">dotenvFallback</span>(ref)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (fallback !== <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>({ <span class="code-property">value</span>: fallback.value, <span class="code-property">source</span>: fallback.source })</span>
+<span class="code-line">    <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>(<span class="code-keyword">undefined</span>)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">实现抽象基类声明的按次引用解析接口，返回真实密钥值与供给来源标签。</p>
+              <p class="tl">第一站查内存热同步镜像 <code>this.values</code>（对应 <code>$DSH_HOME/.credentials.yaml</code> 的 <code>refs</code> 表）。</p>
+              <p class="tl">只要托管金库里存有该密钥，立即以 <code>source: 'file'</code> 胜出返回，压制一切外部环境杂音。</p>
+              <p class="tl">第二站查启动快照里的操作系统继承进程环境（空字符串在 <code>inherited()</code> 内已被过滤为 <code>undefined</code>）。</p>
+              <p class="tl">命中进程环境变量时，标注 <code>source: 'env'</code> 返回。</p>
+              <p class="tl">第三站按 <code>['project-env', 'user-env']</code> 顺序查项目目录 <code>.env</code> 与用户主目录 <code>.env</code>。</p>
+              <p class="tl">命中任一 <code>.env</code> 层时，连同精确来源标签一并返回。</p>
+              <p class="tl">四层皆空则返回 <code>undefined</code>，明确告知调用方该凭证尚未配置。</p>
+              <p class="tl">方法闭合：全程内存读取零磁盘阻塞，外部改文件由 chokidar 监听器异步刷新镜像。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/credentials/authorization/src/index.ts</code> 中 <code>attempt()</code> 结尾处的双重核验代码——看底座如何防止「重新登录时插件啥也没写，却拿旧凭证冒充新登录成功」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/credentials/authorization/src/index.ts · L435–L447</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (!observed.committed) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">AuthorizationError</span>(</span>
+<span class="code-line">        <span class="code-string">`authorization flow for "${flow.key}" resolved without committing a credential record in this attempt`</span>,</span>
+<span class="code-line">        <span class="code-string">'NOT_COMMITTED'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> stored = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.ctx.credentials.<span class="code-function">describeRecord</span>(flow.key)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!stored.configured) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">AuthorizationError</span>(</span>
+<span class="code-line">        <span class="code-string">`authorization flow for "${flow.key}" deleted its credential record instead of committing one`</span>,</span>
+<span class="code-line">        <span class="code-string">'NOT_COMMITTED'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">status</span>: <span class="code-string">'authorized'</span> }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一道关卡：检查在本次 <code>flow.run()</code> 执行期间，监听器是否亲眼目睹过该 <code>flow.key</code> 触发 <code>credentials/record-updated</code> 事件！</p>
+              <p class="tl">哪怕磁盘上原本躺着上次登录的旧记录，只要<strong>这一次</strong>没有真正写入提交，立刻构造 <code>AuthorizationError</code>——</p>
+              <p class="tl">清晰指出该授权流未在本次尝试中提交凭证记录，绝不让旧过期凭证蒙混过关。</p>
+              <p class="tl">打上标准错误码 <code>'NOT_COMMITTED'</code> 抛出。</p>
+              <p class="tl">第一道关卡通过（证明期间确实发生过记录变更事件）。</p>
+              <p class="tl">第二道关卡：调用 <code>describeRecord</code>（不读取敏感载荷）二次核实此刻记录是否依然存在于金库中。</p>
+              <p class="tl">为何还要这一步？因为删除记录也会触发 <code>record-updated</code> 事件！若插件误删了记录，<code>configured</code> 为 <code>false</code>——</p>
+              <p class="tl">同样抛出 <code>AuthorizationError</code> 拦截这一乌龙行为。</p>
+              <p class="tl">报错信息精准点明：该流程删除了凭证记录，并未完成有效提交。</p>
+              <p class="tl">统一归入 <code>'NOT_COMMITTED'</code> 错误码。</p>
+              <p class="tl">第二道关卡通过。</p>
+              <p class="tl">只有「本次确有写入」且「结束时记录确在库中」双证齐全，才正式盖章返回 <code>{ status: 'authorized' }</code>！</p>
+              <p class="tl">方法圆满闭合。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：跨进程刷新锁与零明文诊断铁律</h2>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">两个价值千金的生产级防坑设计</strong>
+            <p>第一，<code>CredentialProvider.modifyRecord</code> 是写入结构化凭证记录的<strong>唯一入口</strong>，它在长达 30 秒等待上限的跨进程文件锁内执行「重读磁盘 → 调用 <code>mutate</code> 刷新 Token → 原子写回」：假如你同时开了两个终端窗口，两个进程同时发现 OAuth 刷新令牌过期去轮换，排在后面的进程拿到锁后重读磁盘，立刻就能看到前一个进程刚换好的新令牌，绝不会拿作废的旧刷新令牌再去撞墙！第二，所有凭证报错（包括 YAML 语法错误、非法 HTTP 头字符错误）<strong>只准打印键名，严禁打印键值</strong>，彻底切断密钥通过错误堆栈流进监控日志的隐患。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 动手找茬：点击下方第三方模型插件代码中破坏「热更新且泄漏明文密钥」的那一行</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            某开发者编写了一个自定义搜索工具插件，不仅用户在设置页更换 API Key 后完全不生效，还在报错日志里把用户的真实密钥贴了出来。请点击最致命的违规行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="使用 credentialRef 构造经过校验的 POSIX 引用代号完全符合规范。">
+              <span class="line-num">1</span>
+              <code>const MY_SEARCH_KEY = credentialRef('MY_SEARCH_API_KEY')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="在每次工具执行函数内部按需解析凭证（Per-Operation Resolution）是正确的做法！继续往下看错误处理。">
+              <span class="line-num">2</span>
+              <code>async function callSearchApi(ctx: Context, query: string) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="每次请求现调 resolveCredentialRef 能够立即拿到用户刚更换的新密钥，这行没问题。">
+              <span class="line-num">3</span>
+              <code>  const key = await resolveCredentialRef(ctx, MY_SEARCH_KEY)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="判空拦截未配置情况很正常，请仔细看第 5 行网关返回 401 时的报错文本拼了什么！">
+              <span class="line-num">4</span>
+              <code>  if (!key) throw new Error('Missing MY_SEARCH_API_KEY')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="严重安全红线违规！这里把明文密钥变量 ${key} 直接拼进了 Error 消息里——一旦工具调用报错，这段包含完整 API Key 明文的报错文本就会被写入持久化会话日志、展示在界面上并发送给云端大模型！正确做法参考 dsh-deepseek-auth 的 unusableKey：报错文本只准打印引用名 ${MY_SEARCH_KEY}，绝不打印密钥值本身。">
+              <span class="line-num">5</span>
+              <code>  if (!isValidHeader(key)) throw new Error(`Invalid key value: ${key}`)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合大括号无误，往上看第 5 行的异常信息拼接！">
+              <span class="line-num">6</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p074">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="LocalCredentialProvider 严格遵循 .credentials.yaml 托管金库 > 继承进程环境 > 项目 .env > 用户主目录 .env 的优先级：用户在产品界面明确保存的新密钥具有最高权威，且一旦在界面点击清除（unset），下层的环境变量回退便会重新浮现生效。"
+               data-explanation-wrong="回看 LocalCredentialProvider.resolve() 的四级顺序：第一行先查 this.values.get(ref)（即 $DSH_HOME/.credentials.yaml）。用户在产品界面显式保存的密钥优先级高于 shell 环境变量与项目 .env，保证界面配置始终如一地生效。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 多层密钥覆盖排障</span>
+              <p>工程师小张的终端配置文件里以前导出过一条旧的 <code>export DEEPSEEK_API_KEY=sk-old</code>。今天他在 DeepSeek Harness 的 Web 模型设置页里填入并保存了一条全新的 <code>sk-new</code>（已写入 <code>$DSH_HOME/.credentials.yaml</code>），随后在同一终端启动的会话里直接发起提问。</p>
+            </div>
+            <h3 class="quiz-question">这次提问实际发往模型网关的是哪一把密钥？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>使用托管金库里的 sk-new（source: 'file'），因为用户在产品内显式保存的凭证优先级高于继承环境变量</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>使用终端里的旧密钥 sk-old，因为进程环境变量永远不可被覆盖</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为两边都有值触发冲突报错，两边密钥全部作废</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="assertOwnerOnly 在读取文件内容前会检查 (mode & 0o077) !== 0：一旦发现文件对同组或其他操作系统用户可读（如 0644），立即启动失败并给出明确的 chmod 600 修复指令，拒绝从一个权限失守的文件里静默加载机密。"
+               data-explanation-wrong="回想一下 assertOwnerOnly 的零容忍门禁：如果明知 .credentials.yaml 被设成了所有人可读的 0644 却照常静默读取，用户根本意识不到自己的密钥正暴露给同机器其他账号。因此启动时直接报错拦截并提示运行 chmod 600 修复权限。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 本地凭证文件权限门禁</span>
+              <p>某位用户在多人共用的 Linux 开发机上手动创建了 <code>~/.dsh/.credentials.yaml</code>，由于系统默认 <code>umask</code> 较宽，该文件权限为 <code>0644</code>（同机器其他用户均可读取）。</p>
+            </div>
+            <h3 class="quiz-question">当他启动 DeepSeek Harness 时，<code>dsh-credentials-local</code> 会做出什么反应？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>若无其事地正常读取里面的密钥，不打扰用户工作</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在读取任何内容前立即由 assertOwnerOnly 抛错阻断激活，并给出明确的 chmod 600 修复命令提示</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>静默把文件直接清空删除，假装用户从未配置过密钥</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p074')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p074')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

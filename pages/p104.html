@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 104 讲：堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p104" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 104 讲 · 堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 17 章</span>
+          <span class="tb-pill tb-pill-muted">📂 scripts/verify-empty-catch.ts</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/util/error/src</span>
+        </div>
+        <span class="module-number">104</span>
+        <h1 class="module-title">堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁</h1>
+        <p class="module-subtitle">看 verify-empty-catch 与 unknown 强转基线门禁如何逼着开发者写出真正严谨的错误处理代码</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>大楼消防通道严禁私自用铁丝捆死常开防火门，每处豁免必须挂牌登记</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：严禁铁丝捆死防火门与「挂牌销号台账」</h2>
+        <p>
+          一栋高标准写字楼装齐了烟感报警器和自动闭合防火门，可总有人图推车省事，偷偷拿一根铁丝把防火门捆死在常开位置；等到真起火时，浓烟瞬间灌满整栋楼。在开启了严格模式的 TypeScript 代码库里，同样藏着两根最危险的「违规铁丝」！
+        </p>
+        <p>
+          第一根铁丝叫<span class="term" data-definition="双重类型断言（Double Assertion）指形如 value as unknown as TargetType 的强转写法：先把值强行抹除成 unknown 绕过编译器兼容性检查，再硬塞成毫无关系的目标类型，彻底架空静态类型保护。">双重类型断言（<code>as unknown as T</code>）</span>——当编译器红线报错提醒类型对不上时，偷懒者用它强行蒙住编译器的眼睛；第二根铁丝叫「大范围无名空 <code>catch {}</code>」——把五六行代码一起塞进 <code>try</code> 块，再用空的 <code>catch {}</code> 把意料之外的空指针崩溃连同文件不存在的小异常一锅端吞进黑洞！
+        </p>
+        <p>
+          DeepSeek Harness 用准则 <strong>G.3（每立一条可机械检查的规矩，必配一道自动门禁与只减不增的基线台账）</strong>把这两扇逃生舱焊得严严实实：所有历史遗留豁免按<span class="term" data-definition="语法指纹（Syntax Fingerprint）指门禁脚本解析源码生成抽象语法树后，剔除空白与注释对违例节点的纯语法 Token 计算出的 SHA-256 哈希值，精确锁定到具体那一处写法。">语法指纹（Syntax Fingerprint）</span>挂牌登记在<span class="term" data-definition="基线台账（Baseline Inventory）是记录存量历史违例指纹的 JSON 清单（如 no-unknown-casts.baseline.json）；门禁拒绝任何不在清单里的新增违例，且旧违例修掉后必须销号，确保欠账单向递减。">基线台账（Baseline Inventory）</span>里，任何新写的违规代码在提交阶段就会被当场拦截！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🚫</div>
+            <h4 class="pattern-title">零新增 as unknown 强转</h4>
+            <p class="pattern-desc"><code>verify-no-unknown-casts</code> 扫描全仓<span class="term" data-definition="抽象语法树（AST, Abstract Syntax Tree）是编译器将源代码文本解析成的结构化语法节点树，静态门禁借此精准识别真正的语法强转，排除字符串或注释里的同名文字。">抽象语法树（AST）</span>，揪出一切 <code>as unknown</code>、<code>&lt;unknown&gt;</code> 及包含 <code>unknown</code> 的联合强转，逼着开发者用真实类型收窄或校验器替换。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪤</div>
+            <h4 class="pattern-title">单语句受控空 catch</h4>
+            <p class="pattern-desc"><span class="term" data-definition="单语句受控空捕获（Single-Statement Empty Catch）是 DSH 对合法空 catch 的铁三角要求：必须给捕获的错误起真名（禁用裸 _）、必须写注释说明无需处理的理由、且对应的 try 块内严格只能放 1 条语句。">单语句受控空捕获</span>强制每个空 <code>catch</code> 具名、附理由注释、且 <code>try</code> 仅含单条语句，绝不连带误吞邻近代码异常。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏷️</div>
+            <h4 class="pattern-title">机器可路由错误基类</h4>
+            <p class="pattern-desc">业务与工具错误统一继承 <code>HarnessError</code>，携带稳定的<span class="term" data-definition="机器可路由错误码（Machine-Routable Error Code）指绑定在错误对象上的稳定大写常量字段（如 RATE_LIMIT、INVALID_ARGS），供调用方精确分支处理，彻底告别用正则去匹配随时会改措辞的人类报错文本。">机器可路由错误码（<code>code</code>）</span>与原生 <code>cause</code> 因果链。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么台账记录「语法指纹」比记录「行号或整文件白名单」高明得多？</strong>
+            <p>如果按行号记白名单，往文件顶部加一行注释就会导致全文件行号错位报警；如果给整个文件发免死金牌，别人就能往老文件里偷塞新违例！按 AST 语法指纹加缺陷种类计算 SHA-256，既不怕文件上方增删代码，又能精准逮住任何一处新增或扩大的违规！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一段空 catch 代码是如何过五关斩六将接受审判的？</h2>
+        <p>
+          当你写下一处清理临时文件的 <code>try { ... } catch ...</code> 并运行门禁时，<code>scripts/verify-empty-catch.ts</code> 在幕后执行了一套滴水不漏的 AST 审判流程。点击「下一步」查看：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p104-ast","label":"1. 门禁读取工作区全部受管 TS/JS 源文件，调用 ts.createSourceFile 解析为精确的抽象语法树（AST）"},
+          {"highlight":"flow-p104-check","label":"2. 定位所有语句体为空（或仅有裸分号 ;）的 CatchClause 节点，逐项核查三大纪律：错误变量命名了吗？写理由注释了吗？try 块里严格只有 1 条语句吗？","packet":true,"from":"p104-ast","to":"p104-check"},
+          {"highlight":"flow-p104-hash","label":"3. 若三项全达标则直接放行！若违反任一条件，将节点纯语法 Token 与违例标签（unnamed / unexplained / wide-try）拼合计算 SHA-256 指纹","packet":true,"from":"p104-check","to":"p104-hash"},
+          {"highlight":"flow-p104-base","label":"4. 拿指纹去比对 scripts/empty-catch.baseline.json 台账：凡不在台账中的新增违例立即红牌报错拦截；若旧违例已被你修好，则提示运行 --prune 永久销号！","packet":true,"from":"p104-hash","to":"p104-base"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p104-ast">
+              <div class="flow-actor-icon">🌳</div>
+              <span>TypeScript 解析器<br>(AST Parser)</span>
+            </div>
+            <div class="flow-actor" id="flow-p104-check">
+              <div class="flow-actor-icon">⚖️</div>
+              <span>三条件审判官<br>(Rule Inspector)</span>
+            </div>
+            <div class="flow-actor" id="flow-p104-hash">
+              <div class="flow-actor-icon">🔐</div>
+              <span>SHA-256 语法指纹<br>(Token Hash)</span>
+            </div>
+            <div class="flow-actor" id="flow-p104-base">
+              <div class="flow-actor-icon">📉</div>
+              <span>单向递减基线台账<br>(Baseline Gate)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍 AST 静态门禁的审判全过程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p104">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="coder" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">码</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">偷懒写法（未受控的 AI 生成代码）</span>
+                <p>类型对不上？加个 <code>data as unknown as UserProfile</code> 红线瞬间消失！再把三行初始化全包进 <code>try { ... } catch (_) {}</code>，世界清静了！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gate" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">禁</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">DSH 静态门禁（verify-no-unknown-casts &amp; verify-empty-catch）</span>
+                <p>当场双红牌罚下！第一，新增 <code>as unknown</code> 强转直接拒绝，请用 Schema 校验解析外部输入；第二，你的空 <code>catch</code> 同时命中了 <code>unnamed</code>（禁止单下划线敷衍）、<code>unexplained</code>（无注释理由）和 <code>wide-try</code>（try 超过 1 条语句）三宗罪！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="error" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">错</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">HarnessError（结构化错误基类）</span>
+                <p>没错！遇到预期内的业务或工具失败时，请抛出带明确 <code>code</code>（如 <code>'INVALID_ARGS'</code>）的 <code>HarnessError</code>，让上层光明正大地按机器码分支恢复！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p104-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：7 行 AST 判据与 10 行 HarnessError 基类</h2>
+        <p>
+          先看 <code>scripts/verify-empty-catch.ts</code> 最核心的 7 行判定代码——没有半句废话，把三条铁律映射为精确的语法树检查：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/verify-empty-catch.ts · L117–L123</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">const</span> names = <span class="code-function">bindingNames</span>(node)</span>
+<span class="code-line">        <span class="code-keyword">const</span> defects: EmptyCatchDefect[] = []</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!names.<span class="code-function">some</span>(name =&gt; name !== <span class="code-string">'_'</span>)) defects.<span class="code-function">push</span>(<span class="code-string">'unnamed'</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!<span class="code-function">hasReason</span>(node, source)) defects.<span class="code-function">push</span>(<span class="code-string">'unexplained'</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!ts.<span class="code-function">isTryStatement</span>(node.parent) || <span class="code-function">nonEmptyStatements</span>(node.parent.tryBlock).length !== <span class="code-number">1</span>) {</span>
+<span class="code-line">          defects.<span class="code-function">push</span>(<span class="code-string">'wide-try'</span>)</span>
+<span class="code-line">        }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">提取 <code>catch (...)</code> 括号里绑定的变量名列表（不写括号或写空解构 <code>catch ({})</code> 都会返回空数组）。</p>
+              <p class="tl">第一条判据 <code>'unnamed'</code>：必须至少有一个不叫单下划线 <code>'_'</code> 的语义化错误名（例如 <code>catch (unlinkError)</code>），逼作者点明自己预期丢弃的是哪种错误！</p>
+              <p class="tl">第二条判据 <code>'unexplained'</code>：调用 <code>hasReason</code> 检查子句周围是否存在真实的语法树注释块（字符串里的假 <code>//</code> 蒙混不过去）。</p>
+              <p class="tl">第三条判据 <code>'wide-try'</code>：检查对应的 <code>tryBlock</code> 非空语句数量必须严格等于 <code>1</code>！多塞哪怕第二行代码，就会被判为范围过宽而拦截。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/util/error/src/index.ts</code> 中全仓统一的错误基类 <code>HarnessError</code>——小巧到只有 10 行，却撑起了全系统的结构化错误路由：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/error/src/index.ts · L13–L22</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export class</span> <span class="code-function">HarnessError</span> <span class="code-keyword">extends</span> Error {</span>
+<span class="code-line">  <span class="code-comment">/** Stable machine-routable failure class (e.g. `RATE_LIMIT`); route on this, never by parsing `message`. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">code</span>: <span class="code-keyword">string</span></span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-function">constructor</span>(message: <span class="code-keyword">string</span>, code: <span class="code-keyword">string</span>, options?: ErrorOptions) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(message, options)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.code = code</span>
+<span class="code-line">    <span class="code-keyword">this</span>.name = <span class="code-keyword">new</span>.target.name</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">继承自原生 <code>Error</code>，保留完整调用栈与 <code>instanceof</code> 兼容性。</p>
+              <p class="tl">注释定下死规矩：<code>code</code> 是稳定的机器路由标签（如 <code>RATE_LIMIT</code>）；外层恢复逻辑一律认准 <code>code</code>，严禁靠 <code>err.message.includes(...)</code> 解析人类文案！</p>
+              <p class="tl">透传标准 <code>ErrorOptions</code>（支持 <code>{ cause: originalError }</code>），在包装底层异常时不丢失原始故障现场。</p>
+              <p class="tl"><code>this.name = new.target.name</code> 自动将错误名设为具体子类构造函数名，日志打印与会话回放一目了然。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：给 AI 团队立规矩的终极形态</h2>
+        <p>
+          回望整个第 17 章，准则 <strong>G.3</strong> 道出了大规模 AI 协同工程的真谛：人类评审员会遗忘，大模型上下文满了也会犯懒；凡是不依赖主观判断就能识别的语法坏味道，光写进文档远远不够，必须在立规矩的同一个 PR 里同步上线<strong>静态门禁 + 单向收敛基线台账</strong>。
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 实战揪错挑战：点击下方导致 <code>verify-empty-catch</code> 报出 <code>wide-try</code> 缺陷的那一行新增代码</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="try 关键字本身合法，往下看 try 块里面塞了多少条语句？">
+              <span class="line-num">1</span>
+              <code>try {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="把 parseConfig(raw) 和 unlinkSync(tmpPath) 两条语句塞进了同一个空 catch 守护的 try 块里！一旦 parseConfig 抛出语法错误，也会被下面的空 catch 当成「临时文件不存在」静默吞掉！必须把 parseConfig 移出这个 try 块。">
+              <span class="line-num">2</span>
+              <code>  const cfg = parseConfig(raw); unlinkSync(tmpPath)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行已经给错误起了具名 missingFile 并写了注释理由，问题出在上面的第 2 行塞了两条语句！">
+              <span class="line-num">3</span>
+              <code>} catch (missingFile) { /* temp file may already be gone */ }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p104">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="该写法满足全部三个条件：try 块内严格只有 fs.unlinkSync(lockPath) 单条语句、捕获变量具名为 missingLock（非下划线）、且附有清晰注释说明锁文件可能已被提前移除而无需处理。"
+               data-explanation-wrong="对比 verify-empty-catch 的三条检查条件：不写变量名的裸 catch {} 会触发 unnamed，用单下划线 catch (_) 同样会触发 unnamed，无注释会触发 unexplained，多条语句则会触发 wide-try。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 编写合规的受控空 catch</span>
+              <p>在收尾清理逻辑中，你需要尝试删除一个可能已经被其他进程提前删掉的临时锁文件 <code>lockPath</code>，删除失败确实无需做任何额外动作。</p>
+            </div>
+            <h3 class="quiz-question">以下哪段代码能一次性通过 <code>verify-empty-catch</code> 门禁检查？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>try { unlinkSync(lockPath) } catch (missingLock) { /* lock file may already be removed */ }</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>try { saveResult(); unlinkSync(lockPath) } catch (_) {}</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>try { unlinkSync(lockPath) } catch {}</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="准则 G.3 的基线台账机制完美兼顾了「立即止血」与「平滑还债」：存量违例按精确语法指纹锁入 baseline.json，新规当天生效拦截一切新增违例；老违例修一处就用 --prune 删一处，且门禁在陈旧条目残留时报错，确保台账只减不增。"
+               data-explanation-wrong="等攒够时间一次性改完 80 处往往遥遥无期，期间还会不断混入第 81、82 处新违例；而只写文档靠人工紧盯很快就会被遗忘失守。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 老项目技术债渐进治理（准则 G.3）</span>
+              <p>你在自己的公司项目里也想推行「禁止新增 <code>as unknown</code> 强转」，但一扫描发现老代码里已经有 80 处历史遗留强转，本周根本来不及一次性全部重构完。</p>
+            </div>
+            <h3 class="quiz-question">借鉴 DSH 准则 G.3 的工程方案，最稳妥高效的落地步骤是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放弃自动化脚本，只在团队群里发条通知让大家自觉遵守</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把包含这 80 处强转的文件全部永久加入脚本忽略名单，以后这些文件随便怎么写都不管</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>立即上线 AST 扫描门禁，将现有 80 处的精确语法指纹存入基线清单：当天起拦截任何不在清单内的新增违例，后续每修复一处就裁剪基线，只减不增</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p104')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p104')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 104 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p103.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 103 讲</span>
+        <span class="tb-pager-title">源码平面与产物平面隔离：百包大型 Monorepo 如何零构建秒跑测试？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p105.html">
+        <span class="tb-pager-dir">下一讲 · 第 105 讲 →</span>
+        <span class="tb-pager-title">什么是代理体验（AX）？给大模型写的工具说明书（准则 P.1）怎么写？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 17 章 · 第 104 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

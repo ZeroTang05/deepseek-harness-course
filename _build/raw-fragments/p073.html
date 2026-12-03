@@ -1,0 +1,298 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：智能家居中控面板的全屋联动与防断电记忆</h2>
+        <p>
+          想象客厅墙上的智能家居中控屏：你手指轻拨把目标室温调到 24℃，墙内配置芯片瞬间落盘保存，卧室空调与新风系统同时收到广播自动调速；更贴心的是，面板上家庭 Wi-Fi 密码一栏只亮着一颗「已配置」绿点，你调室温时绝不会把原本存好的密码意外清空。
+        </p>
+        <p>
+          DeepSeek Harness 的 <code>@deepseek-ai/dsh-settings</code> 与 <code>@deepseek-ai/dsh-atomic-write</code> 正是这套全屋中控系统。它自动扫描运行中插件声明的<span class="term" data-definition="热更新字段（Volatile Field）指在插件 Config Schema 中通过 .volatile() 显式标记的配置项，允许用户在运行期直接通过设置界面修改并即时生效，无需重启整个进程。">热更新字段（Volatile Field）</span>生成可视化表单，在严防并发覆盖、保护隐藏密钥的同时，把改动安全落盘到用户专属的补丁文件 <code>cordis.patch.yml</code>。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>Schema 自动投影表单</strong>
+              <p><code>SettingsForms</code> 遍历激活插件的 <code>Config</code> 定义，仅提取标有 <code>volatile</code> 的动态配置项连同三层值（默认基线 <code>base</code>、用户覆盖 <code>user</code>、最终生效 <code>value</code>）送往前端渲染。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>秘密脱敏与路径点穴修改</strong>
+              <p>跨越远程边界读取时，<code>redactSecrets</code> 自动剥离所有 <code>role('secret')</code> 字段；前端保存时使用 <code>mutate</code> 按字段路径精准修改，完好保留服务端未传出的秘密值。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>乐观版本号拦截脏写</strong>
+              <p>每个插件配置命名空间自带单调递增的 <code>revision</code> 版本号，采用<span class="term" data-definition="乐观并发控制（Optimistic Concurrency Control）指读取时记下当前版本号 revision，写入时带回 expectedRevision 核对；若期间已被别人改过则拒绝本次过期写入。">乐观并发控制</span>拒绝过期页面静默覆盖最新设置。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>跨进程文件锁与原子落盘广播</strong>
+              <p>底层通过 <code>withFileLock</code> 串行化多进程写入，再用<span class="term" data-definition="原子写入（Atomic Write）指先把完整新内容写进同目录临时文件，再调用操作系统原子的 rename 重命名瞬间替换目标文件，杜绝断电或崩溃产生半截损坏文件。">原子写入（Atomic Write）</span>替换文件并广播 <code>settings/document-updated</code> 唤醒全端刷新。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：界面拨动一个开关后，底层经历了哪六步？</h2>
+        <p>
+          当你在浏览器设置页拨动某个插件的开关时，一次改动要穿越前端远程协议、Schema 校验器、补丁编辑器、文件系统原子重命名与 Cordis 热更新广播。点击「下一步」跟拍完整链路：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p073-ui","label":"1. 浏览器打开设置页，调用 settings.describe() 拿到脱敏后的三层配置与当前版本号 revision: 2"},
+          {"highlight":"flow-p073-svc","label":"2. 用户修改开关，前端发送 mutate(ns, [{ op: \"set\", path: [\"auto\"], value: true }], expectedRevision: 2)","packet":true,"from":"p073-ui","to":"p073-svc"},
+          {"highlight":"flow-p073-svc","label":"3. SettingsForms 校验目标路径确属 volatile 字段、数据为纯 JSON 结构，且当前版本号仍等于 2"},
+          {"highlight":"flow-p073-disk","label":"4. configEditor 获取 .lock 排他文件锁，将合并后的补丁写进随机后缀 .tmp 临时文件并原子 rename 覆盖 cordis.patch.yml","packet":true,"from":"p073-svc","to":"p073-disk"},
+          {"highlight":"flow-p073-svc","label":"5. Cordis Loader 热更新对应插件的动态配置引用，SettingsForms 检测到快照变化将 revision 升至 3","packet":true,"from":"p073-disk","to":"p073-svc"},
+          {"highlight":"flow-p073-ui","label":"6. 发出 settings/document-updated(ns, 3) 广播，所有打开的设置面板自动重读最新状态完成同步！","packet":true,"from":"p073-svc","to":"p073-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p073-ui">
+              <div class="flow-actor-icon">🎛️</div>
+              <span>前端设置面板<br>(Settings UI)</span>
+            </div>
+            <div class="flow-actor" id="flow-p073-svc">
+              <div class="flow-actor-icon">🔍</div>
+              <span>表单校验与脱敏<br>(SettingsForms)</span>
+            </div>
+            <div class="flow-actor" id="flow-p073-disk">
+              <div class="flow-actor-icon">💾</div>
+              <span>文件锁与原子落盘<br>(atomic-write)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪一次开关修改的原子持久化与热广播</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么 <code>SettingsForms</code> 要同时提供 <code>update</code>、<code>replace</code>、<code>mutate</code> 三种写入接口？点击下方标签页看清各自的精准用武之地：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p073-mutate', this)">mutate（路径点穴 · 远程表单主力）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p073-update', this)">update / replace（合并与重置）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p073-lock', this)">僵尸锁安全接管协议</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p073-mutate" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🎯 <code>mutate(ns, ops, expectedRevision)</code>：专为脱敏客户端设计</h4>
+              <p class="layer-description">远程浏览器收到的配置对象已经通过<span class="term" data-definition="秘密脱敏（Secret Redaction）指在配置跨越网络发给客户端前，将所有标记为 secret 的敏感字段从对象中剥离，仅附带一份标明「某路径是否已设值」的布尔清单。">秘密脱敏（Secret Redaction）</span>剔除了所有密钥明文。假如前端把整份残缺对象原样发回做全量替换，服务端原有的密钥就会被静默抹除！<code>mutate</code> 只传递 <code>{ op: 'set' | 'unset', path: ['headers', 'x-token'], value }</code> 操作指令，在服务端真实存储副本上定点手术，其他未点名的秘密字段毫发无损。</p>
+            </div>
+
+            <div class="layer" id="layer-p073-update" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🔀 <code>update</code> vs <code>replace</code>：增量补丁与恢复出厂基线</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">update(ns, patch)</span>
+                  <span class="badge-desc">递归合并普通对象字段到当前配置之上（<code>cloneJsonShaped</code> 会拒绝 Date、Map、循环引用或非有限数字，确保存入 YAML 后读回不走样）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">replace(ns, section)</span>
+                  <span class="badge-desc">先将该插件所有动态 <code>volatile</code> 字段重置回继承层基线（<code>base</code>），再叠加上本次传入的新字段，而静态非动态配置依然安全保留。</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p073-lock" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🔐 <code>withFileLock</code>：万一持锁进程断电暴毙怎么办？</h4>
+              <p class="layer-description"><code>&lt;filename&gt;.lock</code> 文件在排他创建（<code>flag: 'wx'</code>）时会把持锁进程的 PID 写进去。竞争者等待期间会调用 <code>process.kill(pid, 0)</code> 探测该进程是否存活：若操作系统明确返回 <code>ESRCH</code>（进程已消失），竞争者先创建带内容哈希的 <code>.takeover-&lt;hash&gt;</code> 认领锁，二次核实原锁内容未变后安全清理死锁并接管写入权，彻底避免多个竞争者误删刚刚新建的新锁！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读秘密剥离器与原子重命名引擎</h2>
+        <p>
+          先看 <code>packages/settings/settings/src/redact.ts</code> 中的树形遍历核心片段：短短 6 行代码，怎样做到既把秘密明文拦在服务端内侧，又让前端表单知道「这里有个密码框且用户已经填过了」？
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/settings/settings/src/redact.ts · L51–L56</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">walk</span>(<span class="code-property">node</span>: SchemaNode | <span class="code-keyword">undefined</span>, <span class="code-property">value</span>: <span class="code-keyword">unknown</span>, <span class="code-property">path</span>: <span class="code-keyword">string</span>[], <span class="code-property">secrets</span>: RedactedSecret[]): <span class="code-keyword">unknown</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (node === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> value</span>
+<span class="code-line">  <span class="code-keyword">if</span> (node.meta?.role === <span class="code-string">'secret'</span>) {</span>
+<span class="code-line">    secrets.<span class="code-function">push</span>({ path, <span class="code-property">set</span>: value !== <span class="code-keyword">undefined</span> })</span>
+<span class="code-line">    <span class="code-keyword">return undefined</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">递归同步游走 Schema 节点树与真实配置值树，<code>path</code> 记录从根到当前字段的精确路径。</p>
+              <p class="tl">到达无 Schema 约束的叶子边界时原样返回普通值。</p>
+              <p class="tl">关键安检门：一旦发现 Schema 元数据将该字段标记为 <code>role('secret')</code>（秘密角色）——</p>
+              <p class="tl">只在旁路清单 <code>secrets</code> 中记下字段路径与布尔值 <code>set</code>（是否已填值），绝不触碰或复制真实字符串内容！</p>
+              <p class="tl">向重构后的输出对象返回 <code>undefined</code>，父级对象发现返回值为 <code>undefined</code> 便直接省略该键，秘密明文就此彻底隐身。</p>
+              <p class="tl">分支闭合：后续代码继续递归处理嵌套对象、字典、数组与联合类型所有分支。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看整个仓库中所有关键文件（设置补丁、本地凭证库、插件清单）共同依赖的基石函数 <code>writeFileAtomic</code> 核心实现：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/atomic-write/src/index.ts · L88–L96</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">const</span> temp = <span class="code-string">`${filename}.${randomBytes(6).toString('hex')}.tmp`</span></span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">writeFile</span>(temp, content, { <span class="code-property">mode</span>: options.mode, <span class="code-property">flag</span>: <span class="code-string">'wx'</span> })</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">renameAtomicTemp</span>(temp, filename)</span>
+<span class="code-line">  } <span class="code-keyword">catch</span> (error) {</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">rm</span>(temp, { <span class="code-property">force</span>: <span class="code-string">true</span> })</span>
+<span class="code-line">    <span class="code-keyword">throw</span> error</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">在目标文件<strong>同一目录</strong>下拼出带 12 位随机十六进制后缀的兄弟临时文件名，保证与目标文件处于同一磁盘分区。</p>
+              <p class="tl">开启受保护的写入与替换事务块。</p>
+              <p class="tl">用 <code>flag: 'wx'</code> 排他新建全新的<span class="term" data-definition="索引节点（Inode）是类 Unix 文件系统中代表一个物理文件的元数据结构；新建独立 Inode 打好 0600 权限后再重命名，可彻底消除先建宽权限文件再 chmod 收窄之间的时间窗漏洞。">索引节点（Inode）</span>：既拒绝跟随恶意预埋的符号链接，又在文件诞生瞬间直接打好严格的权限位 <code>options.mode</code>！</p>
+              <p class="tl">调用 <code>renameAtomicTemp</code> 执行原子重命名覆盖目标（在 Windows 上还会自动对杀毒软件等引起的瞬态 <code>EBUSY/EPERM</code> 做有限指数退避重试）。</p>
+              <p class="tl">捕获写盘或重命名阶段的任何异常。</p>
+              <p class="tl">清理残留的半截 <code>.tmp</code> 临时文件，保持用户配置目录干净整洁。</p>
+              <p class="tl">遵守快速失败（Fast-Fail）原则将原始异常原样抛出，绝不吞掉磁盘满或权限拒绝错误。</p>
+              <p class="tl">闭合异常处理块。</p>
+              <p class="tl">函数结束：任何时刻并发读取目标文件的读者，读到的要么是完整的旧版，要么是完整的新版！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：读写分离锁与微任务防抖的艺术</h2>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚡</div>
+            <div>
+              <strong>读者无锁，写者排队（Lock-Free Readers, Serialized Writers）</strong>
+              <p>因为每次提交都走 <code>writeFileAtomic</code> 原子替换整个文件 Inode，普通读者随时直接 <code>readFile</code> 即可拿到一致快照，完全无需申请锁；只有做「读取—修改—写回」周期的写者需要包裹在 <code>withFileLock</code> 中排队，兼顾极致的读取吞吐量与绝对的写入串行安全。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⏱️</div>
+            <div>
+              <strong>微任务合并通知（Microtask Coalescing）</strong>
+              <p>在 <code>SettingsForms.invalidate()</code> 中，多个插件连续注册页面策略或触发重载时，通过 <code>scheduled</code> 布尔闩锁配合<span class="term" data-definition="微任务合并（Microtask Coalescing）指利用 queueMicrotask 将同一事件循环周期内的多次高频失效请求合并为末尾唯一一次重新计算与广播，避免界面风暴式重复重绘。">微任务合并（queueMicrotask）</span>把同一滴答内的十几次变动收束为唯一一次 <code>describe()</code> 扫描与按需事件推送。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师启示：持久化 JSON/YAML 配置时永远先做结构净化</strong>
+            <p>留意 <code>SettingsForms</code> 中的 <code>cloneJsonShaped</code>：JavaScript 原生的 <code>structuredClone</code> 会放行 <code>Date</code>、<code>Map</code>、<code>NaN</code> 甚至循环引用对象，写进 YAML 文件再读回来时类型全变了样。在持久化入口处强制校验只准纯 JSON 值通过，能把隐蔽的序列化畸变消灭在落盘之前。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p073">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="操作系统底层的 rename(temp, filename) 系统调用只有在源路径与目标路径位于同一个挂载文件系统（挂载点）内时才是原子的目录项指针切换；若临时文件建在 /tmp 分区而目标在 /home 分区，rename 会直接报 EXDEV 跨设备错误失败！"
+               data-explanation-wrong="回想一下操作系统文件系统的硬规律：系统的 /tmp 目录往往挂载在独立的内存文件系统（tmpfs）或不同磁盘分区上，跨分区调用 rename 会触发 EXDEV 报错，无法完成单步原子替换。建在目标文件同目录下才能保证 100% 同文件系统原子覆盖。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 原子写入底层原理</span>
+              <p>阅读 <code>writeFileAtomic</code> 源码时，有同事提问：为什么临时文件路径要写成目标文件同目录下的 <code>${filename}.${hex}.tmp</code>，直接写到系统公共的 <code>/tmp/${hex}.tmp</code> 目录再重命名移过去岂不是更省事？</p>
+            </div>
+            <h3 class="quiz-question">将临时文件放在目标文件同一目录下的决定性技术原因是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 的 writeFile 函数语法不允许传入 /tmp 开头的路径</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>仅仅为了让文件名看起来更长更美观</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>确保临时文件与目标文件必定位于同一挂载文件系统内，使操作系统底层的 rename 调用能够单步原子替换 Inode 且不会触发跨分区 EXDEV 失败</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="标签页 A 先打开时读到的是 revision: 4，标签页 B 保存成功后服务端该命名空间已升至 revision: 5。此时 A 带着过期的 expectedRevision: 4 提交写入，服务端立即抛出 SettingsConflictError（SETTINGS_CONFLICT）拦截，提示 A 先刷新合并最新状态再提交，防止静默冲掉 B 刚改好的配置。"
+               data-explanation-wrong="回看 SettingsNamespaceView 中的 revision 字段说明：服务端每次配置变更都会递增 revision，并对携带过期 expectedRevision 的写入抛出 SettingsConflictError（代码为 SETTINGS_CONFLICT），从而保护用户刚在其他窗口保存的改动不被旧页面意外覆盖。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多窗口并发修改排障</span>
+              <p>用户同时打开了两个浏览器标签页 A 和 B 查看同一个插件的设置页（初始均读到 <code>revision: 4</code>）。用户在标签页 B 修改了超时时间并点击保存成功；紧接着切回还没刷新的标签页 A 修改另一个选项并点击保存（请求携带 <code>expectedRevision: 4</code>）。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>SettingsForms</code> 会如何处理来自标签页 A 的这次保存请求？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>检测到期望版本 4 与当前实际版本 5 不一致，抛出 SettingsConflictError 拒绝写入，引导前端重读最新配置避免误覆盖 B 的改动</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>无视版本号直接强行覆盖写入，把标签页 B 刚刚改好的超时时间悄悄还原回旧值</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动删除整个 cordis.patch.yml 配置文件并强制关闭服务进程</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p073')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p073')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

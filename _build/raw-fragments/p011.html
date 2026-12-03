@@ -1,0 +1,310 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：外科医生的单次器械动作与整台手术缝合收尾</h2>
+        <p>
+          为什么你只对智能体说了一句「帮我定位并修好登录报错」，它却能自己一连查日志、读三个源码文件、改两处代码、再跑一遍测试，最后才微笑着向你汇报「修好了」？支撑这种自主长程作业的核心节拍器，就是 <strong>Turn（轮/回合）</strong> 与 <strong>Step（步）</strong> 的双层嵌套循环。
+        </p>
+        <p>
+          用手术室做个直观比方：<strong>Turn（回合）</strong>是病人推进手术室到最终缝合推出来的<strong>整台手术</strong>；<strong>Step（步）</strong>则是主刀医生在手术台上伸手做的<strong>单次「观察判断 + 器械操作」动作</strong>。一整台手术往往由十几个连贯的单步动作接力完成！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔄</div>
+            <h4 class="pattern-title">何时继续下一步？（Keep Stepping）</h4>
+            <p class="pattern-desc">只要模型在本步调用了工具（工具结果还没喂回给模型看），或者执行期间你的加急纠偏（<code>steer</code>）落入了 <code>next-step</code> 队列，手术就继续进入下一步！</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏁</div>
+            <h4 class="pattern-title">何时准备交卷？（Natural Stop）</h4>
+            <p class="pattern-desc">当模型本步只输出纯文字总结（零工具调用），或者某个终局工具显式调用了<span class="term" data-definition="concludeTurn（工具结案标记）允许特定终局工具（如结构化交付报告工具）在成功执行后声明本回合使命已达成，主循环写完本批结果后不再额外多调一次模型。">结案标记（concludeTurn）</span>，且 <code>next-step</code> 队列为空时，进入交卷预备态。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🩺</div>
+            <h4 class="pattern-title">缝合前的主任复查（turn-stopping）</h4>
+            <p class="pattern-desc">在真正写下 <code>turn/end</code> 交卷前，主循环会触发串行检查点 <span class="term" data-definition="agent/turn-stopping 是回合自然停止前的最后一道串行事件关卡；目标守卫插件（如 dsh-goal）可在此检验任务完成度，若未达标只需向收件箱注入督促消息即可无缝续命下一步。">agent/turn-stopping</span>，给验收插件一次「发现没做完、打回继续做」的机会。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">📐</div>
+          <div class="callout-content">
+            <strong class="callout-title">一眼记牢 Turn 与 Step 的包含公式</strong>
+            <p><code>1 个 Turn（回合） = 0 到 N 个连续的 Step（步）</code>；<code>1 个 Step（步） = 1 次成功结算的大模型请求 + 该请求触发的 0 到 M 个工具调用</code>（当第一步准入就被拒绝或消息为空时，就会出现合法的<span class="term" data-definition="零步空回合（Zero-Step Turn）指已记录 turn/start 开启回合，但因首批次消息为空或被 pre-step 拦截拒绝而未消耗任何模型调用、直接以 turn/end 闭合的边界情形。">零步空回合</span>）。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：跟拍多步回环与三种真实手术剧本</h2>
+        <p>
+          让我们跟拍一次最经典的「两步回合」数据流：模型先在第 1 步借用工具查看代码，拿到真实文件内容后自动迈入第 2 步给出最终解答，最后通过主任复查完美收官。
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p011-turn","label":"1. 收到用户提问，外层开启 turn/start (turn=1)，目标对准 next-turn 领出首条任务"},
+          {"highlight":"flow-p011-step1","label":"2. 进入 Step 1：写入 step/start，大模型请求调用 read_file，工具跑完写回 tool/result 并闭合 step/end","packet":true,"from":"p011-turn","to":"p011-step1"},
+          {"highlight":"flow-p011-step2","label":"3. 因为刚跑完工具还欠模型一次阅读机会（step 返回 null），内层 while 循环将 target 切为 next-step 自动进入 Step 2","packet":true,"from":"p011-step1","to":"p011-step2"},
+          {"highlight":"flow-p011-step2","label":"4. Step 2 大模型读完文件内容直接输出自然语言解答（toolCalls 数量为 0），返回 { kind: \"completed\" }"},
+          {"highlight":"flow-p011-check","label":"5. 检测到自然结束且 nextStep 队列为空，串行触发 agent/turn-stopping 终局检查点","packet":true,"from":"p011-step2","to":"p011-check"},
+          {"highlight":"flow-p011-end","label":"6. 再次确认 nextStep 队列仍为空，跳出内层步循环，写入 turn/end 圆满交卷！","packet":true,"from":"p011-check","to":"p011-end"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p011-turn">
+              <div class="flow-actor-icon">🚪</div>
+              <span>开启回合<br>(turn/start)</span>
+            </div>
+            <div class="flow-actor" id="flow-p011-step1">
+              <div class="flow-actor-icon">🔧</div>
+              <span>第 1 步调工具<br>(Step 1: null)</span>
+            </div>
+            <div class="flow-actor" id="flow-p011-step2">
+              <div class="flow-actor-icon">💬</div>
+              <span>第 2 步纯回答<br>(Step 2: done)</span>
+            </div>
+            <div class="flow-actor" id="flow-p011-check">
+              <div class="flow-actor-icon">🩺</div>
+              <span>收尾复查岗<br>(turn-stopping)</span>
+            </div>
+            <div class="flow-actor" id="flow-p011-end">
+              <div class="flow-actor-icon">✅</div>
+              <span>闭合回合<br>(turn/end)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察 Step 内循环如何驱动自主连续思考</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击切换下方三个标签页，对比会话账本在不同复杂度任务下长出的真实事件序列轮廓：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p011-1', this)">剧本 A：纯问答单步交卷</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p011-2', this)">剧本 B：多步工具连续排障</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p011-3', this)">剧本 C：turn-stopping 打回续命</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-6)">
+            <div class="layer" id="layer-p011-1" style="display:block">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-accent)">💬 用户问：「用一句话解释什么是闭包？」</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">turn/start (turn: 1)</span><span class="badge-desc">开启第 1 回合</span></div>
+                <div class="badge-item"><span class="badge-code">step/start (1, 1) → user/message → assistant/message → step/end</span><span class="badge-desc">模型直接回答文字，无 <code>tool-call</code>，单步返回 <code>completed</code></span></div>
+                <div class="badge-item"><span class="badge-code">turn/end (reason: completed)</span><span class="badge-desc">复查无待办，1 步干净利落结束回合</span></div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p011-2" style="display:none">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-info)">🛠️ 用户问：「跑一下测试，如果有错就修好它」</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">Step 1</span><span class="badge-desc">模型调 <code>bash</code> 跑测试发现报错 → 返回 <code>null</code> 继续</span></div>
+                <div class="badge-item"><span class="badge-code">Step 2</span><span class="badge-desc">模型调 <code>edit_file</code> 修复源码并再次调 <code>bash</code> 验证通过 → 返回 <code>null</code> 继续</span></div>
+                <div class="badge-item"><span class="badge-code">Step 3</span><span class="badge-desc">模型看到全绿测试结果，输出总结报告（无工具调用） → 触发 <code>turn/end</code></span></div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p011-3" style="display:none">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-success)">🎯 开启了 Goal（长线目标守卫）时的自动督战</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">Step 2 结束</span><span class="badge-desc">模型以为改完代码就完事了，没跑验证就输出文字准备收工</span></div>
+                <div class="badge-item"><span class="badge-code">agent/turn-stopping</span><span class="badge-desc">目标插件发现验收条件未勾满，当场调用 <code>agent.steer</code> 往 <code>next-step</code> 塞入督促提示</span></div>
+                <div class="badge-item"><span class="badge-code">Step 3 自动续跑！</span><span class="badge-desc">主循环复查发现 <code>nextStep.length &gt; 0</code>，取消下班念头，无缝拉起第 3 步补做验证！</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：单步返回值判定与「双检队列」巧思</h2>
+        <p>
+          先看 <code>packages/core/agent-loop/src/agent.ts</code> 中 <code>step()</code> 方法末尾的 14 行——它清晰定义了什么时候算单步完结、什么时候返回 <code>null</code> 要求继续下一步：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L565–L578</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">if</span> (finish.<span class="code-property">kind</span> === <span class="code-string">'max-tokens'</span>) <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'max-tokens'</span> }</span>
+<span class="code-line"></span>
+<span class="code-line">        <span class="code-keyword">const</span> toolCalls = message.<span class="code-property">content</span>.<span class="code-function">filter</span>(block =&gt; block.<span class="code-property">type</span> === <span class="code-string">'tool-call'</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (toolCalls.<span class="code-property">length</span> === <span class="code-number">0</span>) <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'completed'</span> }</span>
+<span class="code-line">        <span class="code-keyword">const</span> maxParallelToolCalls = <span class="code-keyword">this</span>.<span class="code-property">loopCtx</span>.<span class="code-property">agentLoop</span>.<span class="code-property">config</span>.<span class="code-property">maxParallelToolCalls</span>.<span class="code-function">get</span>()</span>
+<span class="code-line">        <span class="code-keyword">try</span> {</span>
+<span class="code-line">          <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">loopCtx</span>.<span class="code-property">tools</span>.<span class="code-function">execute</span>({</span>
+<span class="code-line">            <span class="code-property">calls</span>: toolCalls, signal, <span class="code-property">agent</span>: <span class="code-keyword">this</span>, <span class="code-property">log</span>: { turn, step },</span>
+<span class="code-line">            maxParallelToolCalls, <span class="code-property">toolStep</span>: decision.<span class="code-property">toolStep</span>,</span>
+<span class="code-line">          })</span>
+<span class="code-line">          <span class="code-keyword">for</span> (<span class="code-keyword">const</span> context <span class="code-keyword">of</span> result.<span class="code-property">additionalContexts</span>) {</span>
+<span class="code-line">            <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-function">splice</span>(<span class="code-string">'next-step'</span>, <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-property">nextStep</span>.<span class="code-property">length</span>, <span class="code-number">0</span>, [context])</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">return</span> result.<span class="code-property">concluded</span> ? { <span class="code-property">kind</span>: <span class="code-string">'completed'</span> } : <span class="code-keyword">null</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">若模型因为达到最大输出长度被截断（<code>'max-tokens'</code>），直接返回截断原因（哪怕里面有半截工具块也不敢乱跑）。</p>
+              <p class="tl">从已落盘的模型回答中筛选出所有类型为 <code>'tool-call'</code> 的工具申请单。</p>
+              <p class="tl"><strong>自然终点</strong>：如果一张工具单都没有，说明模型已经把话讲完了，返回 <code>{ kind: 'completed' }</code>。</p>
+              <p class="tl">读取配置的并行工具上限 <code>maxParallelToolCalls</code>，交给 <code>ctx.tools.execute</code> 统一跑完这批工具。</p>
+              <p class="tl">把工具或后置 Hook 顺带产出的补充上下文（<code>additionalContexts</code>）按顺序追加进 <code>'next-step'</code> 收件箱队列。</p>
+              <p class="tl"><strong>继续呼吸的开关</strong>：除非工具主动声明了 <code>concluded</code> 结案，否则一律返回 <code>null</code>——告诉外层回合循环「工具结果刚入库，快开启下一步喂给模型看」！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着往上翻到同一个文件的第 376–382 行，细细品味外层 <code>turn()</code> 循环底部的这 7 行代码——为什么同一句 <code>if (turnEnds &amp;&amp; this.inbox.nextStep.length === 0)</code> 要紧挨着写两遍？
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L376–L382</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">        <span class="code-keyword">if</span> (turnEnds &amp;&amp; <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-property">nextStep</span>.<span class="code-property">length</span> === <span class="code-number">0</span>) {</span>
+<span class="code-line">          <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">dispatch</span>.<span class="code-function">serial</span>(<span class="code-string">'agent/turn-stopping'</span>, { turn, signal })</span>
+<span class="code-line">          signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-keyword">if</span> (turnEnds &amp;&amp; <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-property">nextStep</span>.<span class="code-property">length</span> === <span class="code-number">0</span>) <span class="code-keyword">break</span></span>
+<span class="code-line">        target = <span class="code-string">'next-step'</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">本步刚闭合 <code>step/end</code>，先检查一遍是否已被取消。</p>
+              <p class="tl"><strong>第一次检查</strong>：如果模型打算收工（<code>turnEnds</code> 非空）且眼下 <code>nextStep</code> 队列确实没人插话，准备启动收尾检查。</p>
+              <p class="tl">按注册顺序串行等待所有 <code>agent/turn-stopping</code> 监听器执行完毕（任何监听器都可以在这期间调用 <code>steer</code> 往收件箱塞新消息！）。</p>
+              <p class="tl">异步检查点返回后再次确认未被取消。</p>
+              <p class="tl"><strong>第二次检查（神来之笔）</strong>：只有当检查点跑完后 <code>nextStep</code> 依然为空，才真正 <code>break</code> 跳出循环去写 <code>turn/end</code>！</p>
+              <p class="tl">但凡还有工具欠账或 <code>nextStep</code> 里新进了消息，就把认领目标切为 <code>'next-step'</code>（不再去动下一回合的普通追问），无缝迈入同回合的下一步！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：零侵入扩展长程自治能力</h2>
+        <p>
+          留意 DeepSeek Harness 的核心准则：「新行为挂载在扩展点上，绝不把业务特判写死进 <code>agent-loop</code> 主循环」。不管是长线目标督办（<code>dsh-goal</code>）还是循环自检，主循环连它们的存在都不知道，只靠「<code>agent/turn-stopping</code> + 收件箱 <code>next-step</code> 双检机制」就把无限自治能力稳稳托住了。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">📌</div>
+            <div>
+              <strong>截断状态的<span class="term" data-definition="粘滞标记（Sticky max-tokens）指在一个多步回合中，只要任意一步触发了 max-tokens 输出上限截断，即便后续因用户插话又正常跑完了新的一步，整个回合最终的 turn/end 原因依然忠实保留为 max-tokens，防止掩盖曾发生过的截断风险。">粘滞保护（Sticky max-tokens）</span></strong>
+              <p>如果第 1 步模型输出超长被截断，哪怕用户在同时发了条 <code>steer</code> 让第 2 步正常跑完，整个回合的 <code>turnEnds</code> 也会粘滞保留 <code>max-tokens</code> 标记，如实告知上层调用方本轮曾触及输出天花板。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-success-light)">🧱</div>
+            <div>
+              <strong>回合边界隔离（target 切换为 next-step）</strong>
+              <p>注意第 382 行 <code>target = 'next-step'</code>：只有第 1 步会从 <code>next-turn</code> 领 1 条普通追问，第 2 步及以后只消费 <code>next-step</code> 插话，确保排在后面的其他普通追问乖乖等下一台手术。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">如何利用这个机制打造「不通过测试绝不下班」的智能体？</strong>
+            <p>你只需要写一个十几行的插件监听 <code>agent/turn-stopping</code>：每次智能体想交卷时自动跑一下检查脚本，若发现还有编译错误，就调用 <code>agent.steer(...)</code> 把报错塞进去——智能体立刻就会乖乖开启下一步继续修代码！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p011">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="结合 L377-L382 源码：监听 agent/turn-stopping 并在验收未过时向 next-step 投递一条纠偏指令，第二次检查发现 nextStep 非空就会自动继续同回合的下一步，既符合插件解耦规范又无需改动任何主循环源码。"
+               data-explanation-wrong="回看 agent.ts 第 377-382 行的双检逻辑：agent/turn-stopping 正是为回合收尾验收设计的官方串行检查点，只需在其中将未达标反馈投入 next-step，主循环便会自动推进下一步。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 自动化验收闭环架构设计</span>
+              <p>团队想做一个「代码规范守门员」插件：每当智能体觉得改完代码、输出最终总结准备结束当前回合时，插件自动扫描工作区是否有遗留的语法错误；如果有错，就让智能体留在当前回合里继续修好再交卷。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的扩展规范，最优雅的实现方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接分叉修改 <code>packages/core/agent-loop/src/agent.ts</code> 源码，在里面硬编码跑 ESLint 命令</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>监听每一次文字流分块 <code>text-delta</code>，每吐一个字母就跑一遍全量编译检查</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>挂载插件监听 <code>agent/turn-stopping</code> 事件：若检查发现语法错误，将错误详情投递至 <code>next-step</code> 队列，让主循环自动延续下一步修复</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="一个 Turn 包裹整个多步任务周期：Step 1 调搜索、Step 2 调编辑、Step 3 输出总结文字，因此会话日志中记录 1 对 turn/start 与 turn/end，内部嵌套 3 对 step/start 与 step/end。"
+               data-explanation-wrong="温习一下手术台与单次器械动作的嵌套关系：一次用户提问开启 1 个完整 Turn；内部每次「调一次大模型 + 跑完该次请求的工具」计为 1 个 Step，两次调工具加最后一次总结回答共 3 个 Step。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 会话日志事件计数推演</span>
+              <p>你发送了一条指令：「把 <code>config.yml</code> 里的端口改成 8080」。智能体在第 1 次请求模型时调用了 <code>read_file</code>，在第 2 次请求模型时调用了 <code>edit_file</code>，在第 3 次请求模型时输出纯文本「已为您修改完成！」并结束任务（期间无任何报错重试或外部打断）。</p>
+            </div>
+            <h3 class="quiz-question">翻看本次任务的 <code>Session</code> 会话事件日志，你会看到几对 <code>turn/*</code> 事件与几对 <code>step/*</code> 事件？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>3 对 <code>turn/start ~ turn/end</code>，以及 1 对 <code>step/start ~ step/end</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>1 对 <code>turn/start ~ turn/end</code>，内部整齐嵌套着 3 对 <code>step/start ~ step/end</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只有 1 对 <code>turn/*</code> 和 1 对 <code>step/*</code>，因为三次模型请求全部挤在同一个 Step 里</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p011')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p011')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

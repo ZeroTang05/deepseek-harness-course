@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 026 讲：工具注册表与快照 ToolStep：为什么单步内绝不中途换工具？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p026" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 026 讲 · 工具注册表与快照 ToolStep：为什么单步内绝不中途换工具？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/tools/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/tool-registry-native/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/tools.md</span>
+        </div>
+        <span class="module-number">026</span>
+        <h1 class="module-title">工具注册表与快照 ToolStep：为什么单步内绝不中途换工具？</h1>
+        <p class="module-subtitle">对比原生工具注册表与 PTC 注册表，读懂 ToolStep 冻结机制如何守护模型缓存与重试一致性</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>航班起飞前签派封存的载重平衡舱单</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：航班起飞前签派封存的载重平衡舱单</h2>
+        <p>
+          插件随时可能加载或卸载，子智能体也有各自专属的工具白名单，那么大模型在单步思考与执行工具的短短几秒钟内，看到的工具集究竟谁说了算？DeepSeek Harness 用「组合式注册表 + <code>ToolStep</code> 单步快照」给出了严丝合缝的答案。
+        </p>
+        <p>
+          这就像一架民航客机的<strong>签派封存载重平衡舱单</strong>：飞机停在廊桥准备时，各部门往货舱登记货物（<code>ctx.tools.register</code>），安全员对继承来的货物施加<span class="term" data-definition="工具范围限制（ToolRestriction）是作用域对继承工具施加的 allow/deny 过滤掩码；多个限制取交集，同时豁免当前作用域自己注册的局部工具。">工具范围限制（ToolRestriction）</span>，机队还决定了这趟航班采用哪种<span class="term" data-definition="根工具注册表（Root Tool Registry）是通过 ctx.tools.setRoot() 挂载在作用域上的顶层工具组织器，决定模型如何看见并调用当前作用域的工具集合。">根工具注册表（Root Tool Registry）</span>。
+        </p>
+        <p>
+          一旦飞机滑入跑道准备起飞（进入模型单步 <code>preStep</code>），签派员立刻拍下一张不可篡改的<span class="term" data-definition="单步工具快照（ToolStep）在单步准备阶段冻结当前根注册表暴露的全部 ToolDefinition 对象引用，确保该步提示词声明、网络重试与工具执行指向同一批定义。">单步工具快照（ToolStep）</span>。航行途中地面新运来的工具一律排进下一班飞机；倘若舱单上的某件工具在落地执行前被紧急撤回，对应调用直接以 <code>UNKNOWN_TOOL</code> 报错拦截，绝不拿同名新工具冒名顶替。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧰</div>
+            <h4 class="pattern-title"><span class="term" data-definition="原生工具模式（Native Tool Registry）将作用域可见的每一个注册工具直接作为独立 ToolSchema 暴露给大模型，模型每次按名称直接发起调用。">原生工具模式（Native）</span></h4>
+            <p class="pattern-desc"><code>tool-registry-native</code> 把每个可见工具（如 <code>bash</code>、<code>read</code>、<code>edit</code>）逐个摆上桌面，模型直接按名字开单调用。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">💻</div>
+            <h4 class="pattern-title"><span class="term" data-definition="程序化工具调用（PTC, Programmatic Tool Calling）只向模型暴露唯一的 run_code 编程入口，把其余业务工具绑定为代码运行环境内的可调用函数，方便模型在一段脚本里连续循环编排多次调用。">程序化调用模式（PTC）</span></h4>
+            <p class="pattern-desc">PTC 根注册表只向模型暴露一个 <code>run_code</code> 入口，将其他工具作为脚本内部函数绑定，省去多轮来回通信开销。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔒</div>
+            <h4 class="pattern-title">单步封存（ToolStep）</h4>
+            <p class="pattern-desc">通过严格的<span class="term" data-definition="引用相等校验（Reference Identity Check）使用 === 比较内存中是否为同一个 ToolDefinition 对象实例，同名但重新注册的新对象也会被精准识别为不同定义。">引用相等校验（===）</span>锁死单步工具实例，守护请求重试一致性与执行确定性。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">✈️</div>
+          <div class="callout-content">
+            <strong class="callout-title">安全防线：白名单裁剪模型可见字段</strong>
+            <p>工具定义 <code>ToolDefinition</code> 内部包含 <code>execute</code> 函数、<code>timeoutMs</code> 超时预算与 <code>isConcurrencySafe</code> 并发分类器等宿主私有属性。向模型发包时，<code>projectToolSchema()</code> 只提取 <code>name</code>、<code>description</code>、<code>parameters</code> 与可选 <code>deferLoading</code>，宿主调度机密绝不泄漏上链。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互：探索注册表分层架构与中途热更新拦截剧场</h2>
+        <p>
+          <code>ctx.tools</code>（<code>ToolsService</code>）本身负责管理跨作用域的工具图层、包含关系（<code>include</code>）与过滤掩码（<code>restrict</code>），再把可见结果喂给当前作用域选定的根注册表。点击下方架构图中的各个模块，查看它们在起飞前后的精确分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">第一层：作用域贡献与过滤层（Scoped ToolLayers）</div>
+            <div class="arch-component active" data-desc="全局与祖先作用域通过 ctx.tools.register() 和 include() 贡献基础工具集（如文件读写、Shell 执行）；更近的作用域会自动遮蔽远端同名工具。">
+              <span class="arch-icon">🌐</span>
+              <span>全局与继承贡献</span>
+            </div>
+            <div class="arch-component" data-desc="子智能体通过 agent.ctx.tools.restrict({ allow, deny }) 裁剪继承而来的工具；但子智能体自己在 agent.ctx 上注册的专属汇报工具豁免于该过滤，确保子任务总能交卷！">
+              <span class="arch-icon">🚧</span>
+              <span>ToolRestriction 过滤</span>
+            </div>
+            <div class="arch-component" data-desc="工具若附带 guidance 字段，register() 会在同一生命周期效果中向 ctx.systemPrompt 注册对应的说明段落，且仅在当前作用域能解析到该工具定义时渲染文字。">
+              <span class="arch-icon">📖</span>
+              <span>联动提示词 Guidance</span>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">第二层：根注册表选择槽（Root Selection via setRoot）</div>
+            <div class="arch-component" data-desc="NativeToolRegistry：把当前作用域可见的全部工具原样作为模型可直调入口返回；卸载后槽位保持为空并抛出 ToolRegistryUnavailableError，绝不静默滑向其他根注册表。">
+              <span class="arch-icon">🔧</span>
+              <span>Native 根注册表</span>
+            </div>
+            <div class="arch-component" data-desc="PTC 根注册表：对外只暴露 run_code 一个直调入口，内部把可见工具封装进沙盒脚本绑定；若模型幻觉直接调用内部工具名，管线入口 reject() 会立即拒收并提示可直调列表。">
+              <span class="arch-icon">📜</span>
+              <span>PTC 根注册表</span>
+            </div>
+          </div>
+
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">第三层：单步冻结与双端验票（ToolStep Snapshot）</div>
+            <div class="arch-component" data-desc="ToolStep.capture(ctx.tools, agent) 在 preStep 瞬间冻结工具实例表：向左喂给 systemPrompt.assemble 生成模型请求 Schema，向右传给 ctx.tools.execute 校验每一次调用！">
+              <span class="arch-icon">📸</span>
+              <span>ToolStep.capture()</span>
+            </div>
+          </div>
+
+          <div class="arch-description">全局与祖先作用域通过 ctx.tools.register() 和 include() 贡献基础工具集（如文件读写、Shell 执行）；更近的作用域会自动遮蔽远端同名工具。</div>
+        </div>
+
+        <p>
+          假如大模型正在流式输出工具调用的那几秒钟里，某个外部插件恰好热重载并替换了同名工具，底座会发生什么？点击下方群聊剧场的「下一条对话」，亲历这场并发防护现场：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p026">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">AgentLoop（主循环 · Step 3 起点）</span>
+                <p>准备发车！我已调用 <code>ToolStep.capture()</code> 封存本步舱单，里面记录了旧版 <code>search_docs</code>（内存实例 <code>#v1</code>），现在把它的参数说明书发给大模型。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="plugin" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">插</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">HotReload Plugin（外部插件热更新）</span>
+                <p>趁大模型还在云端思考，我刚刚卸载了旧版 <code>search_docs (#v1)</code>，并重新注册了一个参数含义完全不同的新版 <code>search_docs (#v2)</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>思考完毕！我是照着起飞前那份 <code>#v1</code> 说明书填的参数，请帮我执行 <code>search_docs</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="tools" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">闸</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">ToolsService.execute（检票闸机）</span>
+                <p>检票拦截！根注册表现在拿到的是 <code>#v2</code>，但 <code>toolStep.declares(#v2)</code> 核对发现它跟起飞封存的 <code>#v1</code> 引用不一致！本次调用按 <code>UNKNOWN_TOOL</code> 安全退回，等进入 Step 4 重新封存舱单后再启用 <code>#v2</code>！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p026-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看 <code>ToolStep</code> 与 <code>execute</code> 如何联手锁死单步工具</h2>
+        <p>
+          打开 <code>packages/core/tools/src/step.ts</code>，你会发现 <code>ToolStep</code> 的实现极其克制干净，核心秘密全在第 45 行的那个三等号 <code>===</code> 上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/step.ts · L34–L47</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-comment">/** Declared root entries in declaration order. */</span></span>
+<span class="code-line">  <span class="code-keyword">get</span> <span class="code-function">declarations</span>(): <span class="code-keyword">readonly</span> ToolDefinition[] {</span>
+<span class="code-line">    <span class="code-keyword">return</span> [...<span class="code-keyword">this</span>.entries.<span class="code-function">values</span>()]</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Test whether this step declared one exact entry.</span></span>
+<span class="code-line"><span class="code-comment">   * @param definition - entry resolved by a registry.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns whether the step declared this definition under its name.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-function">declares</span>(definition: ToolDefinition): <span class="code-keyword">boolean</span> {</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-keyword">this</span>.entries.<span class="code-function">get</span>(definition.name) === definition</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">只读访问器 <code>declarations</code>：按捕获时的声明顺序返回所有工具定义。</p>
+              <p class="tl">每次读取时浅拷贝一份新数组 <code>[...this.entries.values()]</code>，防止外部调用方意外修改内部快照顺序。</p>
+              <p class="tl">JSDoc 明确契约：检验本步是否声明了「这一个精确无误的工具条目」。</p>
+              <p class="tl">定义 <code>declares(definition)</code> 检票方法，接收执行时刻根注册表刚刚查出来的最新工具对象。</p>
+              <p class="tl"><strong>关键一行</strong>：先按工具名取出起飞前捕获的对象，再用 <code>===</code> 核对内存引用！名字相同但中途被替换过的新对象会立刻返回 <code>false</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/tools/src/index.ts</code>，看 <code>ToolsService.execute()</code> 在把批次送进执行管线时，如何同时校验 <code>toolStep.declares</code> 并拦截越权直调：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/index.ts · L506–L517</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">execute</span>(input: ToolBatchInput): Promise&lt;ToolBatchResult&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> root = <span class="code-keyword">this</span>.<span class="code-function">selectRoot</span>(input.agent)</span>
+<span class="code-line">    <span class="code-keyword">const</span> pipeline = <span class="code-keyword">new</span> <span class="code-function">ToolExecutionPipeline</span>(<span class="code-keyword">this</span>.ctx, {</span>
+<span class="code-line">      <span class="code-property">get</span>: (name, scope, toolStep) =&gt; {</span>
+<span class="code-line">        <span class="code-keyword">const</span> entry = <span class="code-keyword">this</span>.<span class="code-function">callRoot</span>(() =&gt; root.<span class="code-function">get</span>(name, scope))</span>
+<span class="code-line">        <span class="code-keyword">return</span> entry !== <span class="code-keyword">undefined</span> &amp;&amp; (toolStep?.<span class="code-function">declares</span>(entry) ?? <span class="code-keyword">true</span>) ? entry : <span class="code-keyword">undefined</span></span>
+<span class="code-line">      },</span>
+<span class="code-line">      <span class="code-property">reject</span>: (exec) =&gt; {</span>
+<span class="code-line">        <span class="code-comment">// Only a registered tool the root does not offer directly, such as a program binding, is refused.</span></span>
+<span class="code-line">        <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-function">callRoot</span>(() =&gt; root.<span class="code-function">get</span>(exec.name, exec.agent)) !== <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> <span class="code-keyword">undefined</span></span>
+<span class="code-line">        <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-function">registered</span>(exec.name, exec.agent) === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> <span class="code-keyword">undefined</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">批次执行入口 <code>execute</code>，接收模型产出的工具调用列表、所属 <code>agent</code> 与单步快照 <code>toolStep</code>。</p>
+              <p class="tl"><code>selectRoot</code> 查找该智能体作用域选定的根注册表；若根未安装或已卸载，当场抛出 <code>ToolRegistryUnavailableError</code>。</p>
+              <p class="tl">实例化共享执行管线 <code>ToolExecutionPipeline</code>，注入本次批次专属的查找器 <code>get</code> 与拒收器 <code>reject</code>。</p>
+              <p class="tl"><code>get</code> 先请根注册表解析当前时刻该名称对应的工具 <code>entry</code>（确保已卸载撤回的工具无法继续启动）。</p>
+              <p class="tl">同时要求 <code>toolStep.declares(entry)</code> 为真！只有「现在依然有效」且「起飞前确实声明过同一实例」的工具才准放行。</p>
+              <p class="tl"><code>reject</code> 专门识别 PTC 模式下的常见幻觉：如果某个工具在 <code>this.registered</code> 里存在，但根注册表 <code>root.get</code> 不允许直调（说明它只能在 <code>run_code</code> 脚本里调），立即在策略运行前拒收并给出明确引导！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：彻底消灭「看 A 跑 B」的竞态隐患</h2>
+        <p>
+          在异步插件系统中，最隐蔽的故障往往来自「检查时刻与使用时刻不一致（TOCTOU）」：如果网络超时触发自动重试时工具列表变了，大模型服务端的缓存会立刻失效；如果模型照着旧工具的参数格式开单，落地却交给了刚加载的新同名工具，轻则参数报错，重则产生意料之外的越权副作用。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">根注册表卸载后的显式失效原则（Fail Closed）</strong>
+            <p>注意 <code>setRoot</code> 的卸载语义：当某个作用域安装的根注册表插件卸载时，<code>roots</code> 映射表仍保留一条 <code>{ registry: undefined }</code> 墓碑记录。这样该作用域的后续调用会明确抛出 <code>ToolRegistryUnavailableError</code>，绝不偷偷穿透回外层全局根注册表造成工具暴露面突变。</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p026">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 互动配对：将核心组件拖入它解决的工程痛点槽位</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="tool-step">ToolStep 快照</div>
+            <div class="dnd-chip" draggable="true" data-answer="native-root">NativeToolRegistry</div>
+            <div class="dnd-chip" draggable="true" data-answer="restriction">ToolRestriction</div>
+            <div class="dnd-chip" draggable="true" data-answer="project-schema">projectToolSchema()</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="tool-step">
+              <div class="dnd-zone-label">1. 锁定单步内的工具实例，保证网络重试时请求头不变，且中途新增或替换的工具留到下一步生效</div>
+              <div class="dnd-zone-target">拖动上方标签到此</div>
+            </div>
+            <div class="dnd-zone" data-correct="restriction">
+              <div class="dnd-zone-label">2. 裁剪从全局继承而来的危险工具，同时自动豁免子智能体自己注册的专属交卷工具</div>
+              <div class="dnd-zone-target">拖动上方标签到此</div>
+            </div>
+            <div class="dnd-zone" data-correct="project-schema">
+              <div class="dnd-zone-label">3. 按严格白名单提取模型可见字段，防止 timeoutMs 和并发分类器等宿主内部属性泄漏进 API 请求</div>
+              <div class="dnd-zone-target">拖动上方标签到此</div>
+            </div>
+            <div class="dnd-zone" data-correct="native-root">
+              <div class="dnd-zone-label">4. 将当前作用域可见的每一个注册工具直接作为模型独立可调用的根条目暴露出来</div>
+              <div class="dnd-zone-target">拖动上方标签到此</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p026')">检查配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p026')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p026">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="p026-q1-a"
+               data-explanation-right="ToolRestriction 只过滤继承自全局和祖先作用域的工具，当前作用域自己通过 agent.ctx.tools.register() 注册的工具天然豁免！因此只需 restrict({ allow: ['read', 'grep'] }) 再直接注册 submit_audit_report 即可。"
+               data-explanation-wrong="回看 ToolsService.visible() 的规则：ToolRestriction 仅对 inherited（继承工具）生效，当前作用域自身的贡献（own）天然保留可见，而且 allow 列表只允许填写已存在的继承工具名，把未继承的自有工具写进 allow 反而会在注册时报错！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 只读审计子智能体权限编排</span>
+              <p>你要创建一个「安全审计子智能体」，只允许它使用全局继承来的 <code>read</code> 和 <code>grep</code> 两个只读工具（屏蔽 <code>bash</code>、<code>write</code> 等所有其他全局工具），同时还要在它的 <code>agent.ctx</code> 上额外注册一个专属的 <code>submit_audit_report</code> 工具用来提交报告。</p>
+            </div>
+            <h3 class="quiz-question">在子智能体的 <code>setup</code> 函数中，最地道且符合 <code>dsh-tools</code> 契约的写法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p026-q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用 <code>agentCtx.tools.restrict({ allow: ['read', 'grep'] })</code> 过滤继承工具，并在 <code>agentCtx.tools.register(...)</code> 注册 <code>submit_audit_report</code>（自有工具自动豁免限制）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p026-q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在全局 <code>ctx.tools</code> 上直接卸载 <code>bash</code> 和 <code>write</code>，等子智能体跑完再重新注册回来</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p026-q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用全局无作用域的 <code>ctx.tools.restrict({})</code> 传入空对象屏蔽所有智能体的工具</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="p026-q2-b"
+               data-explanation-right="PTC 根注册表对外只暴露 run_code 作为直接可调用条目；当模型误将脚本内部工具作为顶层 ToolCallBlock 直接调用时，execute() 中的 reject 钩子会识别出它是仅限程序内部调用的已注册工具，立即返回带可直调列表提示的 UNKNOWN_TOOL 错误引导模型改用 run_code！"
+               data-explanation-wrong="在 PTC 模式下，read_file 只绑定在 run_code 脚本沙盒内，并不在根注册表的直接暴露条目中。ToolsService.execute() 的 reject 逻辑会专门捕获这种误调，告诉模型当前只能直接调用 run_code，帮助模型在下一步自动纠正！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · PTC 模式下的模型幻觉排障</span>
+              <p>你将某个智能体配置为使用 PTC（程序化工具调用）根注册表，正常情况下模型应当调用 <code>run_code</code> 并在脚本内调用 <code>read_file</code>。但在某一步中，大模型出现幻觉，直接开出了一张顶层 <code>ToolCallBlock: { name: "read_file", arguments: "{...}" }</code>。</p>
+            </div>
+            <h3 class="quiz-question">这张请求进入 <code>ctx.tools.execute()</code> 后会经历怎样的处理？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p026-q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>底座自动帮它切换回 Native 模式并静默执行 <code>read_file</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p026-q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在进入前置审批策略之前就被 <code>reject</code> 钩子拒收，返回 <code>UNKNOWN_TOOL</code> 错误并明确列出模型可直接调用的工具名（<code>run_code</code>），引导模型下一步自我纠正</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p026-q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>整个 Node.js 宿主进程未捕获异常直接崩溃退出</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p026')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p026')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 026 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p025.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 025 讲</span>
+        <span class="tb-pager-title">活体说明书 core/system-prompt：分段组装与增量更新源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p027.html">
+        <span class="tb-pager-dir">下一讲 · 第 027 讲 →</span>
+        <span class="tb-pager-title">三段式工具管线：pre-execute、execute 与 post-execute 源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 026 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

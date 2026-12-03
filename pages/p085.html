@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 085 讲：实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p085" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 085 讲 · 实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 14 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/client/ui-session/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/ui-chat/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+        </div>
+        <span class="module-number">085</span>
+        <h1 class="module-title">实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？</h1>
+        <p class="module-subtitle">不闪屏、不重影、不断流——精读实时流事件在结算瞬间如何平滑移交控制权给已落盘消息节点</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>接力赛跑道上高速奔跑的400米交接棒区，速度零顿挫完成换手</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：400 米接力赛跑道上的零顿挫换手</h2>
+        <p>
+          观看奥运会 4×100 米接力赛时，最扣人心弦的瞬间发生在 20 米长的<strong>高速交接棒区</strong>：第二棒选手提前助跑提速，在与第一棒并肩同速飞奔的一刹那稳稳接过接力棒，整支队伍的速度曲线连一丝抖动都没有。
+        </p>
+        <p>
+          很多聊天网页在 AI 回复结束的那一瞬间会「闪一下屏」甚至「蹦出两条一模一样的气泡」——根源在于它们把「流式打字机的临时变量」和「数据库落盘后的历史数组」拆成了两套各画各的组件。DeepSeek Harness 通过 <code>ui-session</code> 与 <code>ui-chat</code> 精心铺设了一条同轨道交接棒区，让<span class="term" data-definition="增量流帧（assistant/live-chunk）是仅存在于客户端内存中的瞬态事件，携带大模型刚刚吐出的几个字或思考片段，用于实时打字机展示。">增量流帧</span>在结算瞬间将控制权平滑移交给<span class="term" data-definition="持久化消息事件（assistant/message）是由后端主循环在流式生成完毕后正式写入会话账本的完整落盘记录，包含完整内容块、Token 用量与时间戳。">持久化消息事件</span>，全程零闪屏、零重影、零断流。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏃</div>
+            <h4 class="pattern-title">同一条跑道坐标（turn:step）</h4>
+            <p class="pattern-desc">无论是刚起跑的 <code>step/start</code>、奔跑中的 <code>assistant/live-chunk</code> 还是冲线落盘的 <code>assistant/message</code>，在状态机里全都映射到同一个身份主键 <code>`${turn}:${step}`</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚓</div>
+            <h4 class="pattern-title">锁死首字锚点（firstVisibleSeq）</h4>
+            <p class="pattern-desc">节点首次露出可见文字时立即记下当时的事件序号作为排序锚点；后续结算事件序号哪怕排在并发工具事件后面，气泡在屏幕上的上下位置也纹丝不动。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⏱️</div>
+            <h4 class="pattern-title">双档刷新节拍（Publication Cadence）</h4>
+            <p class="pattern-desc">高频流式吐字走动画帧合并节流以保护浏览器帧率；一旦落盘结算事件抵达，立即切换为 <code>'immediate'</code> 瞬时同步定格。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔗</div>
+          <div class="callout-content">
+            <strong class="callout-title">前后端默契配合的先决顺序保证</strong>
+            <p>翻开 <code>docs/architecture.md</code> 的主循环时序契约：后端 <code>AgentLoop</code> 必定先将完整的 <code>assistant/message</code> 落盘写入会话日志，随后才发出流结束信号。这意味着前端在送走实时流之前，权威的落盘接力棒早已稳稳握在手中！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：交接棒区里的四棒选手现场对话</h2>
+        <p>
+          一条 AI 回复从第 1 个字蹦出，到第 500 个字落盘结算，中间一共经历了哪四个标准阶段？先看下方横排流程概览：
+        </p>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p><strong>起跑建档</strong><br><code>step/start</code> 建立 <code>(turn:step)</code> 节点</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p><strong>帧级跟拍</strong><br><code>live-chunk</code> 累加文本并锁死首字序号</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p><strong>原位换手</strong><br><code>assistant/message</code> 覆盖为权威落盘块</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p><strong>静默保活</strong><br>React 凭同一节点 <code>key</code> 原地平滑更新</p>
+          </div>
+        </div>
+
+        <p>
+          点击下方「下一条对话」，旁听后端主循环、<span class="term" data-definition="会话跟随流（Session Follow）是前端 SessionController 打开的唯一长连接通道，同时承载历史基线事件、实时持久追加事件与瞬态流块，断线重连时自动从紧凑流基线恢复现场。">会话跟随流（Session Follow）</span>、前端状态机与 React 渲染树如何在毫厘之间完成换手：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p085">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="follow" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">跟</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">SessionController（会话跟随通道）</span>
+                <p>第 3 轮第 1 步开始！大模型正在高频吐字，我把网络收到的流式碎片包装成客户端瞬态事件 <code>assistant/live-chunk</code> 送进同一个事件窗口，绝不开辟第二条平行管道。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="def" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">机</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">assistantDefinition（助手节点状态机）</span>
+                <p>收到！我把它们全归入身份证 <code>"3:1"</code>，用 <code>updateChunk</code> 拼接正文，记下首字可见序号 <code>firstVisibleSeq = 42</code>，并申请 <code>'animation-frame'</code> 按帧节流刷新。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">后端 AgentLoop（主循环）</span>
+                <p>模型生成完毕！我已在发送流结束帧之前，把完整的持久化事件 <code>assistant/message</code>（序号 48，附带精确 Token 统计与耗时）正式追加进了会话日志。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="def" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">机</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">assistantDefinition（助手节点状态机）</span>
+                <p>交接棒完成！这条 <code>assistant/message</code> 的身份证依然是 <code>"3:1"</code>。我调用 <code>settleMessage</code> 把状态切换为 <code>'settled'</code>，保留锚点序号 <code>42</code>，并以 <code>'immediate'</code> 级别立刻发布。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="react" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">视</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">ChatView（React 视图层）</span>
+                <p>太丝滑了！因为节点 <code>key</code> 和排序位置都没变，DOM 元素根本没有卸载重建——光标呼吸动画自然收起，底部顺势亮出 Token 消耗胶囊，用户眼皮都没觉得闪一下！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p085-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读 assistantDefinition 的交接棒魔法</h2>
+        <p>
+          打开 <code>packages/client/ui-chat/src/client/conversation-nodes/assistant.ts</code>，先看 <code>assistantDefinition.match</code> 如何用短短十几行代码，把起跑、实时吐字、落盘结算和异常重试四类事件死死锁在同一条 <code>turn:step</code> 跑道上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-chat/src/client/conversation-nodes/assistant.ts · L304–L317</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export const</span> assistantDefinition: ConversationNodeDefinition&lt;AssistantState&gt; = {</span>
+<span class="code-line">  <span class="code-property">kind</span>: <span class="code-string">'assistant-step'</span>,</span>
+<span class="code-line">  <span class="code-property">target</span>: <span class="code-string">'chat'</span>,</span>
+<span class="code-line">  <span class="code-property">match</span>: (event) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (event.<span class="code-property">type</span> === <span class="code-string">'step/start'</span>) <span class="code-keyword">return</span> { <span class="code-property">id</span>: <span class="code-string">`${event.data.turn}:${event.data.step}`</span>, <span class="code-property">role</span>: <span class="code-string">'start'</span> }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (event.<span class="code-property">type</span> === <span class="code-string">'assistant/live-chunk'</span></span>
+<span class="code-line">      || (event.<span class="code-property">type</span> === <span class="code-string">'assistant/message'</span> &amp;&amp; event.<span class="code-property">surfaceOp</span> === <span class="code-string">'append'</span>)) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> { <span class="code-property">id</span>: <span class="code-string">`${event.data.turn}:${event.data.step}`</span>, <span class="code-property">role</span>: <span class="code-string">'update'</span> }</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (event.<span class="code-property">type</span> === <span class="code-string">'llm/retry'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> { <span class="code-property">id</span>: <span class="code-string">`${event.data.turn}:${event.data.step}`</span>, <span class="code-property">role</span>: <span class="code-string">'update'</span> }</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return null</span></span>
+<span class="code-line">  },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明助手步骤节点状态机，节点种类名为 <code>'assistant-step'</code>，专为 <code>'chat'</code> 聊天视图产出气泡数据。</p>
+              <p class="tl">当匹配到持久化边界事件 <code>'step/start'</code> 时，用「轮次:步骤号」拼出唯一坐标 ID，标记为初始化起点 <code>'start'</code>。</p>
+              <p class="tl">核心统一设计：瞬态的 <code>'assistant/live-chunk'</code> 与持久落盘的 <code>'assistant/message'</code> 返回完全相同的 <code>`${turn}:${step}`</code> 身份 ID，统一走 <code>'update'</code> 通道！</p>
+              <p class="tl">连网络抖动触发模型自动重试的 <code>'llm/retry'</code> 事件也归入同一 ID，确保半截废稿能在原节点内干净清零重来。</p>
+              <p class="tl">其余无关事件一律返回 <code>null</code>，零开销跳过。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          紧接着往下读第 322–331 行的 <code>update</code> 方法，亲眼见证增量流块与落盘消息如何在同一个状态对象上无缝交接：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-chat/src/client/conversation-nodes/assistant.ts · L322–L331</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-property">update</span>: (context, match) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (match.<span class="code-property">event</span>.<span class="code-property">type</span> === <span class="code-string">'assistant/live-chunk'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> <span class="code-function">updateChunk</span>(context.<span class="code-property">state</span>, match.<span class="code-property">event</span>.<span class="code-property">data</span>.<span class="code-property">chunk</span>, match.<span class="code-property">event</span>.<span class="code-property">seq</span>, match.<span class="code-property">event</span>.<span class="code-property">time</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (match.<span class="code-property">event</span>.<span class="code-property">type</span> === <span class="code-string">'assistant/message'</span>) <span class="code-keyword">return</span> <span class="code-function">settleMessage</span>(context.<span class="code-property">state</span>, match, match.<span class="code-property">event</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (match.<span class="code-property">event</span>.<span class="code-property">type</span> === <span class="code-string">'llm/retry'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> <span class="code-function">resetForRetry</span>(context.<span class="code-property">state</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> context.<span class="code-property">state</span></span>
+<span class="code-line">  },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">状态折叠函数 <code>update</code>：无论是实时跟拍还是刷新网页读历史日志，全都走这同一个确定性纯函数。</p>
+              <p class="tl">第一棒在跑时：每收到一块 <code>'assistant/live-chunk'</code>，调用 <code>updateChunk</code> 往对应下标的内容块追加思考或正文字符，并记录首字到达时刻。</p>
+              <p class="tl">第二棒接手时：收到持久化的 <code>'assistant/message'</code>，调用 <code>settleMessage</code> 用后端审定落盘的完整内容块替换流式草稿，同时保留此前记录的首字时间与可见序号锚点！</p>
+              <p class="tl">若中途遇到模型报错触发 <code>'llm/retry'</code>，调用 <code>resetForRetry</code> 清空刚才吐了一半的残缺块（把节点暂时标回隐藏，绝不销毁节点 <span class="term" data-definition="实体稳定性（Identity Stability）指组件在经历流式更新、重试清空或结算定格时始终保持同一个唯一键（Key），避免浏览器销毁重建 DOM 导致滚动条跳动或文本选中态丢失。">实体稳定性</span>），等新一次尝试吐字时原地恢复显示。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：单源真相消除一切竞态</h2>
+        <p>
+          此外，<code>ui-session</code> 包在会话切换与后台多任务并行时同样守护着渲染稳定性：它通过<span class="term" data-definition="引用计数驻留（Session Retention）由 SessionController 追踪哪些视图（如主聊天窗 mainView、右侧边栏分屏）正在使用某个会话，确保活跃会话在后台流式输出时连接不断、切回时零等待呈现。">引用计数驻留（Retention）</span>追踪每个会话的订阅者，将控制器层的 <code>SessionBinding</code> 转化为稳定的作用域数据源。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔄</div>
+            <div>
+              <strong>中途刷新网页或断网重连也毫无裂痕</strong>
+              <p>如果模型刚吐到一半时你按下了 F5 刷新网页，后端的 <code>Session Follow</code> 基线帧会把当前正在进行中的紧凑流原样展开成同样的 <code>assistant/live-chunk</code> 序列喂给 <code>assistantDefinition</code>——前文分字不差地重现，紧接着无缝续接后半段实时流！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🎚️</div>
+            <div>
+              <strong>三帧动画节流保护长文 Markdown 排版性能</strong>
+              <p>源码中 <code>publication</code> 对流式文本块返回 <code>'animation-frame'</code>（每 3 个浏览器动画帧批量合并一次组装结果），既保证了肉眼流畅的阅读节奏，又避免了每秒上百个 Token 把 Markdown 解析器跑满卡死主线程。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p085">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="产生闪烁或短暂重影的经典病因正是流式状态与历史列表拆成了两套不同身份（Key）的节点；借鉴 DSH 的做法，将实时流块与落盘消息映射到同一个稳定业务坐标（如 turn:step）下做原位状态升级，即可彻底根治闪屏。"
+               data-explanation-wrong="加 setTimeout 延迟只会制造肉眼可见的卡顿或双气泡重影；真正的治本之道是统一数据管线，让流式增量事件和最终落盘消息共享同一个节点身份 ID 与排序锚点，使 React 原位更新同一个组件实例。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 经典聊天界面闪屏排障</span>
+              <p>你在评审另一个团队自研的 AI 聊天前端：他们用一个独立的 <code>&lt;StreamingBubble text={tempText} /&gt;</code> 组件渲染流式打字，等流结束时把 <code>tempText</code> 清空，同时再调接口拉取历史消息渲染进 <code>&lt;HistoryMessageList /&gt;</code>。结果每次回答结束瞬间，页面都会剧烈闪烁一下，用户正在拖选复制的代码还会突然丢失选中态。</p>
+            </div>
+            <h3 class="quiz-question">对照本讲精读的 DeepSeek Harness 架构，最彻底的根治方案是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在流结束时硬编码一个 <code>setTimeout(..., 500)</code> 延迟半秒清空临时气泡碰碰运气</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>统一事件流管线：后端先落盘消息再结流，前端将瞬态流帧与持久化消息归入同一个稳定节点 ID（如 <code>turn:step</code>）和锚点序号，在原组件实例上完成状态交接</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>干脆取消流式输出，让用户干等 40 秒后一次性弹出整篇回答</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="流式阶段模型先输出了一段说明文字，随后并发触发工具调用，最后整步结束时 assistant/message 落盘事件的序号往往大于中间已产生的工具事件序号；保留 firstVisibleSeq 锚点才能保证这段话结算后依然稳稳待在工具卡片上方，绝不突然跳到工具卡片底下！"
+               data-explanation-wrong="想象模型边说「我先帮你查一下文件」边发起 read 工具调用：文字首帧的序号（如 10）早于工具调用，而整步结束落盘的 assistant/message 序号（如 15）可能晚于工具事件；若改用结算序号排序，文字气泡会在结束瞬间突然跳位错乱！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 排序锚点（firstVisibleSeq）设计深意</span>
+              <p>阅读 <code>assistant.ts</code> 第 360 行注释 <code>A successful message retains its live anchor alongside pending Tool calls</code> 时你发现：当 <code>assistant/message</code> 落盘结算后，节点排序优先沿用流式阶段记录的 <code>state.firstVisibleSeq</code>，并未直接改用落盘事件本身更大的 <code>settled.seq</code>。</p>
+            </div>
+            <h3 class="quiz-question">保留最初的 <code>firstVisibleSeq</code> 防止了哪一种诡异的界面跳动 Bug？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止字体颜色在深色模式与浅色模式之间自动反转</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止浏览器本地存储空间被大数字撑爆</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止在「先输出引导文字、同一步内又触发工具调用」的场景下，文字气泡在流结算瞬间因序号变大而突然跳到工具卡片下方</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p085')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p085')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 085 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p084.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 084 讲</span>
+        <span class="tb-pager-title">聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p086.html">
+        <span class="tb-pager-dir">下一讲 · 第 086 讲 →</span>
+        <span class="tb-pager-title">国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 14 章 · 第 085 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 090 讲：极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p090" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 090 讲 · 极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 15 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/bundle/sdk-minimal</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/bundle/sdk-app</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+        </div>
+        <span class="module-number">090</span>
+        <h1 class="module-title">极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码</h1>
+        <p class="module-subtitle">对比全功能 sdk 画像与极简 sdk-minimal 配置包，看如何按最小依赖集手工雕琢一棵嵌入式运行树</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>卸下所有舒适内饰与音响、只保留引擎车架与方向盘的场地方程式赛车</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：卸空舒适内饰的场地方程式赛车</h2>
+        <p>
+          在 DeepSeek Harness 出厂提供的五大标准<span class="term" data-definition="画像（Profile）是存储在 DSH_HOME 下的一份命名插件组合配方：它按顺序叠放若干个配置包（Bundle）与用户补丁，决定一个进程启动后拥有哪些模型、工具与服务。">画像（Profile）</span>——<code>web</code>、<code>headless</code>、<code>sdk</code>、<code>acp</code> 与 <code>sdk-minimal</code> 之中，前四个都老老实实地构建在同一块豪华底盘 <code>dsh-base</code> 之上。
+        </p>
+        <p>
+          唯独 <code>packages/bundle/sdk-minimal</code> 是全仓库刻意保留的<strong>唯一特例</strong>：它就像一辆<strong>卸下所有真皮座椅、车载音响与自动空调，只保留引擎、车架与方向盘的场地方程式赛车</strong>。它完全跳过 <code>dsh-base</code>，从一张空白清单起步，把跑通一个跨平台编码智能体所需的最小插件集合逐行摊在阳光下。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏎️</div>
+            <h4 class="pattern-title">极简工具面与低噪音前缀</h4>
+            <p class="pattern-desc">默认仅向模型暴露两个工具：跨平台持久终端（<code>bash</code> 或 <code>pwsh</code>）与图片读取（<code>read_image</code>）。模型上下文极度干净，大幅提升 <span class="term" data-definition="KV Cache（键值注意力缓存）：大模型推理服务端会把系统提示词与工具说明书等固定前缀的计算结果缓存起来；前缀越稳定精简，首字响应越快、推理账单越便宜。">KV Cache 缓存命中率</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧱</div>
+            <h4 class="pattern-title">零隐式继承的显式树</h4>
+            <p class="pattern-desc">省去了用户设置中心、托管凭证库、遥测上报、文本读写工具、技能目录、子智能体与文档套件，每一行存在都有明确归属。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📝</div>
+            <h4 class="pattern-title">直白可读的纯文本账本</h4>
+            <p class="pattern-desc">会话持久化直接采用无压缩（<code>compression: none</code>）的 <span class="term" data-definition="JSONL（JSON Lines）是每行存放一条独立 JSON 事件记录的纯文本文件格式；关闭压缩后，评测脚本与训练流水线可直接用文本工具逐行流式读取。">JSONL 账本</span>，配合检查点策略在每次请求与工具执行前强制落盘。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🏁</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么评测沙箱与强化学习训练偏爱 sdk-minimal？</strong>
+            <p>做模型能力基准测试（Benchmark）或沙箱训练时，研究者希望测量的是模型用原生 Shell 解决编程问题的纯粹实力，不希望复杂的辅助提示词、推荐卡片或外部技能干扰实验变量——这辆「素车」正是为此而生。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：对比叠加式 sdk 画像与独立式 sdk-minimal 组装线</h2>
+        <p>
+          在 <code>docs/architecture.md</code> 中规定：所有运行态树都从空列表起步，依次应用画像的有序 <span class="term" data-definition="Bundle（配置捆绑包）是 DSH 分发一组 Cordis 插件行及其依赖代码的打包单元，在 package.json 的 dsh.bundle.patch 字段中指向自己的 cordis.patch.yml。">Bundle（捆绑包）</span>、画像补丁、主目录补丁与命令行 <code>--patch</code> 覆盖层。
+        </p>
+        <p>
+          点击下方分层切换器，直观对比全功能 <code>sdk</code> 画像、极简 <code>sdk-minimal</code> 画像以及上层补丁定制的工作方式：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p090-full', this)">全功能画像（sdk）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p090-mini', this)">极简独立树（sdk-minimal）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p090-patch', this)">顶层补丁叠加（--patch）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p090-full" style="display:block">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>底层先铺设 <code>dsh-base</code> 全家桶</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>叠加 <code>dsh-sdk-app</code> 关闭热重载与标题生成</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>注入 Office 套件、插件管家、定时任务与 MCP 管理器</p></div>
+              </div>
+              <p class="layer-description">适合需要与桌面端标准模式保持工具能力对齐的产品级后台接入，开箱即享读写改查、用户提问、审批与技能目录。</p>
+            </div>
+            <div class="layer" id="layer-p090-mini" style="display:none">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>不加载 <code>dsh-base</code>，空白列表起步</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>单次 <code>insert</code> 手工列出全部 29 个必需插件节点</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>按操作系统精准启停 <code>bash</code> 或 <code>pwsh</code> 持久终端</p></div>
+              </div>
+              <p class="layer-description">适合隔离容器内的自动化评测、轻量级嵌入式编程助手，以及用来学习一棵完整 DSH 智能体树究竟最少需要哪几块积木。</p>
+            </div>
+            <div class="layer" id="layer-p090-patch" style="display:none">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>以 <code>sdk-minimal</code> 完整树作为底座</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>通过 <code>--patch</code> 按 <code>id</code> 替换某行配置（如压缩阈值）</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>或额外插入 <code>mcp-client</code> 自动激活共享资源工具</p></div>
+              </div>
+              <p class="layer-description">即便不继承 <code>dsh-base</code>，它依然遵守标准画像规则：任何一行插件都拥有稳定的 <code>id</code>，允许上层补丁按需替换或追加。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的积木块，看看手工雕琢一棵最小可运行智能体树总共由哪五大核心切面组成：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">最小编码智能体的五脏六腑（sdk-minimal 完整清单）</div>
+            <div class="arch-component" data-desc="sdk-app-startup 与 sdk-jsonrpc-server：复用与标准 SDK 完全一致的命令行入口与 stdio JSON-RPC 服务端，外部客户端零改动即可无缝切换。">
+              <span class="arch-icon">📡</span>
+              <span>协议接入层</span>
+            </div>
+            <div class="arch-component" data-desc="deepseek-auth、llm-deepseek-api-key、llm 与 llm-retry：从环境变量 DEEPSEEK_API_KEY 读取密钥，支持长流式超时与自动重试。">
+              <span class="arch-icon">🧠</span>
+              <span>单一模型通道</span>
+            </div>
+            <div class="arch-component" data-desc="agent、agent-loop、system-prompt、tools 与 tool-registry-native：纯粹的智能体主循环与原生工具调度核，关闭额外身份与运行时环境废话。">
+              <span class="arch-icon">⚙️</span>
+              <span>显式循环内核</span>
+            </div>
+            <div class="arch-component" data-desc="compaction-basic、compaction-image-offload 与 token-meter：上下文超限时自动摘要压缩历史，图片超出预算时自动卸载旧图为占位符重试。">
+              <span class="arch-icon">🗜️</span>
+              <span>自动上下文减压</span>
+            </div>
+            <div class="arch-component" data-desc="sandbox-policy（danger-full-access）、terminal-bash / terminal-pwsh、tool-fs（仅开 readImage）与无压缩 JSONL 会话落盘。">
+              <span class="arch-icon">🖥️</span>
+              <span>跨平台终端与账本</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方五大模块，查看极简树保留每一块积木的工程理由</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：并排精读 sdk-app 与 sdk-minimal 配置配方</h2>
+        <p>
+          先看标准 <code>packages/bundle/sdk-app/cordis.patch.yml</code> 的开头 9 行——因为它叠放在 <code>dsh-base</code> 之上，所以直接按 <code>id</code> 修改底座里已经存在的 <code>system-prompt</code> 和 <code>session-title-llm</code> 节点：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/sdk-app/cordis.patch.yml · L1–L9</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment"># The SDK application over dsh-base. Stdout belongs exclusively to JSON-RPC.</span></span>
+<span class="code-line"></span>
+<span class="code-line">- <span class="code-property">id</span>: system-prompt</span>
+<span class="code-line">  <span class="code-property">config</span>:</span>
+<span class="code-line">    <span class="code-property">personaPrefix</span>: &gt;-</span>
+<span class="code-line">      <span class="code-string">You are a coding agent powered by the {{model}} model.</span></span>
+<span class="code-line"></span>
+<span class="code-line">- <span class="code-property">id</span>: session-title-llm</span>
+<span class="code-line">  <span class="code-property">disabled</span>: <span class="code-keyword">true</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">文件头注释开门见山：本包构建在 <code>dsh-base</code> 底座之上，标准输出专供 JSON-RPC 使用。</p>
+              <p class="tl">空行分隔逻辑块。</p>
+              <p class="tl">精准定位底座已声明的 <code>system-prompt</code> 插件节点，覆盖其配置。</p>
+              <p class="tl">进入该节点的 <code>config</code> 配置字典。</p>
+              <p class="tl">使用 YAML 折叠多行字符串语法设置角色人设前缀。</p>
+              <p class="tl">注入带 <code>{{model}}</code> 动态占位符的编码助手身份说明。</p>
+              <p class="tl">空行分隔下一个补丁动作。</p>
+              <p class="tl">定位底座里的模型自动起标题插件 <code>session-title-llm</code>。</p>
+              <p class="tl">将其设为禁用：SDK 接口不展示聊天侧边栏标题，省掉每次新会话额外调一次大模型起名的开销！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/bundle/sdk-minimal/cordis.patch.yml</code> 对照阅读。它开篇就用一个顶层 <code>- insert:</code> 平铺整棵树，并通过精巧的布尔开关与 <span class="term" data-definition="!!js 是 DSH 配置加载器在 cordis.yml 中支持的动态求值标签（仅允许出现在 config 和 disabled 字段下）：启动时用当前进程环境变量或平台信息算出最终配置值。">!!js 动态标签</span> 裁剪文件工具与跨平台终端：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/sdk-minimal/cordis.patch.yml · L1–L9</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment"># Standalone minimal SDK application. Unlike the ordinary SDK profile, this</span></span>
+<span class="code-line"><span class="code-comment"># bundle does not layer over dsh-base: this insert is the complete Cordis tree.</span></span>
+<span class="code-line"><span class="code-comment"># User profile, home, and invocation patches still apply above it.</span></span>
+<span class="code-line"></span>
+<span class="code-line">- <span class="code-property">insert</span>:</span>
+<span class="code-line">    - <span class="code-property">id</span>: sdk-app-startup</span>
+<span class="code-line">      <span class="code-property">name</span>: <span class="code-string">'@deepseek-ai/dsh-sdk-app'</span></span>
+<span class="code-line">      <span class="code-property">config</span>:</span>
+<span class="code-line">        <span class="code-property">profile</span>: sdk-minimal</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释明确交代特殊身份：这是一个完全独立运行的最小 SDK 应用配置包。</p>
+              <p class="tl">它不叠放在 <code>dsh-base</code> 上，下面这个 <code>insert</code> 列表本身就是整棵完整的 Cordis 运行树。</p>
+              <p class="tl">同时保留可扩展性：用户的画像补丁、主目录补丁与启动 <code>--patch</code> 依然可以在它上方继续覆盖。</p>
+              <p class="tl">空行进入正式树定义。</p>
+              <p class="tl">向空白入口列表执行唯一一次批量插入操作。</p>
+              <p class="tl">第 1 个节点 <code>sdk-app-startup</code>：负责命令行解析与 <code>stdin</code> 关闭监听。</p>
+              <p class="tl">直接复用刚才看到的 <code>@deepseek-ai/dsh-sdk-app</code> 启动器代码，零重复造轮子！</p>
+              <p class="tl">传入显式配置项。</p>
+              <p class="tl">将 <code>--help</code> 帮助信息里展示的画像名定制为 <code>sdk-minimal</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/sdk-minimal/cordis.patch.yml · L47–L53</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    - <span class="code-property">id</span>: tool-fs</span>
+<span class="code-line">      <span class="code-property">name</span>: <span class="code-string">'@deepseek-ai/dsh-tool-fs'</span></span>
+<span class="code-line">      <span class="code-property">config</span>:</span>
+<span class="code-line">        <span class="code-property">read</span>: <span class="code-keyword">false</span></span>
+<span class="code-line">        <span class="code-property">readImage</span>: <span class="code-keyword">true</span></span>
+<span class="code-line">        <span class="code-property">write</span>: <span class="code-keyword">false</span></span>
+<span class="code-line">        <span class="code-property">edit</span>: <span class="code-keyword">false</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明文件工具插件节点 <code>tool-fs</code>。</p>
+              <p class="tl">挂载标准包 <code>@deepseek-ai/dsh-tool-fs</code>。</p>
+              <p class="tl">通过精细开关裁剪暴露给大模型的工具说明书（Schema）：</p>
+              <p class="tl">关闭文本文件读取工具（引导模型直接用持久终端里的 <code>sed</code> / <code>cat</code> 查看代码）。</p>
+              <p class="tl">唯独保留 <code>readImage: true</code>，因为终端纯文本流无法直接把光栅图片像素塞进多模态模型视觉通道！</p>
+              <p class="tl">关闭专用写入工具，统一收口到 Shell 命令执行。</p>
+              <p class="tl">关闭专用编辑工具，将工具列表压缩到极致。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：全插件架构的可裁剪性证明</h2>
+        <p>
+          很多号称模块化的框架写到后期，核心模块之间早已暗中互相引用成一团乱麻，想拆出一个轻量版根本拆不动。<code>sdk-minimal</code> 的存在，本身就是对 DSH「全插件对称架构」最有力的工程验真：连底座包 <code>dsh-base</code> 都可以整块拿掉，只靠配置文件就能拼出一台五脏俱全的智能体。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🚨</div>
+          <div class="callout-content">
+            <strong class="callout-title">安全红线：danger-full-access 必须配隔离容器工作区！</strong>
+            <p>请注意 <code>sdk-minimal</code> 的沙盒策略默认配置为 <span class="term" data-definition="danger-full-access（高危完全访问模式）：关闭路径写限制与人工审批拦截，允许持久终端读写当前系统用户权限范围内的任意路径，因此必须配合外部容器或一次性虚拟机隔离使用。">danger-full-access</span>，意味着持久 Shell 拥有当前操作系统进程能触及的一切磁盘读写权限且不弹人类审批窗。生产或评测调用时务必在 Docker 容器、临时虚拟机或一次性隔离工作区中运行它！</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p090">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-2)">🧩 拖拽归类挑战：将下列架构特性拖入对应的画像槽位</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">按住上方胶囊标签，拖进下方匹配的虚线框中，点击「核对匹配」检验你的掌握程度：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="full-sdk">继承 dsh-base 并内置 Office 与插件管理</div>
+            <div class="dnd-chip" draggable="true" data-answer="mini-sdk">默认仅暴露持久 Shell 与 read_image</div>
+            <div class="dnd-chip" draggable="true" data-answer="mini-json">无压缩纯文本 JSONL 配合检查点刷盘</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="full-sdk">
+              <div class="dnd-zone-label">1. 标准 <code>dsh --profile sdk</code> 画像的核心特征：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="mini-sdk">
+              <div class="dnd-zone-label">2. 极简 <code>dsh --profile sdk-minimal</code> 的默认工具面：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="mini-json">
+              <div class="dnd-zone-label">3. 极简 <code>sdk-minimal</code> 便于评测流水线直接读取的落盘方式：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+          </div>
+          <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p090')">核对匹配</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p090')">重置拖拽</button>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p090">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="sdk-minimal 专为隔离评测与极简嵌入式场景设计：完全省略额外产品服务与冗余工具 Schema，只保留持久终端与图片读取，并通过无压缩 JSONL 直接落盘轨迹，最契合 SWE-bench 类一次性容器评测。"
+               data-explanation-wrong="对比两个 SDK 画像的定位：标准 sdk 画像附带了 plugin_manager、Office 套件、推荐卡片与技能目录，会消耗额外输入 Token 并引入实验无关能力；在一次性 Docker 容器跑纯粹编码评测时，sdk-minimal 才是精准匹配的选择。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 强化学习评测环境选型</span>
+              <p>算法团队准备在数千个一次性 Docker 容器里并行评测新模型的纯命令行修 Bug 能力。他们要求系统提示词与工具列表越精简越好，且跑完后能直接用脚本逐行读取未压缩的原始会话 JSONL 文件。</p>
+            </div>
+            <h3 class="quiz-question">作为架构顾问，你应当推荐哪种启动配置？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>启动完整的 Electron 桌面客户端，用自动化脚本模拟鼠标点击聊天框</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自己从零手写一套调用大模型 API 的循环脚本，完全抛弃 DSH 的上下文压缩与持久终端管理</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在隔离容器内指定独立的 DSH_HOME 启动 dsh --profile sdk-minimal，直接复用显式最小树与无压缩 JSONL 持久化</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="sdk-minimal 默认预装了 mcp-resources 插件，在未配置任何 MCP 客户端时保持零工具零提示词静默；一旦上层通过 --patch 注入 mcp-client 节点连接外部服务，对应的外部工具与共享资源工具就会自动按需激活。"
+               data-explanation-wrong="查看 packages/bundle/sdk-minimal/README.md 的说明：sdk-minimal 依然完整支持上层 --patch 扩展，并且预先挂载了按需激活的 mcp-resources 节点，只需用补丁添加 mcp-client 配置即可接入内部工具，无需改动仓库源码。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 在极简树上按需挂载单个 MCP 服务</span>
+              <p>某自动化流水线基于 <code>sdk-minimal</code> 运行，现在需要在保持极简内核的前提下，额外接入公司内部的一个缺陷单查询 MCP 服务。</p>
+            </div>
+            <h3 class="quiz-question">最优雅且符合 DSH 配置分层规范的做法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>编写一份轻量 YAML 补丁文件插入对应的 mcp-client 节点，在启动时通过 --patch（或 SDK 的 patches 参数）叠加到 sdk-minimal 之上</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接去修改 node_modules 里 @deepseek-ai/dsh-sdk-minimal 的源码文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>sdk-minimal 不允许任何形式的补丁扩展，只能彻底放弃它改用 web 画像</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p090')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p090')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 090 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p089.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 089 讲</span>
+        <span class="tb-pager-title">进程外 TypeScript SDK：JSON-RPC 双向协议与子进程生命周期托管</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p091.html">
+        <span class="tb-pager-dir">下一讲 · 第 091 讲 →</span>
+        <span class="tb-pager-title">Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 15 章 · 第 090 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

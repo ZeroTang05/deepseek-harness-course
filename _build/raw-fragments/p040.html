@@ -1,0 +1,322 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：建筑师先盖章出蓝图，施工队再按图砌墙</h2>
+        <p>
+          想象你要翻新家里的一间书房。你对建筑师随口提了一句口头需求：「帮我刷一面浅绿色的墙」（这就是大模型开出的宽松请求 <code>ShellExecRequest</code>，里面常常省略了具体施工目录、最长工期与废料堆放上限）。
+        </p>
+        <p>
+          如果让施工队进了现场才边刷漆边私自拍板工期和边界，外围的物业审批员、工地记录员根本无从知晓真实施工范围。因此在 DeepSeek Harness 全仓库的编码规范中，<code>dsh-shell</code> 立下了著名的<strong>显式边界模板</strong>：必须先调用建筑师 <code>resolve(request)</code> 把所有缺省值与封顶上限一次性算清，生成字段齐全的精确施工蓝图 <code>ShellExecSpec</code>，再交给施工队 <code>execute(spec)</code> 严格按图施工！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📐</div>
+            <h4 class="pattern-title">服务定义层（<code>dsh-shell</code>）</h4>
+            <p class="pattern-desc">作为标准<span class="term" data-definition="能力接缝（Capability Seam）是 DSH 解耦功能的标准三件套架构：由『服务定义（契约类型）』、『服务提供者（本地或远程实现）』与『消费者（工具或业务插件）』三个独立角色组成。">能力接缝（Capability Seam）</span>的契约核心，严格区分带可选字段的 <code>ShellExecRequest</code> 与全必填预算的 <code>ShellExecSpec</code>，在类型层面杜绝把半成品请求直接塞进执行器。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🏗️</div>
+            <h4 class="pattern-title">本地提供者（<code>dsh-bash-local</code>）</h4>
+            <p class="pattern-desc">持有 <code>timeoutMs</code>、<code>maxTimeoutMs</code> 等热更新配置，在 <code>resolve()</code> 中执行<span class="term" data-definition="超时钳制（Timeout Clamping）指当调用方未传超时则填默认值，当调用方传入超大超时则强制削平到系统允许的最大上限 maxTimeoutMs，防止单条失控命令无限霸占资源。">超时钳制</span>；在 <code>execute()</code> 中组装 <code>bash -c</code> 参数并委托上一讲的 <code>ctx.subprocess</code> 启动进程。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧰</div>
+            <h4 class="pattern-title">模型消费端（<code>dsh-tool-bash</code>）</h4>
+            <p class="pattern-desc">向大模型暴露 <code>bash</code> 工具：先做沙盒提权审批与相对目录拼接，再调一次 <code>ctx.shell.resolve()</code> 拿到权威蓝图，并支持前台等待超时后自动转为后台任务继续运行。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么全仓库 AGENTS.md 把它奉为「边界设计典范」？</strong>
+            <p>一旦把「补齐默认值」剥离成独立的同步函数 <code>resolve(request): Spec</code>，消费端在进程启动前就能提前拿到确切的生效工作目录 <code>spec.workdir</code> 和生效超时 <code>spec.timeoutMs</code>，界面卡片展示、后台任务注册与结果回显全都引用同一份权威数字，彻底消灭各层各自写一套 <code>?? defaultValue</code> 造成的口径分裂！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、架构与数据流：从一条 <code>pnpm build</code> 看蓝图接力与超时晋升</h2>
+        <p>
+          点击下方架构图中的各个模块，查看 <code>tool-bash</code>、<code>ShellExecutor</code> 与周边后台任务、环境变量服务是如何各司其职的：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">消费层与会话上下文协同（Consumer &amp; Context）</div>
+            <div class="arch-component active" data-desc="dsh-tool-bash：模型可见的 bash 工具插件。负责参数校验、沙盒提权审批、收集 DSH_* 环境快照，并协同 ctx.jobs 实现后台运行与前台超时无损转后台（promoteOnTimeout）。">
+              <span class="arch-icon">🛠️</span>
+              <span>dsh-tool-bash</span>
+            </div>
+            <div class="arch-component" data-desc="ctx.shellEnv &amp; ctx.workingDirectory：为每次命令注入最新的受管 DSH_* 环境变量快照，并将模型传入的相对路径解析为会话工作区下的绝对路径。">
+              <span class="arch-icon">📍</span>
+              <span>工作目录与环境快照</span>
+            </div>
+            <div class="arch-component" data-desc="ctx.jobs（后台任务注册表）：当挂载该服务且开启 promoteOnTimeout 时，前台 bash 命令一启动就登记为受管任务；等待超时不杀进程，直接返回 jobId 供模型后续用 job_output 查询。">
+              <span class="arch-icon">📋</span>
+              <span>dsh-jobs 任务表</span>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">能力接缝契约层（Service Definition — ctx.shell）</div>
+            <div class="arch-component" data-desc="ShellExecutor.resolve(request)：第一阶段纯同步蓝图生成！将可选的 workdir、timeoutMs、stdoutMaxBytes 和 onExpiry 解析为确定的 ShellExecSpec。">
+              <span class="arch-icon">📐</span>
+              <span>resolve(req) → Spec</span>
+            </div>
+            <div class="arch-component" data-desc="ShellExecutor.execute(spec)：第二阶段按图施工！绝不接收原始 Request，统一返回兼具实时流增量读取（readOutput）与前台结算投影（result()）的 ShellExecution 句柄。">
+              <span class="arch-icon">🚀</span>
+              <span>execute(spec) → Handle</span>
+            </div>
+          </div>
+
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">执行提供者与底座（Provider — dsh-bash-local / dsh-bash-sandbox）</div>
+            <div class="arch-component" data-desc="LocalBashExecutor：注入 NO_COLOR=1、TERM=dumb、PAGER=cat 防止交互分页器卡死大模型，组装融合截止期（Fused Deadline），并把超长输出自动溢写（Spill）到临时文件保留尾部。">
+              <span class="arch-icon">⚙️</span>
+              <span>LocalBashExecutor</span>
+            </div>
+          </div>
+
+          <div class="arch-description">dsh-tool-bash：模型可见的 bash 工具插件。负责参数校验、沙盒提权审批、收集 DSH_* 环境快照，并协同 ctx.jobs 实现后台运行与前台超时无损转后台（promoteOnTimeout）。</div>
+        </div>
+
+        <p>
+          当大模型执行一条耗时较长的构建命令、恰好在前台等待时限内没跑完时，<code>resolve()</code> 算出的蓝图如何配合<span class="term" data-definition="超时晋升（Promote on Timeout）指当前台命令达到等待时限时，系统保留正在运行的进程并将其无缝转为后台任务（返回 jobId 与目前已产出的日志），避免一刀切杀掉快要跑完的大型编译或测试。">超时晋升（Promote on Timeout）</span>保住劳动成果？点开下方群聊剧场一探究竟：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p040">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>请调用 <code>bash</code> 执行全量构建 <code>pnpm run build</code>，我只填了命令和描述，<code>workdir</code> 跟 <code>timeoutMs</code> 都留空用默认配置吧！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="tool" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">具</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">tool-bash（消费层插件）</span>
+                <p>收到口头申请！因为已挂载 <code>ctx.jobs</code> 且开启了超时转后台，我把过期策略设为 <code>onExpiry: 'none'</code>，先请建筑师 <code>ctx.shell.resolve()</code> 盖章出蓝图。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="exec" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">建</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">LocalBashExecutor（执行器）</span>
+                <p>蓝图 <code>ShellExecSpec</code> 已出炉：<code>workdir</code> 锁定为工作区根目录，<code>timeoutMs</code> 填入默认 120000 毫秒，<code>stdoutMaxBytes</code> 设为 64KB 并开启 64MB <span class="term" data-definition="输出溢写（Output Spill）指当子进程输出超过内存保留上限（默认 64KB）时，内存只保留最新尾部供模型一眼看到报错结论，同时将完整历史流写入临时文件并返回 spillPath 路径供按需查阅。">输出溢写（Spill）</span>。同时已注入 <code>PAGER=cat</code> 防卡死，正式发车！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="tool" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">具</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">tool-bash（消费层插件）</span>
+                <p>报告大脑！120 秒等待窗口到了，构建还在冲刺收尾。得益于蓝图的 <code>onExpiry: 'none'</code>，进程毫发无损仍在后台运行！这是任务号 <code>jobId</code> 和前两分钟的编译日志，你可以稍后用 <code>job_output</code> 查收最终结果。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p040-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读 <code>resolve()</code> 蓝图计算与两阶段调用</h2>
+        <p>
+          先打开 <code>packages/shell/bash-local/src/index.ts</code>，阅读 <code>LocalBashExecutor.resolve()</code> 的核心源码——看它如何在进程还没影儿的时候，就把所有配置项与安全边界钉得死死的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shell/bash-local/src/index.ts · L120–L135</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">resolve</span>(request: ShellExecRequest): ShellExecSpec {</span>
+<span class="code-line">    <span class="code-function">assertServiceableBashConfig</span>(<span class="code-keyword">this</span>.config)</span>
+<span class="code-line">    <span class="code-keyword">const</span> timeoutMs = <span class="code-function">clampTimeout</span>(</span>
+<span class="code-line">      request.timeoutMs,</span>
+<span class="code-line">      <span class="code-keyword">this</span>.config.timeoutMs.<span class="code-function">get</span>(),</span>
+<span class="code-line">      <span class="code-keyword">this</span>.config.maxTimeoutMs.<span class="code-function">get</span>(),</span>
+<span class="code-line">      <span class="code-string">'bash-local: request.timeoutMs'</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">    <span class="code-keyword">const</span> stdoutMaxBytes = request.stdoutMaxBytes ?? <span class="code-keyword">this</span>.config.maxOutputBytes.<span class="code-function">get</span>()</span>
+<span class="code-line">    <span class="code-function">assertPositiveFinite</span>(<span class="code-string">'request.stdoutMaxBytes'</span>, stdoutMaxBytes)</span>
+<span class="code-line">    <span class="code-keyword">return</span> {</span>
+<span class="code-line">      <span class="code-property">command</span>: request.command,</span>
+<span class="code-line">      <span class="code-property">workdir</span>: request.workdir ?? <span class="code-keyword">this</span>.config.cwd.<span class="code-function">get</span>() ?? process.<span class="code-function">cwd</span>(),</span>
+<span class="code-line">      timeoutMs,</span>
+<span class="code-line">      <span class="code-property">onExpiry</span>: request.onExpiry ?? <span class="code-string">'kill'</span>,</span>
+<span class="code-line">      stdoutMaxBytes,</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一阶段入口 <code>resolve</code>：输入是带大量问号可选字段的 <code>ShellExecRequest</code>，输出是全显式的 <code>ShellExecSpec</code>。</p>
+              <p class="tl">先校验热更新配置 <code>this.config</code> 中的各项数值均为正有限数且 <code>graceMs</code> 未超定时器极限，配置坏了当场报错（Fast-Fail）。</p>
+              <p class="tl">调用 <code>clampTimeout</code> 三合一计算生效超时：未传则取默认 <code>config.timeoutMs</code>（120秒），传大了则强制削顶到 <code>config.maxTimeoutMs</code>（600秒）。</p>
+              <p class="tl">确定标准输出内存捕获预算 <code>stdoutMaxBytes</code>，未指定时采用配置的 <code>maxOutputBytes</code>（默认 64KB），并立即校验合法性。</p>
+              <p class="tl">组装返回的精确蓝图：按「请求指定目录 → 插件配置目录 → 宿主当前目录」三级优先链敲定唯一确定的 <code>workdir</code>。</p>
+              <p class="tl">敲定到期处置策略 <code>onExpiry</code>（默认到点即杀 <code>'kill'</code>）与捕获字节数，后续 <code>execute(spec)</code> 内部再也无需写任何一个 <code>??</code> 默认兜底！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开消费端 <code>packages/shell/tool-bash/src/index.ts</code> 的第 568 行，看工具插件如何干净利落地完成「先出蓝图、再跑命令、原样回填工作目录」的标准两步走：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shell/tool-bash/src/index.ts · L568–L576</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">const</span> spec = ctx.shell.<span class="code-function">resolve</span>({ ...request, <span class="code-property">signal</span>: exec.signal })</span>
+<span class="code-line">        <span class="code-keyword">let</span> result: ShellRunResult</span>
+<span class="code-line">        <span class="code-keyword">try</span> {</span>
+<span class="code-line">          result = <span class="code-keyword">await</span> (<span class="code-keyword">await</span> ctx.shell.<span class="code-function">execute</span>(spec)).<span class="code-function">result</span>()</span>
+<span class="code-line">        } <span class="code-keyword">catch</span> (error) {</span>
+<span class="code-line">          <span class="code-keyword">throw</span> <span class="code-function">launchFailure</span>(error, exec.signal)</span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-keyword">if</span> (result.aborted) <span class="code-keyword">throw</span> <span class="code-function">toolAborted</span>()</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'foreground'</span> <span class="code-keyword">as const</span>, ...<span class="code-function">canonicalBashResult</span>(result, spec.workdir) }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第 1 步：把组装好的 <code>request</code> 和当前工具调用的取消信号交给 <code>ctx.shell.resolve(...)</code>，拿到权威蓝图 <code>spec</code>。</p>
+              <p class="tl">声明前台运行结果变量 <code>result</code>。</p>
+              <p class="tl">第 2 步：将 <code>spec</code> 传给 <code>ctx.shell.execute(spec)</code> 拿到运行句柄，紧接着调用 <code>.result()</code> 投影为前台等待模式！注意：在 DSH 中「前台」与「后台」共享同一个启动入口，区别仅在于调用方是否立即 <code>await handle.result()</code>。</p>
+              <p class="tl">只有连进程都没派生出来的基础设施故障才会进 <code>catch</code>；命令自身的非零报错码、超时被杀都会正常 resolve 返回结构化结果供大模型阅读排错。</p>
+              <p class="tl">若结果标明首因是上游主动取消（<code>result.aborted</code>），抛出标准的 <code>TOOL_ABORTED</code> 错误码交由工具管线归档。</p>
+              <p class="tl">精彩收尾：直接把蓝图上的 <code>spec.workdir</code> 记入最终结果元数据，消费端完全不必去猜执行器内部到底回退到了哪个默认目录！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：面向大模型优化的无感护栏</h2>
+        <p>
+          人类程序员在终端敲 <code>git log</code> 或 <code>git diff</code> 时，系统默认会打开交互式分页器 <code>less</code> 等待你按 <code>q</code> 键退出；可一旦非交互的 <code>bash -c</code> 掉进分页器，命令就会傻等输入直到超时！再看 <code>LocalBashExecutor</code> 源码里默默帮大模型垫平的两个工程细节：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧹</div>
+            <div>
+              <strong>模型友好型环境覆盖（<code>ENV_OVERRIDES</code>）</strong>
+              <p>每次执行默认注入 <code>NO_COLOR=1</code>、<code>TERM=dumb</code>、<code>PAGER=cat</code> 与 <code>GIT_PAGER=cat</code>，既消除了浪费上下文 Token 的花哨 ANSI 颜色乱码，又让所有分页命令直接一次性吐完纯文本退出。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚖️</div>
+            <div>
+              <strong>唯一首因裁决（<span class="term" data-definition="融合截止期（Fused Deadline）通过 deadline(spec.signal, spec.timeoutMs, 'BASH_TIMEOUT') 将外部取消信号与内部超时合并为单一信号源，保证当超时与用户取消在进程关闭前同时到达时，精确记录最早触发的唯一首因（timedOut 与 aborted 严格互斥）。">融合截止期 Fused Deadline</span>）</strong>
+              <p>通过 <code>dsh-timeout</code> 将自身超时与上游取消融合成同一把闸刀，保证结果里的 <code>timedOut</code> 与 <code>aborted</code> 永远严格互斥，绝不会在边界竞态下产出「既超时又被用户取消」的自相矛盾账单。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🏛️</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：跨模块传递参数时，学会拆分 Request 与 Spec</strong>
+            <p>以后设计任何带配置默认值的执行模块（如图片生成、代码沙盒、远程部署），都在入口处拆出同步的 <code>resolve(request): Spec</code>。让默认值只在唯一一处计算，下游所有函数签名全部接收无问号的确定类型 <code>Spec</code>，代码里的防御性判空会瞬间减少一半以上。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p040">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="沙盒版执行器只需继承或重写 resolve(request)，在第一阶段就把默认的沙盒策略盖章填入返回的 ShellExecSpec，上层消费端（如 tool-bash）依然只需调用一次 ctx.shell.resolve() 就能拿到完整的生效工作目录、钳制后超时与生效沙盒策略，无需复制任何默认逻辑。"
+               data-explanation-wrong="回想建筑师与施工队的分工：如果把默认值塞进 execute() 内部，上层 tool-bash 在注册后台任务或展示执行元数据前根本拿不到真实生效的目录和超时值，只能被迫在外面再抄一遍默认规则。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 扩展新执行器</span>
+              <p>你正在为团队编写一个新的沙盒版 Shell 执行器子类，希望当调用方没有显式传 <code>sandboxPolicy</code> 时自动补上当前环境的默认沙盒策略，并且让上层任务面板在命令启动前就能读到完整生效参数。</p>
+            </div>
+            <h3 class="quiz-question">遵循 <code>dsh-shell</code> 的两阶段契约，你应该把这项默认策略填充逻辑放在哪里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>藏在最底层 <code>subprocess.spawn()</code> 调用前的最后一刻偷偷补上</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>重写执行器的 <code>resolve(request): ShellExecSpec</code> 方法，在生成精确蓝图阶段统一补齐并返回</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求全仓库十几个调用 <code>ctx.shell</code> 的业务插件各自在外面手写一套 <code>if (!policy)</code> 判断</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="根据 ShellExecutor 的核心契约：非零退出码属于正常的业务命令结果，result() 会正常 resolve 返回包含 exitCode: 1、stdout 尾部与完整溢写文件路径 spillPath 的 ShellRunResult，让大模型先看末尾报错摘要，需要细节时再去读 spillPath 对应区域！"
+               data-explanation-wrong="注意区分『基础设施故障』与『命令运行失败』：只有连进程都没启动成功时 result() 才会抛异常；单测报错退出码为 1 是大模型最常处理的正常反馈，而且内存保留尾部（Tail）是因为报错堆栈通常在输出最末尾，完整内容则保存在 spillPath 临时文件中。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 超长报错日志处理</span>
+              <p>大模型通过 <code>bash</code> 工具运行测试套件，测试进程狂吐了 2MB 的调试日志，最后以退出码 <code>1</code> 失败结束（配置的内存捕获上限 <code>maxOutputBytes</code> 为 64KB，溢写上限 <code>maxSpillBytes</code> 为 64MB）。</p>
+            </div>
+            <h3 class="quiz-question">这次调用最终交给大模型的是什么结果？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>正常返回结构化结果：标记 <code>exitCode: 1</code>、<code>truncated: true</code>，直接附上最后 64KB 的尾部报错文本，并给出保存了完整 2MB 日志的 <code>spillPath</code> 临时文件路径</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为退出码非零且超出了 64KB，<code>execute()</code> 直接崩溃抛出未捕获异常并丢弃所有日志</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把整整 2MB 文本硬塞进下一轮大模型上下文，瞬间撑爆 Token 窗口</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p040')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p040')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

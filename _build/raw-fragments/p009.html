@@ -1,0 +1,301 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：电视台现场直播信号流与赛后归档母带</h2>
+        <p>
+          大模型生成一段三百字的代码解释，底层网络会拆成上百个零碎的文字增量包，每隔十几毫秒蹦出几个字。如果等全部吐完再刷新屏幕，用户要干瞪眼等十秒；如果每蹦半个词就往磁盘历史账本写一条永久事件，一轮对话下来账本里全是几千条支离破碎的废料。
+        </p>
+        <p>
+          DeepSeek Harness 用一套精巧的「双轨制」同时拿下了丝滑视觉体验与整洁账本存储：一路跑<strong>现场直播信号流</strong>喂给界面实时跳字，另一路在内存同步压制<strong>高清归档母带</strong>，等整段话讲完再一次性原子落盘。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📡</div>
+            <h4 class="pattern-title">轨道一：瞬态直播流（agent/assistant-stream）</h4>
+            <p class="pattern-desc">每收到一块<span class="term" data-definition="StreamChunk（流式分块）是模型适配器对外吐出的最小统一流单元，包含文本增量（text-delta）、推理思考增量（reasoning-delta）、工具参数增量（tool-call-delta）及结束信号（finish）。">流式分块（StreamChunk）</span>，立即发出进程内<span class="term" data-definition="瞬态帧（Transient Frame）指仅在内存中向活跃订阅者实时广播、不写入持久化会话日志文件的轻量通知包，包含 start、chunk 与 end 三种帧类型。">瞬态帧（Transient Frame）</span>，驱动网页端光标丝滑闪烁跳动。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎞️</div>
+            <h4 class="pattern-title">轨道二：原子归档母带（assistant/message）</h4>
+            <p class="pattern-desc">在内存中由<span class="term" data-definition="BlockAssembler（内容块组装器）负责把零散的流式增量碎片按序号拼合成结构完整的文本块（TextBlock）、思考块（ReasoningBlock）与工具调用块（ToolCallBlock）。">内容块组装器（BlockAssembler）</span>拼成完整消息，并内嵌紧凑带时间戳的流记录，流结束时单笔写入会话日志。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📼</div>
+            <h4 class="pattern-title">异常黑匣子母带（assistant/attempt）</h4>
+            <p class="pattern-desc">万一流传输到一半断网报错或触发重试，已收到的半截流会归档为仅作审计诊断用的 <code>assistant/attempt</code> 事件，保持后续对话上下文干干净净。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🎬</div>
+          <div class="callout-content">
+            <strong class="callout-title">无缝交接的铁律：先入库领号，后关直播间</strong>
+            <p>当最后一个字吐完时，主循环必须<strong>先把完整母带写入 Session 账本拿到递增序号</strong>，随后才发出携带该序号的直播 <code>end</code> 结束帧，让前端界面零闪烁地从「直播态」切换到「历史定格态」。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一粒文字碎片如何一鱼三吃？</h2>
+        <p>
+          在 <code>packages/core/agent-loop/src/assistant-stream.ts</code> 中，每次向模型发起请求都会新建一个 <code>AssistantStreamAttempt</code> 实例。它就像电视台导播台，把云端大模型推过来的每一粒 <code>StreamChunk</code> 精准分发到三条内部管线。
+        </p>
+        <p>
+          点击下方动画的「下一步」，追踪从第一个字蹦出到母带落盘交接的完整双轨闭环：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p009-llm","label":"1. 远端大模型通过 ctx.llm.stream(request) 源源不断推来统一的 StreamChunk 增量碎片"},
+          {"highlight":"flow-p009-attempt","label":"2. AssistantStreamAttempt.push(chunk) 给碎片盖上毫秒时间戳，一份快照同时喂给累积器与组装器","packet":true,"from":"p009-llm","to":"p009-attempt"},
+          {"highlight":"flow-p009-ui","label":"3. 直播轨：立即向外广播 agent/assistant-stream 的 chunk 帧，网页端聊天框逐字实时渲染","packet":true,"from":"p009-attempt","to":"p009-ui"},
+          {"highlight":"flow-p009-attempt","label":"4. 云端吐出最终 finish 块，内存中 BlockAssembler 已拼齐完整消息块与 Token 用量账单","packet":true,"from":"p009-llm","to":"p009-attempt"},
+          {"highlight":"flow-p009-session","label":"5. 母带轨先行：调用 settle() 先向 Session 账本原子追加一条 assistant/message，拿到落盘序号 seq","packet":true,"from":"p009-attempt","to":"p009-session"},
+          {"highlight":"flow-p009-ui","label":"6. 关停直播轨：最后向界面发出 end 帧（携带 committed 与 seq），界面无缝切换至已落盘消息卡片！","packet":true,"from":"p009-attempt","to":"p009-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p009-llm">
+              <div class="flow-actor-icon">☁️</div>
+              <span>模型流适配器<br>(llm/stream)</span>
+            </div>
+            <div class="flow-actor" id="flow-p009-attempt">
+              <div class="flow-actor-icon">🎛️</div>
+              <span>双轨导播台<br>(StreamAttempt)</span>
+            </div>
+            <div class="flow-actor" id="flow-p009-ui">
+              <div class="flow-actor-icon">💻</div>
+              <span>实时界面订阅<br>(Web UI / SDK)</span>
+            </div>
+            <div class="flow-actor" id="flow-p009-session">
+              <div class="flow-actor-icon">💾</div>
+              <span>持久化会话账本<br>(Session Log)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察直播信号与落盘母带的同步时序</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="flow-steps animate-in" style="justify-content:center">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p><strong>start 帧</strong><br>分配唯一 <code>attemptId</code> 开播</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p><strong>chunk* 帧</strong><br>带密集递增 <code>index</code> 刷屏</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p><strong>Session 落盘</strong><br>写入完整消息拿 <span class="term" data-definition="SessionSeq（会话事件序号）是会话日志为每一笔成功追加的事件分配的单调递增整数编号，用于跨端精确对齐事件先后位置。">SessionSeq</span></p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p><strong>end 帧</strong><br>宣告<span class="term" data-definition="持久化结算（Durable Settlement）指一次模型流式尝试最终定格写入会话账本的动作，成功响应结算为 assistant/message，失败或未产出正文的尝试结算为 assistant/attempt。">持久化结算</span>完成</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：七种流式原语与十二行三路分发</h2>
+        <p>
+          不管底层接的是 DeepSeek、Anthropic 还是 OpenAI 兼容接口，它们的适配器都必须先把各自五花八门的 SSE 流翻译成 <code>packages/llm/llm/src/types.ts</code> 里定义的统一 <code>StreamChunk</code> 词汇表：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/llm/llm/src/types.ts · L496–L508</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">StreamChunk</span> =</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'block-start'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">blockType</span>: ContentBlockType }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'text-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">text</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'reasoning-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">text</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'tool-call-delta'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">id</span>: ToolCallId; <span class="code-property">name</span>?: <span class="code-keyword">string</span>; <span class="code-property">argumentsDelta</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'block-end'</span>; <span class="code-property">index</span>: <span class="code-keyword">number</span>; <span class="code-property">block</span>: ContentBlock }</span>
+<span class="code-line">  | { <span class="code-property">type</span>: <span class="code-string">'usage'</span>; <span class="code-property">usage</span>: TokenUsage }</span>
+<span class="code-line">  | {</span>
+<span class="code-line">    <span class="code-property">type</span>: <span class="code-string">'finish'</span></span>
+<span class="code-line">    <span class="code-property">reason</span>: FinishReason</span>
+<span class="code-line">    <span class="code-comment">/** Replay metadata for a successful response; see {@link ReplayEnvelope}. */</span></span>
+<span class="code-line">    <span class="code-property">replayState</span>?: ReplayEnvelope</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明所有模型供应商通用的 <code>StreamChunk</code> 可辨识联合类型（按 <code>type</code> 字段分支处理）。</p>
+              <p class="tl"><code>block-start</code>：预告第 <code>index</code> 号内容块正式开始（可能是正文、深度思考或工具调用）。</p>
+              <p class="tl"><code>text-delta</code>：普通回答文字的逐字增量切片。</p>
+              <p class="tl"><code>reasoning-delta</code>：深度思考模型（如 DeepSeek R1）的<span class="term" data-definition="思维链增量（reasoning-delta）承载推理模型在给出正式结论前的内部推导过程，前端通常会将其渲染在可折叠的「深度思考」卡片中。">思维链增量</span>切片。</p>
+              <p class="tl"><code>tool-call-delta</code>：流式拼装中的工具调用编号、名称与原始 JSON 参数片段。</p>
+              <p class="tl"><code>block-end</code>：该序号的内容块圆满收尾，附带已成型的完整 <code>ContentBlock</code>。</p>
+              <p class="tl"><code>usage</code>：汇报本次调用消耗的输入、输出、缓存命中与推理 Token 精确账单。</p>
+              <p class="tl"><code>finish</code>：整条流的终局路标，写明停止原因（<code>stop</code> / <code>tool-calls</code> / <code>error</code> 等）及回放元数据。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          当主循环通过 <code>for await (const chunk of stream)</code> 拿到每一块 <code>StreamChunk</code> 时，立刻交给 <code>AssistantStreamAttempt.push</code> 完成三路同步分发：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/assistant-stream.ts · L61–L72</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">push</span>(<span class="code-property">chunk</span>: StreamChunk): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> timed = <span class="code-keyword">this</span>.<span class="code-property">accumulator</span>.<span class="code-function">push</span>({ <span class="code-property">time</span>: Date.<span class="code-function">now</span>(), chunk })</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">assembler</span>.<span class="code-function">push</span>(timed.<span class="code-property">chunk</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">emit</span>({</span>
+<span class="code-line">      <span class="code-property">type</span>: <span class="code-string">'chunk'</span>,</span>
+<span class="code-line">      <span class="code-property">attemptId</span>: <span class="code-keyword">this</span>.<span class="code-property">attemptId</span>,</span>
+<span class="code-line">      <span class="code-property">revision</span>: <span class="code-keyword">this</span>.<span class="code-function">nextRevision</span>(),</span>
+<span class="code-line">      <span class="code-property">index</span>: <span class="code-keyword">this</span>.<span class="code-property">index</span>++,</span>
+<span class="code-line">      <span class="code-property">time</span>: timed.<span class="code-property">time</span>,</span>
+<span class="code-line">      <span class="code-property">chunk</span>: timed.<span class="code-property">chunk</span>,</span>
+<span class="code-line">    })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收上游模型流送来的一块增量 <code>chunk</code>。</p>
+              <p class="tl"><strong>第一路（压制紧凑流记录）</strong>：打上 <code>Date.now()</code> 时间戳做一次深拷贝快照，存入 <code>accumulator</code> 供稍后内嵌进落盘母带（相邻小碎片会自动合并压缩体积）。</p>
+              <p class="tl"><strong>第二路（拼装结构化消息块）</strong>：将同一份不可变快照喂给 <code>assembler</code>，在内存实时维护当前拼好的完整内容块列表。</p>
+              <p class="tl"><strong>第三路（实时直播广播）</strong>：调用 <code>this.emit</code> 发出 <code>type: 'chunk'</code> 瞬态帧，带上递增版本号 <code>revision</code>、从 0 开始的帧序号 <code>index</code> 与完全一致的时间戳 <code>timed.time</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：消灭流结束瞬间的「幽灵闪白」</h2>
+        <p>
+          很多前端聊天应用都有一个通病：大模型最后一个字吐完的瞬间，刚才还在屏幕上的整段话突然闪白消失了半秒钟，接着才重新蹦出来。根源就在于后台先关掉了流式预览层，而正式的历史消息还没写完入库或还没推到前端。
+        </p>
+        <p>
+          DeepSeek Harness 在 <code>AssistantStreamAttempt.settle()</code> 里立下了严格的先后次序：先执行同步 <code>append()</code> 把完整消息写进 Session 账本拿到 <code>seq</code>，随后才广播携带 <code>{ kind: 'committed', seq }</code> 的 <code>end</code> 帧。前端看到 <code>end</code> 帧时，账本第 <code>seq</code> 号正式记录早已就位！
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构师火眼金睛：找出导致聊天窗口「闪白丢字」的那一行隐患代码</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">某位实习生重写了流结束结算函数 <code>badSettle</code>，上线后用户在弱网或高负载下频繁看到回答末尾闪白跳动。请直接点击下方有架构缺陷的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数签名本身没有问题，继续往下看执行顺序！">
+              <span class="line-num">1</span>
+              <code>function badSettle(session, emit, attemptId, messageData) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="一针见血！这里先发出了 type: 'end' 通知前端销毁实时流式预览气泡，随后第 3 行才去向 session 追加正式消息；在两者之间的空窗期里，屏幕上的回答既不在直播态也还没进历史列表，直接造成页面闪白甚至写入失败时状态撕裂！真实源码必须先 const { seq } = session.append(...)，最后再 emit('end')。">
+              <span class="line-num">2</span>
+              <code>  emit({ type: 'end', attemptId, outcome: { kind: 'committed' } })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="session.append 本身是正确的落盘操作，但留意它和上一行 emit('end') 谁先谁后！">
+              <span class="line-num">3</span>
+              <code>  const { seq } = session.append('assistant/message', messageData)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="返回序号本身没有错，问题出在通知与落盘的先后顺序上。">
+              <span class="line-num">4</span>
+              <code>  return seq</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合大括号没有问题，往上看看第 2 行和第 3 行的顺序！">
+              <span class="line-num">5</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p009">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="实时跟播用瞬态事件 agent/assistant-stream 实现低延迟逐字渲染，而断线重连、刷新页面或导出完整记录一律读取 Session 账本中的持久化事件（assistant/message 内嵌了紧凑时间戳流记录，甚至支持按原速回放！）。"
+               data-explanation-wrong="回想一下电视台直播信号与赛后母带的分工：agent/assistant-stream 的 chunk 帧是纯内存瞬态广播，进程重启后不会重发；持久化的历史消息与内嵌流全部保存在 session/event 账本中。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 客户端接入方案选型</span>
+              <p>你正在基于 DeepSeek Harness SDK 开发一款桌面端编码助手：要求用户在正常对话时能看到模型逐字跳动及折叠的思考过程；同时当用户关掉软件第二天重新打开旧会话时，也能完整看到昨天所有的历史回答。</p>
+            </div>
+            <h3 class="quiz-question">你的客户端应该如何订阅和读取这两类数据？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在线活跃期间监听 <code>agent/assistant-stream</code> 渲染实时跳字；历史回看与最终定格状态一律以 <code>Session</code> 日志中的持久化事件为准</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把收到的每一个 <code>text-delta</code> 自己在前端拼进浏览器临时变量，从不读取后端的 <code>Session</code> 历史记录</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>禁用流式传输，强制用户每次对着空白屏幕干等两分钟直到整篇代码全部写完</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="失败或被重试的流结算为 assistant/attempt：它完整保留了出故障前收到的流碎片与错误现场供排障和遥测分析，同时 deriveMessages() 在推导下一步发给大模型的对话历史时会自动忽略它，保持模型上下文整洁合法。"
+               data-explanation-wrong="回顾轨道三「异常黑匣子母带」的设计初衷：assistant/attempt 专门用来在会话账本中留存失败、重试或未成文流尝试的完整诊断证据，同时不进入发给大模型的正式对话上下文（derived history）。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 半截失败流的归宿</span>
+              <p>大模型刚吐了半句思考文字，云端网关突然返回了一个流内连接重置错误（<code>finish.kind === 'error'</code>），随后重试插件决定发起第 2 次请求重试。</p>
+            </div>
+            <h3 class="quiz-question">刚才第 1 次失败请求已经吐出来的那半截流数据会被底座怎么处理？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接当作正常的 <code>assistant/message</code> 混进对话历史，导致第 2 次重试时模型看到自己说了半截断句而精神分裂</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>连一行痕迹都不留直接静默抹除，事后排查线上网关故障时死无对证</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>结算记录为 <code>assistant/attempt</code> 留存完整故障现场供审计回放，同时不将其纳入发给大模型的正式对话历史</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p009')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p009')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

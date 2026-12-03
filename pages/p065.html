@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 065 讲：行动清单 todo：todo_write 状态机与防遗忘过期提醒源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #B8861B;
+      --color-accent-hover: #9A6F14;
+      --color-accent-light: #FDF5E0;
+      --color-accent-muted: #DDA938;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p065" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第四卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 065 讲 · 行动清单 todo：todo_write 状态机与防遗忘过期提醒源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第四卷 · 第 11 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/todo/tool-todo/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/todo.md</span>
+        </div>
+        <span class="module-number">065</span>
+        <h1 class="module-title">行动清单 todo：todo_write 状态机与防遗忘过期提醒源码</h1>
+        <p class="module-subtitle">看结构化待办事项如何通过事件持久化，并在模型连续多步忘了更新进度时温柔拍肩提醒</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>机长驾驶舱里的分步飞行检查单（Checklist）与未勾项语音提示</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：机长驾驶舱里的分步飞行检查单与未勾项语音提示</h2>
+        <p>
+          民航客机准备起飞或应对复杂特情时，机长绝不会光靠脑子硬记二十多个操作步骤。驾驶舱中央摆着一块结构清晰的<strong>分步飞行检查单（Checklist）</strong>：哪项还没做、哪项正在推杆执行、哪项已经核验完毕，副驾驶和塔台一眼就能看清。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，<code>@deepseek-ai/dsh-tool-todo</code> 插件给智能体配备了同款电子检查单——模型面向的 <code>todo_write</code> 工具。每次调用都会向会话账本写入一条<span class="term" data-definition="全量替换快照（Whole-list Snapshot）：每次更新待办列表时直接提交完整的最新数组覆盖旧列表，回放时以最后一次写入为准（Last-write-wins），彻底省去按条目 ID 增删改的复杂补丁逻辑。">全量替换快照（Whole-list Snapshot）</span>，既让人类实时掌握多步任务进度，又帮模型锚定自己的执行节奏。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📋</div>
+            <h4 class="pattern-title">极简三态条目（TodoItem）</h4>
+            <p class="pattern-desc">每条待办只保留简短祈使句 <code>content</code> 与三态 <code>status</code>（待处理 <code>pending</code>、进行中 <code>in_progress</code>、已完成 <code>completed</code>），零多余字段。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔄</div>
+            <h4 class="pattern-title">双轨<span class="term" data-definition="会话投影（Session Projection）：从只追加的会话事件日志中按序折叠（Fold）出当前最新状态的读视图机制，支持断点持久化与快速恢复。">会话投影（Session Projection）</span></h4>
+            <p class="pattern-desc">前端界面订阅 <code>todos</code> 投影渲染进度面板；宿主后台独立维护 <code>todoReminder</code> 投影专门统计模型有多久没更新清单。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔔</div>
+            <h4 class="pattern-title">温柔拍肩防遗忘提醒</h4>
+            <p class="pattern-desc">当清单仍有未完成项，且模型连续输出 64 条回复都忘了勾选进度时，底座会在下一步前自动注入 <code>&lt;system-reminder&gt;</code> 轻拍肩膀提醒对齐。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">✈️</div>
+          <div class="callout-content">
+            <strong class="callout-title">并行与单线程纪律可配置（allowParallelInProgress）</strong>
+            <p>不同形态的智能体需要不同的检查单纪律：派发<span class="term" data-definition="子智能体（Subagent）：由主智能体在独立上下文中派生出的协助者，可并行处理子任务并在完成后汇报结果。">子智能体（Subagent）</span>或后台命令的编排型智能体允许同时将多项标为 <code>in_progress</code>；纯串行智能体则把 <code>allowParallelInProgress</code> 设为 <code>false</code>，一旦模型同时标亮两项立即报错拦截。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从写下清单到 64 步后的拍肩唤醒</h2>
+        <p>
+          当模型投入长程排查时，经常会埋头连调几十次搜索和编译工具，把最开始立下的行动清单抛在脑后。下面我们跟随数据包，看清一次 <code>todo_write</code> 落盘后，计步器如何默默运转并在阈值时刻精准介入。
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p065-llm","label":"1. 大模型开始多步重构，调用 todo_write 提交包含 4 个步骤的完整待办数组"},
+          {"highlight":"flow-p065-log","label":"2. 工具校验文本非空且无重复后，向 Session 追加日志事件 todo/write","packet":true,"from":"p065-llm","to":"p065-log"},
+          {"highlight":"flow-p065-proj","label":"3. 宿主投影 todoReminder 记录这批未完成清单，并将步数计数器归零","packet":true,"from":"p065-log","to":"p065-proj"},
+          {"highlight":"flow-p065-proj","label":"4. 随后模型埋头干活，每产生一条 assistant/message，投影计数器就悄悄 +1，直到攒满 64 步"},
+          {"highlight":"flow-p065-pre","label":"5. 第 65 步发车前，agent/pre-step 最外层钩子查出计数已满 64，生成带清单摘录的提醒快照","packet":true,"from":"p065-proj","to":"p065-pre"},
+          {"highlight":"flow-p065-llm","label":"6. 提醒消息随本步上下文送达模型，同时日志落盘再次将计数器清零，等待模型更新进度！","packet":true,"from":"p065-pre","to":"p065-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p065-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大语言模型<br>(LLM)</span>
+            </div>
+            <div class="flow-actor" id="flow-p065-log">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话事件账本<br>(Session Log)</span>
+            </div>
+            <div class="flow-actor" id="flow-p065-proj">
+              <div class="flow-actor-icon">⏱️</div>
+              <span>提醒计步投影<br>(todoReminder)</span>
+            </div>
+            <div class="flow-actor" id="flow-p065-pre">
+              <div class="flow-actor-icon">🪝</div>
+              <span>步前拦截钩子<br>(agent/pre-step)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察防遗忘计步与拍肩提醒全流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么源码没有直接复用前端界面的 <code>todos</code> 投影，偏偏在宿主侧单独注册了一个 <code>todoReminder</code> 投影？点击下方切换按钮对比两者的折叠规则：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p065-ui', this)">客户端投影：todos</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p065-host', this)">宿主提醒投影：todoReminder</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p065-ui" style="display: block">
+              <h4 style="margin-bottom: var(--space-2)">面向人类 UI 的当轮看板（turn/start 自动清零）</h4>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary)">
+                <code>todos</code> 投影只关心两个事件：遇到 <code>todo/write</code> 替换为最新数组；遇到下一轮 <code>turn/start</code> 立即重置为 <code>null</code>（上一轮结束时保留勾选完毕的清单供用户查阅，新开一轮对话自动收起旧面板）。同时它通过 <code>summary: false</code> 排除在会话列表摘要之外，节省网络带宽。
+              </p>
+            </div>
+            <div class="layer" id="layer-p065-host" style="display: none">
+              <h4 style="margin-bottom: var(--space-2)">面向步前巡检的跨轮锚点（精准统计未完成间隔）</h4>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary)">
+                <code>todoReminder</code> 只在启用 <code>reminder.enabled</code> 时注册于宿主内部，绝不下发给前端。它保留未全部完成的 <code>unfinishedTodos</code>，忽略 <code>turn/start</code> 清屏逻辑，专门在每次 <code>assistant/message</code> 时递增 <code>assistantMessagesSinceAnchor</code>，并在清单全部完成、清空或刚发完一次提醒后立刻归零休眠。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：极简契约与步前提醒守卫</h2>
+        <p>
+          先看 <code>packages/todo/tool-todo/src/types.ts</code> 中对单个待办项及会话事件的声明。你会看到 DSH 如何用<span class="term" data-definition="声明合并（Declaration Merging）：TypeScript 的模块化扩展机制，允许独立插件在不修改核心包源码的前提下，安全地往全局事件表或服务表里追加自己的类型条目。">声明合并（Declaration Merging）</span>将 <code>todo/write</code> 挂入核心会话日志：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/todo/tool-todo/src/types.ts · L23–L35</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">TodoItem</span> {</span>
+<span class="code-line">  <span class="code-comment">/** What this task is — a short imperative line shown in the UI. */</span></span>
+<span class="code-line">  <span class="code-property">content</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Lifecycle state. `in_progress` marks a task being worked now; parallel work may mark several. */</span></span>
+<span class="code-line">  <span class="code-property">status</span>: <span class="code-string">'pending'</span> | <span class="code-string">'in_progress'</span> | <span class="code-string">'completed'</span></span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">declare module</span> <span class="code-string">'@deepseek-ai/dsh-session/types'</span> {</span>
+<span class="code-line">  <span class="code-keyword">interface</span> <span class="code-function">SessionEventMap</span> {</span>
+<span class="code-line">    <span class="code-comment">/** Whole-list snapshot; latest write wins on replay. Log-only UI state; never derived history. */</span></span>
+<span class="code-line">    <span class="code-string">'todo/write'</span>: { <span class="code-property">todos</span>: TodoItem[] }</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出 <code>TodoItem</code> 接口：刻意去掉条目 ID 和优先级，因为整表覆盖完全不需要稳定主键。</p>
+              <p class="tl"><code>content</code>：任务描述短句，入库前工具层会自动去掉首尾空格并拒绝空串或重名项。</p>
+              <p class="tl"><code>status</code>：严格的字面量联合类型，锁定待办、进行中、已完成三种可移植生命周期。</p>
+              <p class="tl">通过 <code>declare module</code> 向会话类型模块注入新成员，核心包零侵入。</p>
+              <p class="tl">声明 <code>'todo/write'</code> 事件载荷为整张 <code>TodoItem[]</code> 数组：仅存日志供界面与投影回放，自身不直接拼入历史对话文本。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>packages/todo/tool-todo/src/reminder.ts</code> 里步前拦截器的关键裁决段。它在<span class="term" data-definition="瀑布钩子（Waterfall Hook）：Cordis 的链式事件调度模式，外层监听器调用 await next() 委托内层先行处理，拿到内层返回的决策结果后再决定是否加工或追加内容。">瀑布钩子（Waterfall Hook）</span>调用完 <code>await next()</code> 确认本步被放行后，做最后一道严谨核查：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/todo/tool-todo/src/reminder.ts · L154–L162</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (decision.<span class="code-property">kind</span> === <span class="code-string">'reject'</span></span>
+<span class="code-line">      || signal.<span class="code-property">aborted</span></span>
+<span class="code-line">      || ctx.<span class="code-property">tools</span>.<span class="code-function">get</span>(TODO_WRITE_TOOL_NAME, agent) === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> decision</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">const</span> schedule = projectionHandle.<span class="code-function">stateOf</span>(agent.<span class="code-property">session</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> todos = schedule.<span class="code-property">unfinishedTodos</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (todos === <span class="code-keyword">null</span> || schedule.<span class="code-property">assistantMessagesSinceAnchor</span> &lt; interval) <span class="code-keyword">return</span> decision</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">const</span> text = <span class="code-function">renderReminder</span>(todos, maxReminderChars)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">三联防卫短路：若下游拦截器已拒绝本步、取消信号已触发，或者<strong>当前智能体根本看不见 <code>todo_write</code> 工具</strong>，立刻原样返回，绝不催模型调用它手头没有的工具！</p>
+              <p class="tl">从宿主投影句柄同步读取当前会话的提醒状态 <code>schedule</code>。</p>
+              <p class="tl">取出未完成的待办快照 <code>unfinishedTodos</code>（全部完成或空表时该值为 <code>null</code>）。</p>
+              <p class="tl">若没有未完成项，或距上次写表/提醒以来的模型回复数还没攒够 <code>interval</code>（默认 64 步），静默放行。</p>
+              <p class="tl">一旦达标，立即调用 <code>renderReminder</code> 渲染长度受控（默认上限 16KB）的提醒文本，并追加到本步输入消息末尾。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：全量替换与锚点裁剪的工程智慧</h2>
+        <p>
+          初看 <code>todo_write</code> 每次都传整张列表，你可能会好奇：做成 <code>add_todo(text)</code> 和 <code>complete_todo(id)</code> 岂不是更省字符？实际上，这是大模型工具设计（Agent Experience）中最经典的避坑决策。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎯</div>
+            <div>
+              <strong>消灭「局部补丁幻觉」与额外往返</strong>
+              <p>增量修改工具迫使模型记住每个条目的随机 ID，一旦上下文变长模型极易传错 ID 或漏改状态；全量替换让模型在一次调用里同时完成「勾选上一步、激活下一步、顺手删掉过时步骤」，一气呵成。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">✂️</div>
+            <div>
+              <strong>以首个未完成项为圆心的双向有界裁剪</strong>
+              <p>倘若模型写了一张超长清单触发提醒，<code>renderReminder</code> 会精准定位第一个未完成项作为锚点，优先保留它紧邻的前一项已完成记录和后续待办项，超出 <code>maxReminderChars</code> 的边缘部分替换为清晰省略提示，保护上下文窗口不被撑爆。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 揪出隐患挑战：下面这段自制版提醒钩子漏掉了哪道关键防线？</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            假设某位工程师模仿 <code>reminder.ts</code> 写了一段步前提醒逻辑，上线后发现会话中途切换成「纯只读问答预设（不含 <code>todo_write</code> 工具）」时，模型陷入无限报错死循环。点击有隐患的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="调用 await next() 委托下游决策是正确的瀑布流写法，再往下看！">
+              <span class="line-num">1</span><code>const decision = await next()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="太敏锐了！这里只检查了 decision.kind 和 signal.aborted，漏掉了 ctx.tools.get('todo_write', agent) === undefined 检查！当会话切换到没有挂载 todo_write 工具的预设时，继续塞入提醒逼迫模型调用 todo_write 会直接引发 UNKNOWN_TOOL 错误。">
+              <span class="line-num">2</span><code>if (decision.kind === 'reject' || signal.aborted) return decision</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取会话投影状态本身是安全的同步只读操作。">
+              <span class="line-num">3</span><code>const schedule = projectionHandle.stateOf(agent.session)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="检查未完成项和步数间隔的逻辑完全正确，问题出在前面的准入条件上！">
+              <span class="line-num">4</span><code>if (!schedule.unfinishedTodos || schedule.steps &lt; 64) return decision</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p065">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="当 todoReminder 发出一次提醒消息（source.kind === 'todo-reminder'）落入会话日志时，投影会将 assistantMessagesSinceAnchor 立即重置为 0；只有再经过 64 条模型回复且清单仍未改动，才会触发下一次提醒。"
+               data-explanation-wrong="回想一下 todoReminder 投影对 user/message（来源为 todo-reminder）的处理逻辑：提醒消息一落盘就会把步数计数器归零重新计步，绝不会每一步都连续轰炸模型。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 提醒节流机制排障</span>
+              <p>你在配置中开启了 <code>reminder: { enabled: true, intervalSteps: 64 }</code>。模型在第 65 步收到了过期清单提醒，但它在第 65 步决定先跑一次单元测试验证结果，暂时还没调用 <code>todo_write</code>。</p>
+            </div>
+            <h3 class="quiz-question">紧接着进入第 66 步时，底座还会立刻再塞一条重复的 <code>&lt;system-reminder&gt;</code> 吗？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>会，因为清单依然有未完成项，此后每一步都会重复注入直到模型调用 todo_write</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>系统会直接强制中断当前回合，报错要求模型必须先更新清单</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不会；第 65 步投递的提醒快照本身会将计步锚点重置为 0，再过满 64 步未更新才会再次提醒</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="当模型发现原定计划已不再适用或无需继续追踪时，向 todo_write 传入空数组 todos: [] 即可清空记录；此时 unfinishedTodos 折叠为 null，提醒计步器同步解除武装。"
+               data-explanation-wrong="再看一眼全量替换设计与提醒指引：传入空数组 todos: [] 是合法的清空操作，既能擦除旧清单，又能让 unfinishedTodos 变为 null 从而关闭后续提醒。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 状态机收尾行为</span>
+              <p>模型原本列了 5 步排查计划，做到第 2 步时用户突然改口：「不用查旧问题了，直接帮我解释一下某个配置项就行。」此时旧的 5 步清单已经失去参考意义。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>dsh-tool-todo</code> 的契约设计，模型应当如何妥善处理这张过时的行动清单？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把剩下 3 个根本没做的步骤全部虚假标记为 completed 糊弄过去</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用 todo_write 传入空数组 todos: [] 清空旧列表，使提醒投影自动归零休眠</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>无法清除，因为工具要求每次调用至少保留一条 todo 记录</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p065')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p065')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 065 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p064.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 064 讲</span>
+        <span class="tb-pager-title">确定性编排引擎 workflow：把多步多智能体流水线写成受控程序</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p066.html">
+        <span class="tb-pager-dir">下一讲 · 第 066 讲 →</span>
+        <span class="tb-pager-title">先谋后动 plan：规划协作模式的进入、权限收紧与审阅退出源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第四卷 · 第 11 章 · 第 065 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

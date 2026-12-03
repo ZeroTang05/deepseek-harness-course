@@ -1,0 +1,330 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：偏航时直接播报「前方 100 米右转调头」的导航仪</h2>
+        <p>
+          开车错过高速路口时，只亮红灯发出刺耳蜂鸣的旧式警报器只会让司机手足无措。现代智能车载导航仪遇到偏航，会立刻结合当前车速与车道位置播报：「您已偏航，请沿右侧车道行驶 100 米后调头」。
+        </p>
+        <p>
+          大模型调用工具犯错时面临一模一样的处境：一句冰冷笼统的 <code>Invalid input</code> 会迫使模型盲目乱猜重试，白白烧掉几千词元甚至陷入死循环。把报错文本设计成自带现场坐标与修正口令的导航播报，正是 <span class="term" data-definition="可自愈报错（Self-Healing Error）：在工具失败消息中同时写明失败原因、冲突位置（如重复出现的具体行号或合法取值区间）以及下一步修正动作，帮助大模型在下一轮一次改对。">可自愈报错（Self-Healing Error）</span> 的精髓。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，所有预期内的结构化失败都继承自基类 <span class="term" data-definition="HarnessError：定义在 @deepseek-ai/dsh-error 中的核心错误基类，严格分离供程序路由的稳定机器码（code）与供人类或模型阅读的诊断文本（message）。">HarnessError</span>，用「双轨分离契约」同时服务机器调度器与大模型大脑：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏷️</div>
+            <h4 class="pattern-title">机器轨道：稳定错误码</h4>
+            <p class="pattern-desc"><code>error.name</code> 与全大写下划线格式的 <span class="term" data-definition="机器错误码（Machine Code）：如 INVALID_ARGS、FS_AMBIGUOUS_EDIT 等稳定常量，持久化写入会话日志，供重试策略、前端卡片与统计系统做精确分支判断，严禁靠解析 message 文本路由逻辑。">机器错误码（code）</span> 专供底座重试器、UI 与日志回放精确识别故障类别。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧭</div>
+            <h4 class="pattern-title">模型轨道：自愈修复口令</h4>
+            <p class="pattern-desc"><code>error.message</code> 面向大模型直白陈述「哪项约束未满足 + 文件实际行号或猜测路径 + 下一步该调什么命令修正」。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔗</div>
+            <h4 class="pattern-title">审计轨道：底层因果链</h4>
+            <p class="pattern-desc">在包装操作系统或第三方 SDK 异常时，通过标准 <span class="term" data-definition="异常因果链（Error Cause Chaining）：利用 JavaScript 标准 ErrorOptions 的 { cause } 属性保留原始底层异常对象，外层暴露干净的领域错误码，内层保留完整排障根因。">cause 因果链</span> 挂载原始错误，兼顾边界整洁与深层排障。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📦</div>
+            <h4 class="pattern-title">容量护栏：渐进式有界截断</h4>
+            <p class="pattern-desc">遇到万行巨型文件输出时，执行 <span class="term" data-definition="有界截断（Bounded Truncation）：在不切碎 Unicode 代理对字符的前提下截断超长输出，追加明确的截断标记并提示模型改用 grep -n 按行号精准检索。">有界截断</span> 并附上行号搜索建议，防止单次工具返回撑爆整个上下文窗口。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么禁止靠正则匹配报错文本做程序判断？</strong>
+            <p>报错文本（<code>message</code>）可以随时为了提升模型自愈率而润色措辞；机器错误码（<code>code</code>）则作为持久化协议契约写入会话账本，改文字绝不破坏重试逻辑与前端渲染。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次失败的文件编辑如何在下一轮一步自愈？</h2>
+        <p>
+          假设大模型想修改代码里的 <code>return false</code>，但目标文件里恰好有两处完全一样的 <code>return false</code>。点击「下一步」，观察 <code>str_replace_editor</code> 与工具注册表如何联手把这次失误变成精准制导：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p106-llm","label":"1. 首次调用：大模型发出 str_replace 请求，传入过短的 old_str: \"return false\"，未带足周围上下文"},
+          {"highlight":"flow-p106-editor","label":"2. 冲突检测：str_replace_editor 扫描全文命中 2 处匹配，立刻拒绝盲改，算出精确行号 [18, 64] 抛出 FsError(FS_AMBIGUOUS_EDIT)","packet":true,"from":"p106-llm","to":"p106-editor"},
+          {"highlight":"flow-p106-reg","label":"3. 结构化封装：ctx.tools 捕获 HarnessError 子类，在 tool/result 上记录 isError: true、code: \"FS_AMBIGUOUS_EDIT\" 与行号导航文本","packet":true,"from":"p106-editor","to":"p106-reg"},
+          {"highlight":"flow-p106-llm","label":"4. 一步自愈：大模型读到「第 18、64 行重复出现」，直接补齐第 64 行上方的函数头再次提交，零多余搜索一次改对！","packet":true,"from":"p106-reg","to":"p106-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p106-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大语言模型<br>(LLM)</span>
+            </div>
+            <div class="flow-actor" id="flow-p106-editor">
+              <div class="flow-actor-icon">✏️</div>
+              <span>文件编辑工具<br>(str_replace_editor)</span>
+            </div>
+            <div class="flow-actor" id="flow-p106-reg">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>工具管线注册表<br>(dsh-tools)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍可自愈报错的完整反馈闭环</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          除了重复行冲突，工具在路径校验、未读先改拦截与超长文件读取中都埋设了贴心的导航路标。点击「下一条对话」旁听组件间的真实排障剧场：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p106">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>我先调用 <code>str_replace_editor</code> 查看文件，顺手填了相对路径 <code>path: "workspace/main.ts"</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="editor" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">编</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">str_replace_editor（编辑工具）</span>
+                <p>抛出 <code>ToolArgsError (INVALID_ARGS)</code>：路径必须以 <code>/</code> 开头，<strong>Maybe you meant /workspace/main.ts?</strong> 直接把拼好的正确候选路径递给你！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>秒懂！立刻改成 <code>/workspace/main.ts</code> 重新读取——哇，这文件居然有两万行代码！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="editor" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">编</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">str_replace_editor（有界上下文保护）</span>
+                <p>为保护你的上下文窗口，我已安全截断并在末尾附上 <code>&lt;response clipped&gt;</code>：请先用 <code>grep -n</code> 定位目标行号，再传 <code>view_range: [起始行, 结束行]</code> 精确调取局部窗口！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p106-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：解剖 <code>HarnessError</code> 与自愈行号计算</h2>
+        <p>
+          先打开基础工具包 <code>packages/util/error/src/index.ts</code>，全仓所有领域错误类（<code>FsError</code>、<code>ToolArgsError</code>、<code>LlmError</code>、<code>ApprovalError</code>）都建立在这短短 10 行基类之上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/error/src/index.ts · L13–L22</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export class</span> <span class="code-function">HarnessError</span> <span class="code-keyword">extends</span> Error {</span>
+<span class="code-line">  <span class="code-comment">/** Stable machine-routable failure class (e.g. `RATE_LIMIT`); route on this, never by parsing `message`. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">code</span>: <span class="code-keyword">string</span></span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">constructor</span>(message: <span class="code-keyword">string</span>, code: <span class="code-keyword">string</span>, options?: ErrorOptions) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(message, options)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.code = code</span>
+<span class="code-line">    <span class="code-keyword">this</span>.name = <span class="code-keyword">new</span>.target.name</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">继承原生 <code>Error</code>，保留完整的调用栈追踪能力。</p>
+              <p class="tl">核心架构红线注释：程序分支路由只准认 <code>code</code>，严禁解析人类可读的 <code>message</code>。</p>
+              <p class="tl">声明只读属性 <code>code</code>，防止错误对象在传递途中被意外篡改分类。</p>
+              <p class="tl">空行分隔字段声明与构造函数。</p>
+              <p class="tl">接收自然语言诊断说明 <code>message</code>、稳定错误码 <code>code</code> 以及标准 <code>ErrorOptions</code>（含 <code>cause</code>）。</p>
+              <p class="tl">调用父类构造函数，原生挂载 <code>message</code> 与底层异常链 <code>options.cause</code>。</p>
+              <p class="tl">固化当前故障的机器分类码（如 <code>'FS_AMBIGUOUS_EDIT'</code>）。</p>
+              <p class="tl">利用 <code>new.target.name</code> 自动将 <code>error.name</code> 设为具体子类名（如 <code>'FsError'</code>），免去每个子类重复手写赋值！</p>
+              <p class="tl">构造函数结束。</p>
+              <p class="tl"><code>HarnessError</code> 基类定义闭合，工具注册表凭此识别并持久化结构化错误信息。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/fs/tool-str-replace-editor/src/index.ts</code> 中执行字面量替换的核心检查段落——看看它是怎样把「找不到」和「找到多处」转化为高精度导航信息的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/tool-str-replace-editor/src/index.ts · L302–L315</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">const</span> offsets = <span class="code-function">matchOffsets</span>(before, oldValue)</span>
+<span class="code-line">  <span class="code-keyword">const</span> offset = offsets[<span class="code-number">0</span>]</span>
+<span class="code-line">  <span class="code-keyword">if</span> (offset === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(</span>
+<span class="code-line">      <span class="code-string">`No replacement was performed, old_str \`${oldValue}\` did not appear verbatim in ${target.displayPath}.`</span>,</span>
+<span class="code-line">      <span class="code-string">'FS_EDIT_NOT_FOUND'</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">if</span> (offsets.length &gt; <span class="code-number">1</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> lines = <span class="code-function">lineNumbersAt</span>(before, offsets)</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(</span>
+<span class="code-line">      <span class="code-string">`No replacement was performed. Multiple occurrences of old_str \`${oldValue}\` in lines [${lines.join(', ')}]. Please ensure it is unique`</span>,</span>
+<span class="code-line">      <span class="code-string">'FS_AMBIGUOUS_EDIT'</span>,</span>
+<span class="code-line">    )</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">在原文件文本 <code>before</code> 中扫描所有与 <code>oldValue</code> 完全一致的字节偏移位置。</p>
+              <p class="tl">取出第一个匹配位置 <code>offset</code>。</p>
+              <p class="tl">分支一：一次都没匹配上（常见于模型记错了缩进空格或未重新读取最新文件）。</p>
+              <p class="tl">抛出文件系统领域错误子类 <code>FsError</code>（它继承自 <code>HarnessError</code>）。</p>
+              <p class="tl">明确告知模型「未执行任何写入（状态依然干净），<code>old_str</code> 在目标路径中未原样出现」。</p>
+              <p class="tl">打上精确的机器码 <code>'FS_EDIT_NOT_FOUND'</code>。</p>
+              <p class="tl">结束未找到错误的构造。</p>
+              <p class="tl">闭合未命中分支。</p>
+              <p class="tl">分支二：命中超过 1 处！如果随便替第一处就会改坏代码，必须当场拦下。</p>
+              <p class="tl">贴心多算一步：调用 <code>lineNumbersAt</code> 把所有重复匹配的字符偏移换算成 1-based 行号数组！</p>
+              <p class="tl">抛出携带精确现场证据的 <code>FsError</code>。</p>
+              <p class="tl">把所有重复行号 <code>[${lines.join(', ')}]</code> 直接喂回给模型，并指示「请扩充上下文确保唯一性」。</p>
+              <p class="tl">绑定专属机器码 <code>'FS_AMBIGUOUS_EDIT'</code>，方便测试与统计精准断言该场景。</p>
+              <p class="tl">结束多处匹配错误构造，模型下一轮可直接按行号取上下文完成自愈。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：明确区分「工具报错」与「正常业务空结果」</h2>
+        <p>
+          研读 <code>dsh-error-handling</code> 规范时，有一条极易踩坑的架构分水岭：什么时候抛 <code>HarnessError</code> 触发 <span class="term" data-definition="isError（工具错误标记）：tool/result 消息上的布尔标志位；设为 true 时明确警告大模型本次工具调用未达成契约目标，不可将其当作成功结果继续推进。">isError</span>，什么时候返回普通成功结构？
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>契约违例或操作受阻 → 抛出 <code>HarnessError</code>（标记 <code>isError: true</code>）</strong>
+              <p>参数越界（<code>ToolArgsError</code>）、文件不存在（<code>FS_NOT_FOUND</code>）、未读先改拦截（<code>FS_NOT_OBSERVED</code>，附带 <code>read the file, then retry</code> 修复口令）都属于模型绝不可视为成功的失败，必须走错误通道。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>符合预期的非理想业务状态 → 返回合法结构化值（<code>isError: false</code>）</strong>
+              <p>用 <code>grep</code> 搜索某个关键词返回「0 条匹配」，或者运行单元测试命令得到「退出码 1（用例未通过）」，工具本身已经忠实完成了观测使命，应当作为正常观测结果返回给模型分析原因。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">严禁在跨层传递时弄丢结构化身份</strong>
+            <p>如果底层已经抛出了带 <code>code</code> 的 <code>HarnessError</code>，外层捕获做脱敏或补充路径说明时，必须构造同域子类保留原 <code>code</code> 并将原错挂入 <code>{ cause }</code>；一旦顺手包成普通 <code>new Error(err.message)</code>，会话账本里的 <code>error.code</code> 就会永久丢失！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p106">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="结合可自愈报错与有界上下文原则：指出当前文件总行数 [0, 120] 能让模型立刻知道合法边界并一步修正 insert_line 参数，同时抛出 ToolArgsError (INVALID_ARGS) 保留稳定的机器可路由错误码。"
+               data-explanation-wrong="回想导航仪隐喻与 HarnessError 双轨设计：只返回模糊的 Invalid parameter 会让模型盲猜文件到底有多少行；悄悄替模型改写到文件末尾则会违背调用意图静默写坏代码。直接给出文件真实行数区间 [0, 120] 才能让模型一步自愈！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 设计可自愈参数报错</span>
+              <p>一个总共有 120 行的代码文件，大模型在调用行插入工具时误传了 <code>insert_line: 250</code>（超出了文件末尾行号）。你正在编写该工具的参数校验分支。</p>
+            </div>
+            <h3 class="quiz-question">下列哪种处理方式最符合 DeepSeek Harness 的可自愈报错与快速失败准则？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接抛出普通 <code>new Error("Error")</code>，不暴露任何行号信息</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不报错，悄悄猜测模型本意，把代码自动塞到第 120 行末尾并返回成功</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>拒绝写入并抛出 <code>ToolArgsError</code>（机器码 <code>INVALID_ARGS</code>），在消息中明确告知：<code>insert_line: 250</code> 越界，合法行号范围为 <code>[0, 120]</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="根据 dsh-error-handling 规范，外部依赖异常在依赖所属边界转化为本包的 HarnessError 子类并保留 cause，测试与重试策略一律通过 error.info.name 和 error.info.code 断言路由，消息文案优化与机器路由互不干扰。"
+               data-explanation-wrong="重温 HarnessError 的注释：route on this, never by parsing message！靠字符串包含匹配一旦遇到文案润色或多语言切换就会瞬间失效；应当在存储层边界转换为带稳定 code 的领域 HarnessError 子类并挂载原始 cause。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 第三方异常转换与重试路由</span>
+              <p>你在封装远程存储插件时，底层云 SDK 在限流时会抛出它自家的异构异常对象。上层调度器需要精准识别限流错误并自动退避重试，同时把友好的提示词喂回状态面板。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>dsh-error-handling</code> 规范，你应当如何封装并传递这颗异常？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在存储插件边界捕获云 SDK 异常，转换为继承自 <code>HarnessError</code> 的本包错误类，赋予稳定大写机器码（如 <code>STORAGE_RATE_LIMIT</code>）并通过 <code>{ cause }</code> 保留原错；上层严格按 <code>error.code</code> 路由重试</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把云 SDK 异常转成普通字符串拼进返回值，让上层用 <code>message.includes("too many")</code> 判断是否重试</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用空的 <code>catch {}</code> 把限流报错静默吞掉，假装上传成功返回空结果</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p106')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p106')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,304 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：驾校副驾驶位带独立接管刹车的教练联动操纵杆</h2>
+        <p>
+          想象一辆正在练车场行驶的驾校教练车：副驾驶位上装有一套与主驾机械联动的<strong>教练辅助操纵杆与独立刹车</strong>。这套装置有一条铁律——同一辆车上<strong>绝不允许同时改装两套副驾方向盘</strong>！如果两个自动操控系统同时抢夺鼠标焦点、同时往输入框敲字、或者同时驱动同一个浏览器窗口，屏幕瞬间就会陷入失控乱点。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，让智能体长出「眼睛和手指」去操作图形界面的两大核心能力——操控本地桌面的 <span class="term" data-definition="Computer Use（桌面计算机操控，常简称 CUA）：让智能体通过屏幕截图与操作系统无障碍接口（Accessibility / UI Automation）观察窗口、移动光标与敲击键盘的能力。">computer-use</span> 与操控网页交互的 <span class="term" data-definition="Browser Use（无头或有头浏览器自动化）：驱动 Chromium 等真实浏览器引擎渲染动态 JavaScript 页面、点击按钮、填写表单并跨轮次保持页面状态的能力。">browser-use</span>——不约而同地采用了极其精炼的<strong>独占命名提供者注册表（Exclusive Named Registry）</strong>设计。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🖥️</div>
+            <h4 class="pattern-title">ctx.computerUse：唯一桌面操纵席</h4>
+            <p class="pattern-desc">管理本地操作系统级 <span class="term" data-definition="GUI（Graphical User Interface，图形用户界面）：由窗口、图标、菜单与鼠标指针组成的可视化操作界面，区别于纯文本命令行。">GUI（图形界面）</span>接管权，同一宿主组合内只允许挂载一个提供者（如 macOS Swift 原生辅助、Windows UI Automation 或 Cua Driver）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🌐</div>
+            <h4 class="pattern-title">ctx.browserUse：唯一浏览器操纵席</h4>
+            <p class="pattern-desc">管理浏览器自动化接管权，同一组合内只允许激活一个后端（如 Playwright MCP、Chrome DevTools MCP 或 AI 辅助的 Stagehand）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏷️</div>
+            <h4 class="pattern-title">Branded Name：防混用品牌身份牌</h4>
+            <p class="pattern-desc">通过编译期<span class="term" data-definition="品牌化类型（Branded Type）：在普通 string 类型上附加一层虚拟编译期标签（零运行时开销），防止把桌面驱动名或随意拼写的字符串误传给浏览器注册表。">品牌化类型（Branded Type）</span>严格区分两类提供者身份，编译期直接杜绝跨子系统传错名字。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">初读源码最大的惊喜：为什么这两个核心包各只有 48 行？</strong>
+            <p>打开 <code>dsh-computer-use</code> 和 <code>dsh-browser-use</code>，你会发现里面没有任何 <code>click(x, y)</code> 或 <code>goto(url)</code> 方法！这种极致的「只管互斥占座、不管具体招式」，正是防止过度抽象阉割底层引擎能力的神来之笔。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、生命周期追踪：从独占占座、会话绑定到安全排空释放</h2>
+        <p>
+          以 <code>browser-use</code> 为例，一个浏览器提供者从插件启动、为每个智能体会话分配浏览器，直到插件停用卸载，必须遵守严格的<strong>先占座、按会话隔离、先排空再让座</strong>时序。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，跟拍副驾操纵杆从上锁接管到安全交还控制权的全流程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p056-provider","label":"1. 浏览器提供者插件（如 Playwright MCP）启动，首先向 ctx.browserUse 申请唯一独占席位"},
+          {"highlight":"flow-p056-reg","label":"2. BrowserUseRegistry 核验当前席位为空，记录品牌化名称并返回 Effect 释放句柄；若已有其他提供者则当场抛错拦截！","packet":true,"from":"p056-provider","to":"p056-reg"},
+          {"highlight":"flow-p056-session","label":"3. 新智能体创建触发串行 agent/created 事件，提供者为该实时 Session 初始化专属浏览器连接并完成工具发现","packet":true,"from":"p056-provider","to":"p056-session"},
+          {"highlight":"flow-p056-session","label":"4. 多轮对话期间，智能体通过标准工具管线点击页面、读取表单，同一实时 Session 跨轮次持续复用该浏览器状态"},
+          {"highlight":"flow-p056-provider","label":"5. 当提供者停用卸载时，先关闭工具准入并等待在途页面动作与浏览器进程彻底清理完毕","packet":true,"from":"p056-session","to":"p056-provider"},
+          {"highlight":"flow-p056-reg","label":"6. 所有底层资源确认关停后，最后一步才调用注册表释放函数清空席位，彻底杜绝新旧实例踩踏！","packet":true,"from":"p056-provider","to":"p056-reg"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p056-provider">
+              <div class="flow-actor-icon">🕹️</div>
+              <span>浏览器提供者<br>(Browser Provider)</span>
+            </div>
+            <div class="flow-actor" id="flow-p056-reg">
+              <div class="flow-actor-icon">🔒</div>
+              <span>独占注册表<br>(ctx.browserUse)</span>
+            </div>
+            <div class="flow-actor" id="flow-p056-session">
+              <div class="flow-actor-icon">🧭</div>
+              <span>实时会话实例<br>(Live Agent &amp; Session)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察独占席位预订与关停排空时序</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          在实际办公中，有时我们希望智能体开一个干净空白的新浏览器跑测试，有时又希望它直接接管我们已经扫码登录好后台的现有浏览器。<code>docs/subsystems/browser-use.md</code> 明确划分了这两种<strong>会话所有权模式（Session Ownership）</strong>，点击下方标签对比：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p056-launched', this)">Launched（底座自拉起浏览器）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p056-attached', this)">Attached（附着外部已有浏览器）</button>
+          </div>
+          <div class="layer-viewport">
+            <div class="layer" id="layer-p056-launched" style="display:block;padding:var(--space-5);background:var(--color-surface)">
+              <h4 style="margin:0 0 var(--space-2);font-family:var(--font-display)">🧪 会话私有生命周期（适合自动化验收与独立任务）</h4>
+              <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-3)">浏览器进程归当前实时 <code>Agent</code> 与 <code>Session</code> 独占所有。同一会话多轮对话共享打开的标签页；一旦会话运行态销毁，底座立即关闭该浏览器进程。</p>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">重载或分叉会话</span><span class="badge-desc">重新加载或 <span class="term" data-definition="会话分叉（Session Fork）：从历史某一步派生出一条平行新会话分支；新分支不会继承旧浏览器的内存登录态，一切从干净初始态起步。">Fork（分叉）</span> 会话时，开启全新干净浏览器，Cookie 登录态不从日志回放还原</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p056-attached" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <h4 style="margin:0 0 var(--space-2);font-family:var(--font-display)">🤝 外部借用预约制（适合复用人类已登录网页状态）</h4>
+              <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-3)">浏览器由用户在外部启动并拥有。提供者在实例内部将其<strong>独占预约</strong>给当前第一个接入的实时会话，保留里面的全部已登录页面，同时拒绝第二个会话并发抢占。</p>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">礼貌断连不关窗</span><span class="badge-desc">会话结束卸载时仅断开控制协议连接，完整保留用户的外部浏览器继续运行</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">桌面端补充：与浏览器可开多实例不同，一台电脑通常只有一套物理键鼠焦点，因此 <code>computer-use</code> 采用应用窗口授权（<code>ctx.cuaAccess</code>）由人类逐个审批受控软件。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：11 行代码立下的独占铁律与品牌身份牌</h2>
+        <p>
+          打开 <code>packages/computer-use/computer-use/src/index.ts</code>（<code>browser-use</code> 与它呈完美对称结构），逐行细品 <code>register</code> 方法及其注释中的每一条生命周期契约：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/computer-use/computer-use/src/index.ts · L35–L45</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">register</span>(<span class="code-property">name</span>: ComputerUseProviderName): () =&gt; Promise&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.registration !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">`computer use provider "${this.registration}" is already registered`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-keyword">this</span>.ctx.<span class="code-function">effect</span>(() =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.registration = name</span>
+<span class="code-line">      <span class="code-keyword">return</span> () =&gt; {</span>
+<span class="code-line">        <span class="code-keyword">this</span>.registration = <span class="code-keyword">undefined</span></span>
+<span class="code-line">      }</span>
+<span class="code-line">    }, <span class="code-string">'computerUse.register()'</span>)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">公开独占注册入口，接收品牌化提供者名称，返回绑定在调用方插件生命周期上的异步清理函数。</p>
+              <p class="tl"><strong>单席位硬核门禁</strong>：检查当前槽位 <code>this.registration</code> 是否已被占用。</p>
+              <p class="tl">只要槽位非空——哪怕第二个插件传入一模一样的名字——也立即高声抛错拒绝（Fast-Fail），绝不静默覆盖！</p>
+              <p class="tl">结束冲突检查。</p>
+              <p class="tl">通过 <code>this.ctx.effect</code> 将占座状态纳入 Cordis 副作用栈（卸载时按注册逆序自动回收）。</p>
+              <p class="tl">正式挂牌上岗！注意提供者在先注册占座、后注册工具与子进程时，遵循「先进后出」逆序卸载，因此关停期间 <code>providerName</code> 依然保持非空锁死槽位，直到所有资源排空完毕。</p>
+              <p class="tl">返回卸载清理回调。</p>
+              <p class="tl">彻底释放槽位归零，此时才允许新的提供者插件挂载入驻。</p>
+              <p class="tl">闭合清理回调。</p>
+              <p class="tl">附带清晰的调试标签 <code>'computerUse.register()'</code>，方便在生命周期排查工具中定位归属。</p>
+              <p class="tl">方法结束。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/browser-use/browser-use/src/brand.ts</code>，看看 DSH 遍布全仓的跨边界 ID 防呆技巧——<code>Branded</code> 品牌化类型构造器：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/browser-use/browser-use/src/brand.ts · L5–L15</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Provider-owned name identifying a browser-use registration. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">BrowserUseProviderName</span> = Branded&lt;<span class="code-string">'BrowserUseProviderName'</span>&gt;</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Brand a provider-owned name without changing or validating it.</span></span>
+<span class="code-line"><span class="code-comment"> * @param name - name chosen by the provider implementation.</span></span>
+<span class="code-line"><span class="code-comment"> * @returns the same name with its browser-use provider brand.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">BrowserUseProviderName</span>(<span class="code-property">name</span>: <span class="code-keyword">string</span>): BrowserUseProviderName {</span>
+<span class="code-line">  <span class="code-keyword">return</span> name <span class="code-keyword">as</span> BrowserUseProviderName</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释说明该类型代表浏览器提供者自行声明的身份标识。</p>
+              <p class="tl">利用 <code>dsh-brand</code> 给字符串贴上独一无二的编译期钢印 <code>'BrowserUseProviderName'</code>。</p>
+              <p class="tl">空行分隔类型声明与同名工厂函数（TypeScript 支持类型与值同名导出，用起来像轻量包装器一样顺手）。</p>
+              <p class="tl">JSDoc 明确契约：只打品牌标签，不做篡改。</p>
+              <p class="tl">不做花哨的字符串格式限制，尊重各实验性提供者的命名自由。</p>
+              <p class="tl">参数说明：由具体提供者实现传入其固定标识名（如 <code>playwright-mcp</code>）。</p>
+              <p class="tl">返回带编译期品牌标签的同一字符串。</p>
+              <p class="tl">闭合文档注释。</p>
+              <p class="tl">同名打标函数签名。</p>
+              <p class="tl">运行时直接原样返回字符串，零 CPU 损耗、零额外对象分配，却在编译阶段筑起一道防混用高墙！</p>
+              <p class="tl">函数结束。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：何时做厚接口，何时做薄锚点？</h2>
+        <p>
+          对比第 053 讲的 <code>dsh-web</code>（定义了完整的请求响应数据结构）和本讲的 <code>dsh-browser-use</code>（只定义了一个独占注册槽位），你会领悟到高阶软件架构最宝贵的分寸感：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚖️</div>
+            <div>
+              <strong>输入输出高度同构时做「厚数据契约」，交互范式迥异时做「薄互斥锚点」</strong>
+              <p>无论用哪家搜索引擎，输入都是查询词、输出都是链接列表，适合用 <code>dsh-web</code> 统一收口；而 Playwright 靠无障碍快照编号点元素、Stagehand 靠自然语言意图驱动操作、Chrome DevTools 查网络瀑布流，强行统一接口只会把三家都削足适履。只用独占槽位管住「同一时刻只准一家上场」，让赢家直接向 <code>ctx.tools</code> 展现全部实力，代码量省下 90% 且零能力折损！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚠️</div>
+            <div>
+              <strong>物理副作用不可逆：取消信号只能拦住未发出的动作</strong>
+              <p>无论桌面点击还是网页提交表单，一旦操作系统或浏览器已经收到了那一下回车点击，后续的 <span class="term" data-definition="AbortSignal（协作取消信号）：Web 与 Node.js 标准异步中断凭证，用于通知正在排队或等待网络的异步任务立即停止后续步骤。">AbortSignal（取消信号）</span>都无法让时光倒流撤回已提交的订单。因此 DSH 结合应用级授权（<code>CuaApplicationGrant</code>）与高危动作事前审批，在点击落下去之前把好关。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🔌</div>
+          <div class="callout-content">
+            <strong class="callout-title">一鱼两吃：DSH 还能反向变身桌面操控 MCP 服务器！</strong>
+            <p>通过内置的 <code>dsh --profile cua-mcp</code> 配置，DeepSeek Harness 可以不跑自身大模型循环，直接把 macOS / Windows 原生桌面操控能力包装成标准 MCP 服务暴露出去，供其他客户端安全调用。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p056">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="Cordis 按注册逆序执行 Effect 清理；提供者如果先释放了 BrowserUseRegistry 独占槽位再去异步关闭 Chromium 进程，热重载的新实例就会在旧浏览器尚未退出、端口或用户目录仍被锁定时抢先挂载，引发资源踩踏。因此必须先停工具、等在途任务和浏览器完全关闭后，最后释放槽位。"
+               data-explanation-wrong="仔细查看 register 方法的 JSDoc 契约：Providers must stop their tools and await owned work before releasing this registration。过早释放槽位会导致新旧实例并发争抢尚未关闭的底层进程与锁文件。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 插件卸载与热重载时序</span>
+              <p>你正在开发一个新的自定义浏览器自动化提供者插件。在编写插件卸载逻辑时，需要依次完成三件事：① 释放 <code>ctx.browserUse</code> 独占注册槽位；② 停止接受新的浏览器工具调用；③ 等待在途页面操作结束并关闭 Chromium 子进程。</p>
+            </div>
+            <h3 class="quiz-question">为了保证热重载时绝不发生新旧浏览器进程踩踏，正确的执行先后顺序是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>① → ② → ③（先把注册表槽位腾出来，慢慢后台关浏览器）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>② → ③ → ①（先关停工具准入，等待在途任务与浏览器彻底清理完毕，最后才释放独占槽位）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>顺序无所谓，因为注册表会自动帮提供者杀掉 Chromium 进程</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="附着模式（Attached）下外部浏览器归用户所有，提供者在同一实例内将其独占预约给第一个接入的 Session A；当忙碌时 Session B 会跳过浏览器挂载继续无浏览器运行，且 Session A 结束时只断开控制连接，绝不强杀用户的外部浏览器窗口。"
+               data-explanation-wrong="回顾 Browser Use 的附着模式（Attached）所有权规则：同一提供者实例拒绝两个会话同时争抢同一个外部附着浏览器，且卸载时只会礼貌断开连接，完整保留用户的外部浏览器继续运行。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 外部浏览器附着（Attached）并发行为</span>
+              <p>你在本地打开了一个已登录公司内网系统的 Chrome 窗口，并将浏览器提供者配置为<strong>附着模式（Attached）</strong>连接到该窗口。会话 A 已经启动并正在操作该网页；此时你又在同一个宿主里新建了并行会话 B，随后正常关闭了会话 A。</p>
+            </div>
+            <h3 class="quiz-question">在这个过程中，会话 B 和你打开的外部 Chrome 窗口分别会经历什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>会话 B 因外部浏览器已被会话 A 预约占用而以无浏览器状态继续运行；会话 A 关闭时仅断开连接，你的外部 Chrome 窗口保持打开且登录态完好</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>会话 A 和会话 B 同时在同一个标签页里抢鼠标乱点，会话 A 关闭时顺手把你的 Chrome 整个关掉</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>整个 DeepSeek Harness 宿主进程因端口冲突直接崩溃退出</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p056')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p056')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

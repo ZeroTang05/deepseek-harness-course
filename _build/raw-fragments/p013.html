@@ -1,0 +1,311 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：会计师事务所只准增记、严禁涂改的复式总账本</h2>
+        <p>
+          走进任何一家正规会计师事务所，你绝不会看到会计用橡皮擦涂改昨天的账目。哪怕上一笔金额写错了，会计也只能在账本末尾新增一行冲销分录，保留完整的历史轨迹。
+        </p>
+        <p>
+          DeepSeek Harness 管理智能体记忆的方式与这本总账本如出一辙：整个会话就是一份<span class="term" data-definition="只追加日志（Append-Only Log）是一种只允许在末尾新增记录、严禁原地修改或删除历史条目的数据结构，具备天然的防篡改与时间线回溯能力。">只追加日志（Append-Only Log）</span>。在软件架构中，这种以完整事件序列作为<span class="term" data-definition="唯一事实来源（Single Source of Truth, 简称 SSOT）指系统中所有模块都以同一份权威数据为准，其他视图、缓存或历史消息全部由它推导生成。">唯一事实来源（Single Source of Truth）</span>的模式叫做<span class="term" data-definition="事件溯源（Event Sourcing）指不直接覆盖保存对象的最新状态快照，而是按发生顺序记录每一次状态变更事件；重放事件流即可还原任意历史时刻的现场。">事件溯源（Event Sourcing）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔢</div>
+            <h4 class="pattern-title">严丝合缝的连续页码</h4>
+            <p class="pattern-desc">每条事件在入账瞬间自动获得从 <code>0</code> 递增的<span class="term" data-definition="流水序号（SessionSeq）是会话日志赋予每条事件的非负安全整数下标，严格满足 seq === log.length 的无空洞连续性约定。">流水序号（SessionSeq）</span>，中间绝不允许跳号或留空。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧊</div>
+            <h4 class="pattern-title">入账即冰封的深度不可变</h4>
+            <p class="pattern-desc">事件写入前先做一次性无损 JSON 快照与<span class="term" data-definition="深度冻结（deepFreeze）指递归调用 Object.freeze 锁定对象及其所有嵌套子属性，任何后续原地修改代码都会立即抛出运行时异常。">深度冻结（deepFreeze）</span>，彻底杜绝外部代码事后偷偷改写历史对象。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🌿</div>
+            <h4 class="pattern-title">一线生三花的时光底座</h4>
+            <p class="pattern-desc">崩溃恢复、离线回放与<span class="term" data-definition="会话分叉（Fork）指以现有会话日志的前 N 条事件作为只读前缀种子，衍生出一个独立编号的新会话继续探索不同方案。">会话分叉（Fork）</span>全部直接读取同一份日志前缀，无需维护多套状态同步逻辑。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">📒</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么「只往末尾记新账」能消灭 80% 的诡异状态 Bug？</strong>
+            <p>当系统只允许追加事件时，已经落盘的前缀永远恒定不变：电脑突然断电只可能影响最后一行未封口记录，历史上下文永远清晰可查、随时可以丝毫不差地重演。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一笔事件如何入账、落盘并长出时光分支？</h2>
+        <p>
+          在 DeepSeek Harness 中，内存里的 <code>dsh-session</code> 跑在极速热路径上，磁盘持久化则交给独立的 <code>dsh-session-persistence</code> 插件异步接力。这样既保证了每一步内存记账零磁盘阻塞，又在关键检查点提供严密的落盘担保。
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p013-loop","label":"1. AgentLoop（主循环）在回合启动或收到模型回复时，调用 session.append 提交原始事件数据"},
+          {"highlight":"flow-p013-session","label":"2. Session 先做无损 JSON 校验与快照拷贝，分配连续序号 seq = log.length 并推入内存数组","packet":true,"from":"p013-loop","to":"p013-session"},
+          {"highlight":"flow-p013-bus","label":"3. 入账提交后，Session 立即同步广播 session/event 事件，单个观察者报错也会被隔离捕获","packet":true,"from":"p013-session","to":"p013-bus"},
+          {"highlight":"flow-p013-persist","label":"4. 持久化后端（JSONL 或 SQLite）监听到新事件后放入写缓冲队列，主循环无需等待磁盘寻道","packet":true,"from":"p013-bus","to":"p013-persist"},
+          {"highlight":"flow-p013-persist","label":"5. 到达持久化检查点时触发 session/flush，等待后端校验连续序号并真正刷入磁盘文件","packet":true,"from":"p013-session","to":"p013-persist"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p013-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>主循环调用方<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p013-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>内存会话账本<br>(Session.log)</span>
+            </div>
+            <div class="flow-actor" id="flow-p013-bus">
+              <div class="flow-actor-icon">📡</div>
+              <span>事件广播通知<br>(session/event)</span>
+            </div>
+            <div class="flow-actor" id="flow-p013-persist">
+              <div class="flow-actor-icon">💾</div>
+              <span>持久化存储后端<br>(JSONL / SQLite)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察热路径内存记账与异步落盘的配合</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          同一份只追加账本如何同时支撑<strong>日常对话、断电恢复与分支克隆</strong>？点击下方切换按钮查看三种场景下的账本形态：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p013-normal', this)">1. 日常记账</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p013-crash', this)">2. 断电恢复</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p013-fork', this)">3. 分支克隆 (Fork)</button>
+          </div>
+          <div class="layer-viewport">
+            <div class="layer" id="layer-p013-normal" style="display:block;padding:var(--space-5);background:var(--color-surface)">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><code class="badge-code">seq: 0 · turn/start</code><span class="badge-desc">开启第 1 回合，登记账本起点</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 1 · user/message</code><span class="badge-desc">记录用户提问：「帮我检查配置端口」</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 2 · assistant/message</code><span class="badge-desc">定格保存大模型完整回复与流式时间戳记录</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 3 · turn/end (completed)</code><span class="badge-desc">正常封口第 1 回合，整轮账目闭环</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p013-crash" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><code class="badge-code">seq: 0..3 · 已完成前缀</code><span class="badge-desc">断电前已落盘的历史事件分毫不损，原样加载</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 4 · turn/start</code><span class="badge-desc">第 2 回合刚启动，电脑突然断电关机，缺少闭合事件</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 5 · turn/end (interrupted)</code><span class="badge-desc">重启恢复时，底座不删 seq 4，直接在末尾补记一行「因中断闭合」分录即可安全续聊</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p013-fork" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><code class="badge-code">seq: 0..3 · 继承父前缀</code><span class="badge-desc">子会话直接复用父会话前 4 条只读事件（inheritedEventCount = 4）</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 4 · session/end-seed</code><span class="badge-desc">盖上「继承种子分界章」（inherited: true），划清父辈历史与自身新工作的边界</span></div>
+                <div class="badge-item"><code class="badge-code">seq: 5 · turn/start</code><span class="badge-desc">子会话从此序号往后独立探索新方案，父会话原账本不受丝毫影响</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行看懂快照入账与连续序号铁律</h2>
+        <p>
+          我们先打开核心包 <code>@deepseek-ai/dsh-session</code> 中的 <code>Session.append</code> 方法。看看它是如何把外部传入的普通对象变成冰封账本记录的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/index.ts · L557–L570</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">append</span>(</span>
+<span class="code-line">    <span class="code-property">type</span>: SessionEventType | <span class="code-keyword">readonly</span> SessionEventInput[],</span>
+<span class="code-line">    <span class="code-property">data</span>?: SessionEventMap[SessionEventType],</span>
+<span class="code-line">    ...<span class="code-property">opts</span>: [<span class="code-property">opts</span>?: SurfaceIntent]</span>
+<span class="code-line">  ): SessionEvent | <span class="code-keyword">readonly</span> SessionEvent[] {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">typeof</span> type !== <span class="code-string">'string'</span>) <span class="code-keyword">return</span> <span class="code-keyword">this</span>.<span class="code-function">#appendEvents</span>(type)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">publicationEntry</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> snapshot = <span class="code-function">snapshotAppend</span>(type, data, opts[<span class="code-number">0</span>], <span class="code-string">`session event "${type}"`</span>)</span>
+<span class="code-line">    <span class="code-comment">// Payload getters can detach the Session while the snapshots are read.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> entry = <span class="code-keyword">this</span>.<span class="code-function">publicationEntry</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> event = <span class="code-function">createAppendEvent</span>(snapshot, <span class="code-function">SessionSeq</span>(<span class="code-keyword">this</span>.log.length))</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">commit</span>(event, entry)</span>
+<span class="code-line">    <span class="code-keyword">return</span> event</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>append</code> 统一入口：既支持单条事件写入，也支持传入数组做原子批量入账。</p>
+              <p class="tl">若首个参数是数组，走私有批量方法 <code>#appendEvents</code>，保证整批校验通过后才一起入账。</p>
+              <p class="tl">第一次调用 <code>publicationEntry()</code>：确认会话已在仓库完成创建公告，且没有发生重入嵌套写入。</p>
+              <p class="tl"><code>snapshotAppend</code>：单遍扫描校验数据必须是纯粹无损的 JSON，同时深拷贝脱离调用方原对象引用。</p>
+              <p class="tl">防御细节：读取外部对象属性时若触发恶意 getter 卸载了会话，第二次 <code>publicationEntry()</code> 会当场拦住。</p>
+              <p class="tl">核心定律：直接用当前日志长度 <code>this.log.length</code> 铸造新事件的 <code>SessionSeq</code>，天然杜绝跳号。</p>
+              <p class="tl"><code>this.commit</code> 把冰封事件推入末尾并通知各路监听插件，最后将落账后的不可变快照返回给调用者。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看持久化契约包 <code>@deepseek-ai/dsh-session-persistence</code> 中的共享门卫函数 <code>assertContiguous</code>。无论是 JSONL 文件后端还是 SQLite 数据库后端，写盘前都必须先过这道连续性关卡：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-persistence/src/storage-contract.ts · L145–L151</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">assertContiguous</span>(<span class="code-property">id</span>: SessionId, <span class="code-property">events</span>: <span class="code-keyword">readonly</span> SessionEvent[], <span class="code-property">cursor</span>: <span class="code-keyword">number</span>): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> [index, event] <span class="code-keyword">of</span> events.<span class="code-function">entries</span>()) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (event.seq !== cursor + index) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">`append seq mismatch for "${id}": expected ${cursor + index} at index ${index}, got ${event.seq}`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收目标会话 <code>id</code>、待落盘的事件批次 <code>events</code>，以及磁盘当前期待的下一行游标 <code>cursor</code>。</p>
+              <p class="tl">按顺序遍历批次里的每一条事件及其批次内偏移 <code>index</code>。</p>
+              <p class="tl">铁面核对：当前事件的 <code>seq</code> 必须精确等于 <code>cursor + index</code>。</p>
+              <p class="tl">一旦出现漏号、重号或乱序，当场抛出带精确位置说明的错误并停止写入，绝不让脏数据污染磁盘账本。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：当场崩溃远胜于悄悄记烂账</h2>
+        <p>
+          细读上面两段源码，你会发现 DeepSeek Harness 在数据入口处极其严苛：哪怕插件不小心往事件里塞了一个 <code>Date</code> 实例或 <code>undefined</code>，<code>Session.append</code> 也会在入账那一毫秒直接报错崩溃，绝不拖延到后台写盘时才暴露问题。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚡</div>
+            <div>
+              <strong>源头快速失败（Fail-Fast at Append Site）</strong>
+              <p>在调用 <code>append</code> 的第一现场报错，堆栈直接指向造出坏数据的插件代码；如果等到几秒后异步刷盘才报错，真正的肇事现场早已消失。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔒</div>
+            <div>
+              <strong>未知必需事件默认拒读（Fail-Closed Vocabulary）</strong>
+              <p>旧版底座遇到新版写入的陌生事件时，除非该事件显式标了 <code>ignorable: true</code>（可安全忽略），否则直接拒绝恢复会话，防止漏读关键上下文导致模型胡言乱语。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 源码找茬挑战：点击下方违反「只追加账本铁律」的那一行代码</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行只是读取已提交事件的快照列表，完全合法安全。">
+              <span class="line-num">1</span><code>const events = session.snapshotEvents()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="找到最后一条用户消息事件用于检查，本身没有破坏不可变性。">
+              <span class="line-num">2</span><code>const lastUser = events.findLast(e =&gt; e.type === 'user/message')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="会话日志中的消息对象已被 deepFreeze 深度冻结，原地修改历史事件既会直接触发 TypeError 崩溃，也违背了只追加账本的唯一事实来源原则；正确做法是通过追加新事件或注册纯消息投影来表达演进。">
+              <span class="line-num">3</span><code>if (lastUser) lastUser.data.content[0].text = '[已脱敏]'</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="触发持久化刷盘检查点是标准操作，再仔细看看上面哪一行试图涂改旧账？">
+              <span class="line-num">4</span><code>await ctx.parallel(scope, 'session/flush', session)</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p013">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="只追加账本从不删除或涂改已落盘事件。遇到崩溃遗留的未闭合回合，恢复流程保留全部历史记录，并在末尾追加一条带 interrupted 原因的 turn/end 闭合事件，既保全了崩溃前证据又让状态机恢复合法。"
+               data-explanation-wrong="回想会计师事务所总账本规矩：严禁擦除或回删已入账条目。保留崩溃前已记录的真实事件，并在日志末尾补记一条标明中断原因的闭合分录，才能兼顾审计完整性与后续对话恢复。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 断电崩溃恢复</span>
+              <p>智能体正在执行第 3 回合时机器突然断电。重启后打开磁盘日志，发现末尾停在 <code>seq: 12 · turn/start (turn: 3)</code>，缺少配对的 <code>turn/end</code>。</p>
+            </div>
+            <h3 class="quiz-question">按照只追加事件溯源原则，恢复流程应该如何处理这条未封口的记录？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把磁盘文件末尾的 seq 12 擦除删掉，假装第 3 回合从未发生过</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>丢弃整份旧会话文件，强制用户从头开启一个空白新会话</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完整保留 seq 0 至 12 的历史事件，在末尾追加 seq 13 的 turn/end（reason 为 interrupted）完成闭合</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="在 Session.append 入口同步完成无损 JSON 校验与深拷贝快照，能确保任何不可序列化数据或动态 getter 副作用在肇事代码调用栈现场立即暴露，并保证内存日志与后续落盘内容 100% 一致。"
+               data-explanation-wrong="如果等到后台异步刷盘才序列化，一旦遇到循环引用或函数字段报错，当时的调用栈早已丢失，而且内存日志里已经混入了无法落盘的脏事件，破坏了唯一事实来源的可靠性。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 性能优化权衡评审</span>
+              <p>一位新同事提议：「为了省掉几微秒 CPU 开销，<code>session.append</code> 先直接把传入的对象引用塞进数组，等稍后异步写磁盘时再检查 JSON 合法性吧。」</p>
+            </div>
+            <h3 class="quiz-question">为什么 DeepSeek Harness 坚决拒绝这个提议？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 JavaScript 数组语法不支持存放普通对象引用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保留外部可变引用会让调用方事后篡改历史，且延迟校验会导致脏事件先混入内存账本、丢失第一报错现场</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 SQLite 数据库每次只能写入固定长度的字符串</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p013')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p013')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

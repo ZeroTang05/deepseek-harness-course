@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 025 讲：活体说明书 core/system-prompt：分段组装与增量更新源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p025" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 025 讲 · 活体说明书 core/system-prompt：分段组装与增量更新源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/system-prompt/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/system-prompt.md</span>
+        </div>
+        <span class="module-number">025</span>
+        <h1 class="module-title">活体说明书 core/system-prompt：分段组装与增量更新源码</h1>
+        <p class="module-subtitle">看系统提示词如何收集各插件贡献的段落，智能判断是追加增量变更还是在压缩后重建头部</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>活页夹笔记本的章节插页与变更修订签</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：活页夹笔记本的章节插页与变更修订签</h2>
+        <p>
+          每次向大模型发起对话，运行底座都要在消息最开头递上一份操作指南，这就是<span class="term" data-definition="系统提示词（System Prompt）是位于对话最顶部的角色与规则指令集，决定了智能体的身份边界、工具使用规范与行为准则。">系统提示词（System Prompt）</span>。在全插件化的 DeepSeek Harness 中，没有任何一个文件能提前写死整份说明书，每个插件都在按需贡献自己的章节。
+        </p>
+        <p>
+          你可以把 <code>core/system-prompt</code> 想象成一本<strong>活页夹笔记本</strong>：终端插件往第 <code>1000</code> 页插一张命令规范，规划插件往第 <code>500</code> 页插一张计划守则。组装器按照页码（<code>order</code>）从小到大排好顺序，并在更近的子智能体作用域中允许局部插页覆盖全局同名插页，这种就近接管机制叫做<span class="term" data-definition="作用域遮蔽（Scope Shadowing）指当子作用域（如特定智能体）注册了与全局同名的配置或提示词段落时，优先采用距离当前智能体最近的定义，卸载后自动显露外层定义。">作用域遮蔽（Scope Shadowing）</span>。
+        </p>
+        <p>
+          更精妙的设计发生在对话中途插件状态变化之时。直接涂改笔记本第 1 页会导致整本历史对话的<span class="term" data-definition="前缀缓存（Prefix Cache）是大模型服务端的一项核心加速计费机制：只要请求开头的消息序列一字未改，模型就能直接复用上次算好的注意力状态，省下高达 80%~90% 的首字延迟与输入开销。">前缀缓存（Prefix Cache）</span>瞬间作废，因此底座平时只在末尾贴上一张轻量的「变更修订签」，等到执行<span class="term" data-definition="上下文压缩（Compaction）指当长对话接近模型窗口上限时，将早期冗长历史提炼为精简摘要并重置上下文基线的维护操作。">上下文压缩（Compaction）</span>时才重印干净的笔记本扉页。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📑</div>
+            <h4 class="pattern-title">章节插页（PromptSection）</h4>
+            <p class="pattern-desc">承载稳定的身份与工具规范，按 <code>order</code> 数值升序拼接，支持 <code>{{variable}}</code> 模板变量替换与卸载退休声明（<code>retirement</code>）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🏷️</div>
+            <h4 class="pattern-title">增量修订签（Append Delta）</h4>
+            <p class="pattern-desc">会话中途新增、修改或卸载某个插件段落时，在对话流后方追加一条增量 <code>system</code> 变更通知，让历史前缀保持原样以 100% 命中模型缓存。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔄</div>
+            <h4 class="pattern-title">扉页重印（Rebuild Head）</h4>
+            <p class="pattern-desc">一旦会话发生上下文压缩，旧缓存基线自然翻篇，<code>systemUpdates</code> 会清空散落的旧修订签，把当前有效段落合并写回头部节点。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">静动分离：不让易变路径污染系统提示词</strong>
+            <p>当前工作目录、沙盒策略和本地端口属于随时可能变动的环境事实。<code>system-prompt</code> 专门提供 <code>PromptContext</code>（动态上下文）通道，把这类易变快照作为独立的用户角色快照按需注入，确保顶部的 <code>PromptSection</code> 稳如磐石。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从插件收集到增量/重建双模决策</h2>
+        <p>
+          每当智能体准备开启新一步推理时，主循环调用 <code>ctx.systemPrompt.assemble()</code> 收集各方贡献，随后在真正向模型发包前调用 <code>assembly.systemUpdates()</code> 生成需要写入会话账本的更新指令。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，追踪一次提示词组装与准入比对的完整旅程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p025-plugins","label":"1. 全局与智能体局部插件通过 section()、context()、tools()、variable() 注册各自贡献"},
+          {"highlight":"flow-p025-assemble","label":"2. assemble() 合并作用域层，按 SECTION_ORDERS 升序排列段落，克隆并排序工具 Schema","packet":true,"from":"p025-plugins","to":"p025-assemble"},
+          {"highlight":"flow-p025-waterfall","label":"3. 触发 system-prompt/assemble 洋葱瀑布流，允许外围插件审阅或变换当前展示文本","packet":true,"from":"p025-assemble","to":"p025-waterfall"},
+          {"highlight":"flow-p025-projection","label":"4. 调用 systemUpdates()，读取 Session Projection 中已提交的段落快照 SectionAdmissions","packet":true,"from":"p025-waterfall","to":"p025-projection"},
+          {"highlight":"flow-p025-session","label":"5. 比对新旧文本：常规变更生成 append 增量消息；压缩后恢复则生成 rebuild 替换指令写入账本！","packet":true,"from":"p025-projection","to":"p025-session"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p025-plugins">
+              <div class="flow-actor-icon">🧩</div>
+              <span>各层插件贡献<br>(Scoped Layers)</span>
+            </div>
+            <div class="flow-actor" id="flow-p025-assemble">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>排序与变量收集<br>(assemble)</span>
+            </div>
+            <div class="flow-actor" id="flow-p025-waterfall">
+              <div class="flow-actor-icon">🌊</div>
+              <span>展示层瀑布流<br>(waterfall)</span>
+            </div>
+            <div class="flow-actor" id="flow-p025-projection">
+              <div class="flow-actor-icon">🔍</div>
+              <span>已提交状态投影<br>(SectionAdmissions)</span>
+            </div>
+            <div class="flow-actor" id="flow-p025-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话账本落盘<br>(Session Surface)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察活页夹如何组装并与历史账本比对</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          上面第 3 步经过了 Cordis 的<span class="term" data-definition="洋葱瀑布流（Waterfall）是一种链式事件拦截模式：每个监听器接收当前数据，处理后必须调用 next() 交给下一棒，从而按序完成协作加工。">洋葱瀑布流（Waterfall）</span>，第 4 步则依赖<span class="term" data-definition="会话投影（Session Projection）是从不可变会话事件流中折叠计算出的实时状态视图（如 systemSections），无需每次重头扫描全部原始事件。">会话投影（Session Projection）</span>记录的已提交文本。切换下方三个标签页，直观查看三种典型时刻账本里的真实写入差异：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p025-init', this)">场景 A：会话首轮建档</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p025-delta', this)">场景 B：中途插件变更（增量）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p025-rebuild', this)">场景 C：压缩后恢复（重建）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p025-init" style="display: block">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>投影状态：<code>sections: []</code>, <code>needsRebuild: false</code></strong>
+                    <p>新会话尚未提交过任何系统段落，所有非空活跃插页都被识别为首次新增。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>落盘动作：<code>surfaceOp: 'append'</code>（预留并填充头部系统节点）</strong>
+                    <p>即使当前没有任何文字指令，首轮也会写入一条空的 <code>system/message</code> 占住头部槽位（<code>head</code>），方便日后重建时原位替换。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p025-delta" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>投影状态：发现 <code>plan:policy</code> 文本更新、<code>tool:mcp</code> 已卸载无存活注册</strong>
+                    <p>未修改的 20 个基础工具段落与已提交快照完全一致，直接跳过不重复输出。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>落盘动作：<code>surfaceOp: 'append'</code>（仅追加变更差集与修订说明）</strong>
+                    <p>在当前对话末尾追加一条只含变更项的 <code>system/message</code>，自动附上 <code>The following replaces the earlier instructions...</code> 或退休声明，前序几十轮历史前缀纹丝不动。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p025-rebuild" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>投影状态：收到 <code>compaction/summary</code> 事件，<code>needsRebuild</code> 置为 <code>true</code></strong>
+                    <p>上下文压缩改写了历史消息序列，散落在中间的修订签已经失去参照上下文，需要做一次干净的大扫除。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>落盘动作：<code>kind: 'rebuild'</code>（先清空后续增量节点，最后原位替换 <code>head</code>）</strong>
+                    <p>把之前追加的零散修订节点逐个替换为空内容，最后将全量活跃段落带 <code>reset: true</code> 写回第 1 个系统节点，<code>needsRebuild</code> 随即清零。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：点击上方三个场景按钮，对比 <code>systemUpdates()</code> 在不同会话生命周期阶段的精确写盘策略。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：读懂准入比对与崩溃安全的头部重建</h2>
+        <p>
+          我们先打开 <code>admission.ts</code>，看核心函数 <code>assembleSystemAdmission</code> 如何根据会话投影状态 <code>state</code> 与本次捕获的段落列表 <code>sections</code> 做出顶层分流决策：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/system-prompt/src/admission.ts · L87–L100</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">assembleSystemAdmission</span>(</span>
+<span class="code-line">  state: SectionAdmissions,</span>
+<span class="code-line">  sections: <span class="code-keyword">readonly</span> RenderedSection[],</span>
+<span class="code-line">): SystemAdmission {</span>
+<span class="code-line">  <span class="code-keyword">const</span> previous = <span class="code-keyword">new</span> <span class="code-function">Map</span>(state.sections.<span class="code-function">map</span>(section =&gt; [section.name, section]))</span>
+<span class="code-line">  <span class="code-keyword">const</span> eligibleSections = sections.<span class="code-function">filter</span>(section =&gt; section.kind !== <span class="code-string">'retired'</span> || previous.<span class="code-function">has</span>(section.name))</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">const</span> complete = sections.<span class="code-function">some</span>(section =&gt; section.complete)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (state.needsRebuild) {</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'rebuild'</span>, <span class="code-property">message</span>: <span class="code-function">rebuildSystemPrompt</span>(previous, eligibleSections, complete) }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">if</span> (complete !== state.complete) {</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'append'</span>, <span class="code-property">messages</span>: [<span class="code-function">replaceSystemPrompt</span>(state, sections, eligibleSections)] }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明纯函数 <code>assembleSystemAdmission</code>，输入已提交状态与本次渲染好的段落数组，返回准入动作。</p>
+              <p class="tl">把当前会话已经提交生效的旧段落按名称建好 <code>previous</code> 哈希表，方便 O(1) 查重比对。</p>
+              <p class="tl">过滤出有资格参与比对的段落：已卸载（<code>'retired'</code>）的插件只有在这个会话曾经见过它时，才需要发退休通知。</p>
+              <p class="tl">检查是否存在标记了 <code>complete: true</code>（独占完整提示词模式）的特殊段落。</p>
+              <p class="tl">第一优先级分支：只要 <code>state.needsRebuild</code> 为真（例如刚做完上下文压缩），立即走 <code>'rebuild'</code> 分支重铸干净的全量提示词。</p>
+              <p class="tl">第二优先级分支：进出 <code>complete</code> 独占模式时，走 <code>'append'</code> 追加整篇接管声明（带 <code>reset: true</code> 覆盖前文指令，同时保留旧消息物理位置不破坏缓存）。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接下来看 <code>index.ts</code> 末尾最精妙的一段工程实现：当收到 <code>rebuild</code> 指令时，<code>systemUpdates</code> 如何安排多条替换操作的落盘先后顺序？
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/system-prompt/src/index.ts · L848–L861</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> [head, ...additions] = session.surface.systemNodes</span>
+<span class="code-line">    <span class="code-keyword">const</span> updates: SystemUpdate[] = []</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> { seq, isEmpty } <span class="code-keyword">of</span> additions) {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (isEmpty) <span class="code-keyword">continue</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> message = <span class="code-function">createMessage</span>({</span>
+<span class="code-line">        <span class="code-property">role</span>: <span class="code-string">'system'</span>, <span class="code-property">content</span>: [], <span class="code-property">source</span>: { <span class="code-property">kind</span>: <span class="code-string">'system-prompt'</span>, <span class="code-property">sections</span>: [] },</span>
+<span class="code-line">      })</span>
+<span class="code-line">      updates.<span class="code-function">push</span>({ message, <span class="code-property">intent</span>: { <span class="code-property">surfaceOp</span>: { <span class="code-property">op</span>: <span class="code-string">'replace'</span>, <span class="code-property">startSeq</span>: seq, <span class="code-property">endSeq</span>: seq }, <span class="code-property">sourceEventSeqs</span>: [seq] } })</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-comment">// A head reset completes recovery; write it last so interrupted cleanup stays pending.</span></span>
+<span class="code-line">    updates.<span class="code-function">push</span>({ <span class="code-property">message</span>: admission.message, <span class="code-property">intent</span>: head === <span class="code-keyword">undefined</span></span>
+<span class="code-line">      ? { <span class="code-property">surfaceOp</span>: <span class="code-string">'append'</span> }</span>
+<span class="code-line">      : { <span class="code-property">surfaceOp</span>: { <span class="code-property">op</span>: <span class="code-string">'replace'</span>, <span class="code-property">startSeq</span>: head.seq, <span class="code-property">endSeq</span>: head.seq }, <span class="code-property">sourceEventSeqs</span>: [head.seq] } })</span>
+<span class="code-line">    <span class="code-keyword">return</span> updates</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">从会话表面视图解构出第 1 个系统节点 <code>head</code>（扉页）以及后续散落的所有增量修订节点 <code>additions</code>。</p>
+              <p class="tl">准备一个按顺序执行的写盘指令数组 <code>updates</code>。</p>
+              <p class="tl">遍历每一个后续增量节点，如果它本来就是空的（<code>isEmpty</code>）就直接跳过，省去无意义的磁盘写入。</p>
+              <p class="tl">构造一条内容为空数组 <code>[]</code> 的占位系统消息，准备用来擦除旧修订签的残余文字。</p>
+              <p class="tl">生成针对该节点序号 <code>seq</code> 的原位替换指令（<code>op: 'replace'</code>），先把散落在后面的旧修订签逐一清空。</p>
+              <p class="tl"><strong>点睛注释</strong>：头部重置标志着恢复正式收官，特意放到最后一步写入！万一清理中途进程崩溃，<code>needsRebuild</code> 依然保持为 <code>true</code>，重启后能接着清理干净。</p>
+              <p class="tl">将携带 <code>reset: true</code> 的全新完整提示词写入 <code>head</code> 节点（若历史无头部则追加），返回整批更新供主循环落盘。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：缓存经济学与幂等自愈</h2>
+        <p>
+          为什么 DeepSeek Harness 愿意花几百行代码精细管理一段提示词字符串的增删改？因为在真实的编程智能体运行中，单次任务往往连续循环三五十步，系统提示词与工具定义动辄上万 Token（词元）。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">💰</div>
+            <div>
+              <strong>守护前缀缓存就是守护速度与成本</strong>
+              <p>每次把所有段落按固定数字 <code>SECTION_ORDERS</code> 严格排序，并将中途变更转为尾部增量追加，使得长会话每一轮都能稳定命中云端模型的 KV 缓存，响应速度提升数倍。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧬</div>
+            <div>
+              <strong>模型所见必有账本存证（Model-Visible ⟺ Logged）</strong>
+              <p>提示词组装绝不在发网络请求的那一刻偷偷拼接临时字符串，每一句模型读到的系统指令都作为 <code>system/message</code> 记入 <code>Session</code>，保证离线回放和问题复盘分毫不差。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">插件开发实战指南：选对你的信息挂载槽</strong>
+            <p>写固定工具用法或角色纪律，注册 <code>ctx.systemPrompt.section()</code>；写随命令切换的工作目录、动态端口或审批状态，注册 <code>ctx.systemPrompt.context()</code>；需要在多段提示词里共享模型名或供应商名，注册 <code>ctx.systemPrompt.variable()</code>。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p025">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="p025-q1-b"
+               data-explanation-right="经常变动的环境状态放入 PromptContext，会在保留历史之后以动态上下文快照按需挂载，既让模型获知最新分支状态，又完整保住了顶部系统提示词与前序对话的前缀缓存！"
+               data-explanation-wrong="如果把每分钟都在变化的 Git 状态塞进顶部固定的 PromptSection，每次变动都会产生新的系统修订消息甚至破坏缓存稳定性；经常变化的环境事实应当注册到专为动态运行态设计的 PromptContext。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 缓存友好型插件设计</span>
+              <p>你正在为团队开发一个 Git 状态感知插件，希望让智能体在每一步推理时都能看到「当前分支名与未提交修改文件数」，而这些数字在智能体改代码的过程中每分钟都在变化。</p>
+            </div>
+            <h3 class="quiz-question">为了兼顾信息实时性与大模型前缀缓存命中率，你应该通过哪个接口贡献这段信息？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p025-q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>注册为排在最顶部的 <code>ctx.systemPrompt.section({ order: -2000, ... })</code>，每次变动直接重写系统人设</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p025-q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>注册为动态上下文 <code>ctx.systemPrompt.context(...)</code>，仅在内容实际变化时在保留历史后追加快照</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p025-q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次变动都主动触发一次全量上下文压缩（Compaction），强行重印头部</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="p025-q2-c"
+               data-explanation-right="在 projection.ts 中，只有带 reset: true 的消息才会把 needsRebuild 重新置为 false。先擦除后续增量节点、最后一步才写入带 reset: true 的 head 节点，保证了断电中断时 needsRebuild 依然为 true，重启后能完整重做未完成的清理！"
+               data-explanation-wrong="回看 index.ts 第 857 行的源码注释：带有 reset: true 的头部写入会把投影中的 needsRebuild 标记翻回 false。如果先写头部再清尾部，一旦中途断电，重启后系统会误以为清理已经完成，导致旧修订签永远残留！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 崩溃恢复顺序推理</span>
+              <p>审查 <code>packages/core/system-prompt/src/index.ts</code> 的 <code>rebuild</code> 分支时，同事提议把代码改成「先更新第 1 个 <code>head</code> 系统节点（带 <code>reset: true</code>），再去循环清空后面的 <code>additions</code> 增量节点」，觉得这样读起来更顺眼。</p>
+            </div>
+            <h3 class="quiz-question">为什么你必须拒绝这个改动，坚持把更新 <code>head</code> 放在数组的最后一步？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p025-q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 JavaScript 数组不允许把对象放在第一个元素位置</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p025-q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只是作者个人的代码排版习惯，调换顺序对行为没有任何影响</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p025-q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为写入带 <code>reset: true</code> 的 <code>head</code> 会清除 <code>needsRebuild</code> 待恢复标志；放在最后一步才能保证中途断电重启后继续清完残留的增量节点</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p025')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p025')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 025 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p024.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 024 讲</span>
+        <span class="tb-pager-title">会话分叉（Fork）与前缀落盘：在任意回合克隆平行实验分支</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p026.html">
+        <span class="tb-pager-dir">下一讲 · 第 026 讲 →</span>
+        <span class="tb-pager-title">工具注册表与快照 ToolStep：为什么单步内绝不中途换工具？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 025 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

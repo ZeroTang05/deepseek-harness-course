@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 089 讲：进程外 TypeScript SDK：JSON-RPC 双向协议与子进程生命周期托管 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p089" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 089 讲 · 进程外 TypeScript SDK：JSON-RPC 双向协议与子进程生命周期托管</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 15 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/sdk/protocol/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/sdk/server/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/sdk/client/src</span>
+        </div>
+        <span class="module-number">089</span>
+        <h1 class="module-title">进程外 TypeScript SDK：JSON-RPC 双向协议与子进程生命周期托管</h1>
+        <p class="module-subtitle">为什么官方 SDK 选择拉起独立 dsh 子进程而非进程内裸挂插件？精读 packages/sdk 协议、服务端与客户端</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>通过标准防爆潜望镜与对讲管操控隔壁隔离舱里的反应堆</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：防爆潜望镜与对讲管操控隔壁反应堆</h2>
+        <p>
+          当你的业务系统想用 TypeScript 代码集成 DeepSeek Harness 时，直觉上最容易想到的做法是直接 <code>import</code> 一堆内部插件塞进自己的后端进程。然而一旦智能体执行重负载任务、切换工作目录或触发插件生命周期卸载，宿主业务进程的内存、环境变量与未捕获异常就会被一锅端。
+        </p>
+        <p>
+          因此官方 <code>packages/sdk</code> 选择了<strong>进程外（Out-of-Process）隔离架构</strong>：就像<strong>通过标准防爆潜望镜与对讲管操控隔壁隔离舱里的核反应堆</strong>。你的业务代码只握着轻巧的遥控手柄，真正的智能体引擎运行在独立的 <code>dsh --profile sdk</code> 子进程中，双方通过 <span class="term" data-definition="JSON-RPC 2.0 是一种轻量级的远程过程调用协议：用纯 JSON 对象表达请求（带 id 和 method）、响应（只带 id）和单向通知（只带 method），语言无关且结构极度清晰。">JSON-RPC 2.0</span> 双向对讲管交换指令。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📐</div>
+            <h4 class="pattern-title">协议契约包（sdk/protocol）</h4>
+            <p class="pattern-desc">定义通信线上的标准 JSON 数据结构与基于 <span class="term" data-definition="NDJSON（Newline-Delimited JSON，换行分隔 JSON）：每条完整的 JSON 消息压缩为单行并以换行符 \n 结尾，接收方只需按行切分即可高速流式解析，无需复杂的长度前缀头。">换行分隔流（NDJSON）</span> 的双向传输层 <code>JsonRpcLineTransport</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚛️</div>
+            <h4 class="pattern-title">舱内服务端（sdk/server）</h4>
+            <p class="pattern-desc">作为普通 Cordis 插件挂载在 <code>dsh</code> 子进程内，独占 <span class="term" data-definition="stdio（Standard Input/Output，标准输入输出流）：每个操作系统进程天生自带的字节管道，stdin 接收外部输入，stdout 输出纯协议数据帧，stderr 单独输出诊断日志。">stdio 标准输入输出</span>，驱动会话、落盘附件并反向发起审批与提问。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎛️</div>
+            <h4 class="pattern-title">舱外客户端（sdk/client）</h4>
+            <p class="pattern-desc">运行在宿主业务进程中，严格校验同版本 <code>dsh</code> 可执行入口，惰性拉起子进程，并通过三级关停阶梯确保子进程干净回收。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔭</div>
+          <div class="callout-content">
+            <strong class="callout-title">对讲管是真正「双向」的！</strong>
+            <p>很多初学者以为只有客户端能向服务端发请求；在 DSH SDK 中，当智能体运行到一半需要向人类提问（<code>user-question/ask</code>）或申请危险工具审批（<code>approval/request</code>）时，子进程会反过来向宿主客户端发起带 <code>id</code> 的请求并挂起等待回答。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从惰性点火、反向提问到三级优雅熄火</h2>
+        <p>
+          当你写下 <code>await using harness = new DeepSeekHarness()</code> 并发起第一次提问时，客户端与隔离舱子进程之间会依次经历<strong>同版本核验、就绪握手、双向会话流与受控回收</strong>四个阶段。点击下方群聊剧场的「下一条消息」，旁听四个核心角色的实时协作：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p089">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="client" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">客</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">HarnessClient（舱外客户端）</span>
+                <p>首次调用 <code>start()</code>！我先核对 <code>@deepseek-ai/dsh</code> 版本号与我完全一致，再把相对路径 <code>cwd</code> 转为绝对路径防止二次拼接，现在拉起子进程并发送 <code>initialize</code> 握手帧！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="server" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">服</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">sdk-jsonrpc-server（舱内服务端）</span>
+                <p>收到 <code>initialize</code>！别急，我先执行 <code>await ctx.get('loader')?.await()</code> 等整棵插件树全部加载稳当，再给你回复 <code>serverInfo</code> 就绪凭据。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="transport" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">管</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">JsonRpcLineTransport（按行分流器）</span>
+                <p>对话跑起来啦！我按换行符 <code>\n</code> 逐帧拆包：只带 <code>method</code> 的 <code>session.event</code> 直接广播给订阅队列；同时带 <code>id</code> 和 <code>method</code> 的 <code>user-question/ask</code> 是舱内发来的反向提问，立刻交给宿主回调作答！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="dispose" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">停</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">disposeRuntimeProcess（三级关停器）</span>
+                <p>任务结束准备收工！第 1 级先关 <code>stdin</code> 发 EOF 让子进程主动把会话日志刷盘退出；超时未退在类 Unix 系统升级第 2 级 <code>SIGTERM</code>；仍卡死则启动第 3 级 <code>SIGKILL</code> 强杀兜底，绝不留僵尸进程！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p089-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条消息</button>
+            <button type="button" class="btn chat-all-btn">自动播放</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          切换下方三个视图标签，对比 <code>packages/sdk</code> 三大子包各自守护的关键工程契约：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p089-proto', this)">1. 协议分流（protocol）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p089-srv', this)">2. 舱内守则（server）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p089-cli', this)">3. 舱外托管（client）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p089-proto" style="display:block">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">id + method</span>
+                  <span class="badge-desc"><strong>双向请求帧（Request）</strong>：要求对端执行处理函数并回传同 <code>id</code> 的 <code>result</code> 或 <code>error</code>；支持传入 <span class="term" data-definition="AbortSignal 是 JavaScript 标准取消信号对象：调用方触发 abort 后，传输层会立即从挂起等待表 pending 中移除该请求，防止永远等不到回复的请求造成内存泄漏。">AbortSignal</span> 即时注销挂起槽位。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">仅含 id</span>
+                  <span class="badge-desc"><strong>响应帧（Response）</strong>：在 <code>pending</code> 映射表中按 <code>id</code> 唤醒等待中的 Promise；若含 <code>error</code> 字段则包装为保留错误码的 <code>JsonRpcResponseError</code>。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">仅含 method</span>
+                  <span class="badge-desc"><strong>单向通知帧（Notification）</strong>：如 <code>session.event</code>、<code>subagent.started</code>，无需回复确认，实时推送运行态事件流。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p089-srv" style="display:none">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">Stdout 纯净铁律</span>
+                  <span class="badge-desc">子进程的 <code>process.stdout</code> 100% 留给 JSON-RPC 协议帧，整棵插件树严禁挂载向标准输出打印普通文本的日志器，所有诊断日志统一走 <code>stderr</code>。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">Loader 就绪屏障</span>
+                  <span class="badge-desc">收到 <code>initialize</code> 时必须等待 <code>ctx.get('loader')?.await()</code>，防止异步兄弟插件尚未挂载完就提前放行首条提问。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">根上下文排空</span>
+                  <span class="badge-desc">收到 <code>shutdown</code> 后先用空写入屏障 <code>transport.flush()</code> 确保响应字节发完，再完整销毁 <code>rootFiber</code> 刷盘持久化数据后退出 <code>0</code>。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p089-cli" style="display:none">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">同版本强校验</span>
+                  <span class="badge-desc"><code>resolveDshBinFromManifests</code> 强制对比客户端与 <code>@deepseek-ai/dsh</code> 的 <code>package.json</code> 版本，杜绝跨版本协议漂移。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">Stderr 遗言保留</span>
+                  <span class="badge-desc">客户端环形缓存最近 <code>400</code> 行子进程 <code>stderr</code> 输出；一旦子进程意外暴毙，抛出的 <code>TransportClosedError</code> 会自动附上退出码与崩溃尾部日志。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">AsyncDisposable</span>
+                  <span class="badge-desc">高层 <code>DeepSeekHarness</code> 类原生实现 <span class="term" data-definition="AsyncDisposable 是 TypeScript / ES2023 资源自动管理协议（Symbol.asyncDispose）：配合 await using 语法，无论代码块正常结束还是中途抛错，离开作用域时都会自动异步调用 close() 回收子进程。">AsyncDisposable</span>，支持 <code>await using</code> 离开作用域自动回收子进程。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：双向帧分流、就绪门闩与三级关停梯</h2>
+        <p>
+          先看 <code>packages/sdk/protocol/src/transport.ts</code> 中最精妙的 14 行分流代码。每一行 JSON 解析完毕后，仅凭 <code>id</code> 与 <code>method</code> 两个字段的组合即可完成双向请求、响应与通知的三路路由：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/sdk/protocol/src/transport.ts · L217–L230</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> id = frame.id</span>
+<span class="code-line">    <span class="code-keyword">const</span> method = frame.method</span>
+<span class="code-line">    <span class="code-keyword">if</span> ((<span class="code-keyword">typeof</span> id === <span class="code-string">'string'</span> || <span class="code-keyword">typeof</span> id === <span class="code-string">'number'</span>) &amp;&amp; <span class="code-keyword">typeof</span> method === <span class="code-string">'string'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">handleIncomingRequest</span>(id, method, <span class="code-function">objectParams</span>(frame.params))</span>
+<span class="code-line">      <span class="code-keyword">return</span></span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">typeof</span> id === <span class="code-string">'string'</span> || <span class="code-keyword">typeof</span> id === <span class="code-string">'number'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-function">handleIncomingResponse</span>(id, frame)</span>
+<span class="code-line">      <span class="code-keyword">return</span></span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">typeof</span> method === <span class="code-string">'string'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-function">notificationHandler</span>?.(method, <span class="code-function">objectParams</span>(frame.params))</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">读取帧上的 <code>id</code>（挂号单编号）。</p>
+              <p class="tl">读取帧上的 <code>method</code>（要调用的方法名或事件名）。</p>
+              <p class="tl">第一路判定：既有合法 <code>id</code> 又有字符串 <code>method</code>，说明对端发来了一笔需要回执的请求。</p>
+              <p class="tl">将参数归一化为普通对象后交给 <code>handleIncomingRequest</code> 执行，完成后自动回写同 <code>id</code> 结果帧。</p>
+              <p class="tl">请求处理完毕直接返回。</p>
+              <p class="tl">结束第一路分支（客户端与服务端共用同一套类，因此天然支持服务端反向请求客户端）。</p>
+              <p class="tl">第二路判定：只有 <code>id</code>、没有 <code>method</code>，说明这是我方之前所发请求的回执响应。</p>
+              <p class="tl">去 <code>pending</code> 等待表里找到对应 <code>id</code> 的 Promise 并兑现结果或拒绝错误。</p>
+              <p class="tl">响应对号入座完毕后返回。</p>
+              <p class="tl">结束第二路分支。</p>
+              <p class="tl">第三路判定：只有 <code>method</code>、没有 <code>id</code>，说明这是单向事件通知。</p>
+              <p class="tl">直接投递给已注册的通知监听器（未注册监听器则安全丢弃）。</p>
+              <p class="tl">结束第三路分支。</p>
+              <p class="tl">结束单行帧分发函数 <code>handleLine</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/sdk/server/src/index.ts</code> 对 <code>initialize</code> 与 <code>shutdown</code> 两个关键生命周期节点的把控，以及 <code>packages/sdk/client/src/dispose.ts</code> 的三级子进程回收阶梯：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/sdk/server/src/index.ts · L97–L106</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (method === <span class="code-string">'initialize'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">await</span> ctx.<span class="code-function">get</span>(<span class="code-string">'loader'</span>)?.<span class="code-function">await</span>()</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> server.<span class="code-function">handleRequest</span>(method, params)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (method === <span class="code-string">'shutdown'</span>) {</span>
+<span class="code-line">      <span class="code-comment">// Run after the handler result is written; the task then flushes, disposes, and exits.</span></span>
+<span class="code-line">      <span class="code-function">setImmediate</span>(() =&gt; { <span class="code-keyword">void</span> <span class="code-function">disposeAndExit</span>() })</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> result</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">拦截握手起点 <code>initialize</code> 请求。</p>
+              <p class="tl">等待 Cordis <code>loader</code> 把同树所有异步兄弟插件彻底挂载稳定，把好对外服务就绪关。</p>
+              <p class="tl">结束就绪屏障。</p>
+              <p class="tl">委托核心业务类 <code>HarnessSdkJsonRpcServer</code> 处理具体方法。</p>
+              <p class="tl">拦截优雅关机指令 <code>shutdown</code>。</p>
+              <p class="tl">注释点明时序玄机：必须先让外层传输器把 <code>shutdown</code> 的成功回执写进管道，随后才能拆毁进程。</p>
+              <p class="tl">用 <code>setImmediate</code> 排入下一轮事件循环执行刷空管道、卸载根上下文并退出进程。</p>
+              <p class="tl">结束关机钩子。</p>
+              <p class="tl">把返回值交给传输层立即序列化写出。</p>
+              <p class="tl">结束 <code>transport.onRequest</code> 注册。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/sdk/client/src/dispose.ts · L88–L99</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">if</span> (child.exitCode !== <span class="code-keyword">null</span> || child.signalCode !== <span class="code-keyword">null</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-comment">// 1. Close stdin and allow cooperative teardown and durable-state flush.</span></span>
+<span class="code-line">  child.stdin?.<span class="code-function">end</span>()</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-keyword">await</span> <span class="code-function">exitsWithin</span>(child, graces.disposeEofGraceMs)) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-comment">// 2. POSIX gets a catchable graceful signal; Windows signals all force-terminate.</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (platform !== <span class="code-string">'win32'</span>) {</span>
+<span class="code-line">    child.<span class="code-function">kill</span>(<span class="code-string">'SIGTERM'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">await</span> <span class="code-function">exitsWithin</span>(child, graces.disposeGraceMs)) <span class="code-keyword">return</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-comment">// 3. Force-kill and await a bounded exit edge.</span></span>
+<span class="code-line">  <span class="code-keyword">await</span> <span class="code-function">forceTerminateWithin</span>(child, graces.disposeGraceMs)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">若子进程已有退出码或信号码（已经退出），直接返回无需重复清理。</p>
+              <p class="tl">第一级协作式关停：给子进程留出把未写完的会话事件刷入磁盘的时间。</p>
+              <p class="tl">关闭子进程标准输入流（触发 <span class="term" data-definition="EOF（End Of File，流结束标志）：关闭管道写入端后，读取端会收到流结束事件，DSH 的命令行启动器监听到 stdin EOF 会自动触发优雅卸载。">EOF</span>），通知对端客户端已离场。</p>
+              <p class="tl">在宽限窗口内等到子进程自然退出则大功告成（内部定时器均调用 <code>.unref()</code> 不拖住父进程退出）。</p>
+              <p class="tl">第二级信号关停：区分操作系统差异——Windows 下 Node 的信号都会直接强杀进程。</p>
+              <p class="tl">在 macOS / Linux 等类 Unix 平台上进入温和信号阶段。</p>
+              <p class="tl">发送可捕获的 <code>SIGTERM</code> 终止信号。</p>
+              <p class="tl">在宽限时间内确认退出即返回。</p>
+              <p class="tl">结束类 Unix 分支。</p>
+              <p class="tl">第三级强制兜底：应对死锁或顽固子孙句柄。</p>
+              <p class="tl">调用 <code>forceTerminateWithin</code> 发送 <code>SIGKILL</code> 并严格等待退出确认，若连强杀都超时则抛出明确错误绝不静默放行。</p>
+              <p class="tl">结束 <code>disposeRuntimeProcess</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：为什么禁止进程内裸挂插件做应用启动入口？</h2>
+        <p>
+          在 DSH 的架构宪章（<code>docs/architecture.md</code>）中有一条著名的铁律：所有受支持的 Node 应用统一通过 <code>dsh --profile &lt;name&gt;</code> 启动，仓库甚至专门写了 <code>verify-application-entrypoints</code> 门禁脚本来拦截绕过 <code>dsh</code> 的私自启动路径。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🛡️</div>
+            <div>
+              <strong>故障爆炸半径彻底隔离（Blast Radius Isolation）</strong>
+              <p>智能体经常执行长耗时终端构建、加载原生插件或切换工作区。放进独立子进程后，单个实例的崩溃、内存峰值或句柄泄漏都被关在隔离舱内，宿主 Web 网关或自动化调度器毫发无损。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🌍</div>
+            <div>
+              <strong>一套运行时服务所有语言（Single Runtime, Multi-Language SDKs）</strong>
+              <p>正因为把协议定在进程间的 JSON-RPC stdio 上，TypeScript SDK 与下一章要读到的 Python SDK 驱动的是完完全全同一个 <code>dsh</code> 服务端实现，天然消除了两套语言各自维护智能体循环的分叉成本。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">定制 SDK 画像时的头号禁忌：污染标准输出（Stdout）</strong>
+            <p>当你通过 <code>patches</code> 为 SDK 注入自定义插件时，切记不要在插件里写 <code>console.log('调试信息')</code>！<code>console.log</code> 会往 <code>stdout</code> 写入非 JSON 文本，干扰 JSON-RPC 帧管道；调试与运行日志请统一使用 <code>ctx.logger</code> 或 <code>console.error</code> 走 <code>stderr</code>。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p089">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="DeepSeekHarness.start() 在握手失败时会先调用 clientInstance.close() 确认旧子进程彻底退出，随后自动替换为一个全新的客户端实例；倘若连清理都失败证明旧进程仍失控存活，则抛出包含双错误原因的 AggregateError 并拒绝盲目再拉起新进程。"
+               data-explanation-wrong="查看 packages/sdk/client/src/api.ts 的 start() 设计：DSH 绝不会在未确认旧进程已退出的情况下盲目并排拉起第二个孤儿进程；它会先执行清理回收，清理成功后换上新实例供后续重试，清理也失败则用 AggregateError 完整暴露两处故障。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 握手超时与异常恢复</span>
+              <p>你在后端服务里创建了一个 <code>DeepSeekHarness</code> 实例。第一次调用 <code>start()</code> 时，由于磁盘极端繁忙导致 <code>initialize</code> 握手超时抛错。几秒后磁盘恢复正常，业务代码再次调用同一个实例的 <code>start()</code>。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>DeepSeekHarness</code> 内部会按什么契约处理这两次调用之间的状态？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不管第一次拉起的子进程死活，直接再拉起第二个子进程叠在一起跑</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>首次失败时先通过三级关停阶梯确认旧子进程彻底退出，清理成功后换上全新的底层客户端供第二次重试；若连清理都失败则抛出 AggregateError 拒绝并排盲启</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>永久缓存第一次的失败结果，除非重启整个宿主服务器否则永远无法恢复</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="在 stdio 管道上运行 JSON-RPC 时，stdout 是专用的协议帧通道。任何第三方插件如果使用 console.log 向 stdout 输出非协议内容或破坏帧边界，都会破坏协议纯净性；日志必须走 stderr（如 console.error 或绑定 stderr 的 logger）。"
+               data-explanation-wrong="回想一下 sdk-jsonrpc-server 顶部的核心契约：Stdout belongs exclusively to JSON-RPC！向 stdout 打印任何非协议日志都会与 JSON-RPC 帧混杂在同一根管道里，所有人类可读日志都必须改走 stderr。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 自定义插件接入排障</span>
+              <p>团队通过 <code>patches</code> 给 SDK 子进程挂载了一个内部监控插件，插件作者在每次工具调用前后写了多条 <code>console.log('[Monitor] status=', obj)</code>。上线后偶发协议解析异常与响应丢失。</p>
+            </div>
+            <h3 class="quiz-question">导致这一线上故障的根本原因与修复方案是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>console.log 把普通文本写进了 JSON-RPC 独占的 stdout 协议管道，应改为使用 ctx.logger 或输出到 stderr</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>JSON-RPC 协议规定子进程不允许挂载任何自定义插件，必须删掉 patches 参数</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>Node.js 的子进程管道一次最多只能传输 10 条消息，超过就会自动断开</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p089')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p089')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 089 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p088.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 088 讲</span>
+        <span class="tb-pager-title">Electron 桌面应用 apps/desktop：内置运行时隔离与 Node IPC 握手</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p090.html">
+        <span class="tb-pager-dir">下一讲 · 第 090 讲 →</span>
+        <span class="tb-pager-title">极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 15 章 · 第 089 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

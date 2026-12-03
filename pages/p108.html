@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 108 讲：无密钥确定性回放测试（Keyless Snapshot Replay）：驯服随机的 AI 测试 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p108" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 108 讲 · 无密钥确定性回放测试（Keyless Snapshot Replay）：驯服随机的 AI 测试</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 18 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/test-support/session-snapshot/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/test-support/llm-replay/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/testing.md</span>
+        </div>
+        <span class="module-number">108</span>
+        <h1 class="module-title">无密钥确定性回放测试（Keyless Snapshot Replay）：驯服随机的 AI 测试</h1>
+        <p class="module-subtitle">不需要 API Key、不花一分钱、毫秒级重放真实会话并比对模型输入与终端输出——精读快照测试底座</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>风洞实验室里可精确复现每一阵历史飓风参数的气流发生器</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：航空风洞实验室里的数控飓风发生器</h2>
+        <p>
+          飞机设计师每次微调一片机翼弧度，能把真飞机开进太平洋等一场真实台风来检验受力吗？既昂贵危险，两场台风的风速还永远对不齐。航空工业的答案是建造<strong>数控风洞实验室</strong>：把真实飓风的每一毫秒气压、风速与湍流脉动录成数字磁带，随时在地面实验室里一分钱油费不花、分毫不差地重吹一万遍。
+        </p>
+        <p>
+          测试 AI 智能体同样面临「真调大模型慢且随机、手写假工具又测不出真装配故障」的两难困境。DeepSeek Harness 用 <span class="term" data-definition="无密钥确定性快照回放（Keyless Snapshot Replay）：通过 pnpm run test:snapshot 运行的端到端测试层，无需 API Key 即可将录制好的历史模型流切片注入真实 dsh 进程，毫秒级检验完整系统行为。">无密钥确定性回放（Keyless Snapshot Replay）</span> 搭建起了自己的智能体风洞。
+        </p>
+        <p>
+          在这座风洞里，只有最外层的云端大模型响应被替换成了确定性录像机 <span class="term" data-definition="dsh-llm-replay（模型流回放适配器）：从已录制的会话日志（session.vN.jsonl）中自动派生每次模型调用的流式 Chunk 剧本，并在回放时按调用顺序精准喂给智能体主循环。">dsh-llm-replay</span>；下游的 <code>dsh</code> 启动器、Profile 配置叠装、主循环、权限守卫、沙盒与本地磁盘读写<strong>百分百运行真实生产代码</strong>！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔑</div>
+            <h4 class="pattern-title">零密钥、零账单、毫秒级</h4>
+            <p class="pattern-desc">外部开源贡献者与无密钥 CI 节点无需配置任何 <code>DEEPSEEK_API_KEY</code>，几秒内即可重放上百个复杂多轮工具调用与子智能体协作场景。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📋</div>
+            <h4 class="pattern-title">场景清单精确制导</h4>
+            <p class="pattern-desc">每个快照目录由一份 <span class="term" data-definition="snapshot.yml（快照场景清单）：声明被测运行形态（headless/sdk/acp/web）、权限预设、提示词与 Schema 归属、异常覆盖剧本以及预期工作区状态的元数据契约。">snapshot.yml</span> 统领，明确锁定被测 Profile、沙盒权限预设与跨代际格式迁移要求。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🌍</div>
+            <h4 class="pattern-title">核验真实磁盘世界</h4>
+            <p class="pattern-desc">凡涉及修改文件的场景，回放结束后会逐字节比对独立维护的 <span class="term" data-definition="workspace.expected/（预期世界状态目录）：存放工具执行完毕后工作区应当呈现的完整目标文件、软链接与空目录快照；录制与刷新命令绝不自动覆写它，确保人工确认最终物理结果。">workspace.expected/</span> 目录树，杜绝轻信智能体的口头汇报。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧼</div>
+            <h4 class="pattern-title">纯函数脱敏对齐</h4>
+            <p class="pattern-desc">内置 <span class="term" data-definition="规范化脱敏器（Normalizer）：dsh-session-snapshot 提供的纯函数转换层，将每次运行动态生成的随机消息 ID、临时目录路径与时间戳替换为确定性占位符，同时保留父子会话引用关系。">规范化脱敏器（Normalizer）</span> 抹平随机 ID 与临时目录差异，让 macOS 与 Linux 跑出字节级一致的账本。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🏔️</div>
+          <div class="callout-content">
+            <strong class="callout-title">测试金字塔的双翼互补：无密钥回放 + 真模型冒烟</strong>
+            <p>无密钥快照负责锁死底座全链路装配与协议投影；当具备密钥时，<code>pnpm run test:e2e</code> 则直接连上真实 DeepSeek 大模型跑端到端冒烟，两道防线合力消灭「单测全绿、上线就崩」的顽疾。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一场历史会话如何在风洞中被精确复现与验真？</h2>
+        <p>
+          最精妙的设计在于「自举复用」：同一份提交在仓库里的 <code>session.vN.jsonl</code> 文件，既是回放开始前提供用户输入和模型流切片的<strong>输入剧本</strong>，又是回放结束后用来逐行核对新落盘事件的<strong>标准答案</strong>！点击「下一步」跟拍完整回放闭环：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p108-manifest","label":"1. 装载夹具：dsh-session-snapshot 读取 snapshot.yml，准备隔离临时工作区并定位最高代际的历史账本 session.vN.jsonl"},
+          {"highlight":"flow-p108-replay","label":"2. 派生剧本：dsh-llm-replay 解析历史账本中内嵌的 Assistant 流与本地压缩记录，生成按首次调用顺序绑定的模型切片序列","packet":true,"from":"p108-manifest","to":"p108-replay"},
+          {"highlight":"flow-p108-dsh","label":"3. 真身运行：启动器拉起已构建的真实 dsh Profile 子进程，模型请求命中本地回放适配器，工具请求在真实工作区落盘执行","packet":true,"from":"p108-replay","to":"p108-dsh"},
+          {"highlight":"flow-p108-assert","label":"4. 四维验真：脱敏器归一化新会话日志后，同时断言标准输出、会话事件序列、请求头 Sidecar 与 workspace.expected/ 磁盘文件树！","packet":true,"from":"p108-dsh","to":"p108-assert"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p108-manifest">
+              <div class="flow-actor-icon">📂</div>
+              <span>快照夹具与清单<br>(snapshot.yml)</span>
+            </div>
+            <div class="flow-actor" id="flow-p108-replay">
+              <div class="flow-actor-icon">📼</div>
+              <span>确定性流录像机<br>(dsh-llm-replay)</span>
+            </div>
+            <div class="flow-actor" id="flow-p108-dsh">
+              <div class="flow-actor-icon">🚀</div>
+              <span>真实形态子进程<br>(dsh profile)</span>
+            </div>
+            <div class="flow-actor" id="flow-p108-assert">
+              <div class="flow-actor-icon">⚖️</div>
+              <span>账本与世界断言<br>(Normalizer &amp; Diff)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察无密钥风洞如何驱动真实 dsh 进程完成闭环</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          如果我们要测试「模型吐出一半字突然网络报错」或者「用户在中途按下取消键」这类正常成功日志里录不到的极端故障怎么办？切换下方三个分层标签一探究竟：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p108-normal', this)">1. 常规流切片层 (chunks)</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p108-fault', this)">2. 故障与挂起注入层 (throw / hang)</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p108-plane', this)">3. 双平面与双 SDK 同步层</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p108-normal" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'chunks'</span>
+                  <span class="badge-desc">直接从 <code>session.vN.jsonl</code> 内嵌的紧凑流中展开文本增量、思考过程增量与工具调用增量，精确复现流式吐字时序。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">Header Pin Sidecars</span>
+                  <span class="badge-desc">仅由指定的代表性场景（<code>header.pin: true</code>）持有可读的系统提示词与工具 Schema 附属文件，一旦工具描述发生意外漂移立刻显形。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p108-fault" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'throw'</span>
+                  <span class="badge-desc">通过 <code>replay.override.json</code> 注入：先故意吐出几个正常前缀分片，随后精准抛出带机器码的 <code>LlmError</code>，专门检验半截脏数据清零与自动重试策略！</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'hang'</span>
+                  <span class="badge-desc">消费完前缀后写下就绪信标文件 <code>readyFile</code> 并无限等待取消信号，零竞态地验证运行中强行中止会话的安全收尾能力。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p108-plane" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">产物平面子进程</span>
+                  <span class="badge-desc">普通单测通过 <code>tsconfig.base.json</code> 只读 <code>src</code> 源码防止陈旧产物干扰；而快照与集成子进程在 CI 中统一运行构建后的 <code>lib/</code> 真实发布产物。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">双 SDK 投影同步</span>
+                  <span class="badge-desc">凡改动主循环、会话生命周期或 <code>SessionEventMap</code>，必须在同一 PR 中同步更新 TypeScript（<code>snapshots/sdk/</code>）与 Python 单文件运行时的预期快照。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">👆 点击切换标签，了解常规回放、半途断流注入与跨语言 SDK 快照校验的精密配合。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读 <code>ReplayEntry</code> 剧本联合体与工作区契约</h2>
+        <p>
+          打开 <code>packages/test-support/llm-replay/src/index.ts</code>，核心类型 <code>ReplayEntry</code> 用一个精炼的三分支<span class="term" data-definition="可辨识联合类型（Discriminated Union）：用共同的字面量标签字段（如 kind）区分不同分支的数据结构，配合 switch 与 assertNever 实现编译期穷尽性检查。">可辨识联合类型</span>囊括了大模型在真实世界可能出现的全部三种响应形态：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/test-support/llm-replay/src/index.ts · L68–L75</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">ReplayEntry</span> =</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'chunks'</span>; <span class="code-property">chunks</span>: StreamChunk[] }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'throw'</span>; <span class="code-property">chunks</span>: StreamChunk[]; <span class="code-property">message</span>: <span class="code-keyword">string</span>; <span class="code-property">code</span>: <span class="code-keyword">string</span>; <span class="code-property">accepted</span>?: <span class="code-keyword">boolean</span> }</span>
+<span class="code-line">  | {</span>
+<span class="code-line">    <span class="code-property">kind</span>: <span class="code-string">'hang'</span></span>
+<span class="code-line">    <span class="code-comment">/** Optional marker written after the prefix chunks are consumed and before the stream waits for cancellation. */</span></span>
+<span class="code-line">    <span class="code-property">readyFile</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出单次模型调用的回放剧本条目类型 <code>ReplayEntry</code>。</p>
+              <p class="tl">形态一 <code>'chunks'</code>：正常流式完成，按序吐出录制好的全部 <code>StreamChunk</code> 数据块。</p>
+              <p class="tl">形态二 <code>'throw'</code>：先吐出一段半截前缀 <code>chunks</code> 模拟流式中途故障，再抛出带机器码 <code>code</code> 的异常检验回滚与重试。</p>
+              <p class="tl">开启第三种形态分支。</p>
+              <p class="tl">形态三 <code>'hang'</code>：模拟服务端卡死无响应，专供取消（Abort）信号测试使用。</p>
+              <p class="tl">注释揭示防抖秘诀：告别脆弱的固定毫秒 <code>sleep</code> 等待！</p>
+              <p class="tl">流挂起前自动落盘 <code>readyFile</code> 信标通知外部测试驱动「现在可以精准按下取消键了」，彻底消灭并发机器上的时间竞态。</p>
+              <p class="tl">闭合 <code>ReplayEntry</code> 类型定义。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/test-support/session-snapshot/src/manifest.ts</code>，看看快照清单如何用声明式字段锁死沙盒权限与最终磁盘世界状态：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/test-support/session-snapshot/src/manifest.ts · L41–L52</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Deployment permission preset selected before the scenario starts. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SnapshotPermission</span> = <span class="code-string">'read-only'</span> | <span class="code-string">'workspace-write'</span> | <span class="code-string">'danger-full-access'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Scenario-local workspace preparation and expected-state metadata. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">SnapshotWorkspaceManifest</span> {</span>
+<span class="code-line">  <span class="code-comment">/** Named setup needed for state Git cannot represent directly. */</span></span>
+<span class="code-line">  <span class="code-property">setup</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Whether `workspace.expected/` owns the complete final world state. */</span></span>
+<span class="code-line">  <span class="code-property">final</span>?: <span class="code-keyword">true</span></span>
+<span class="code-line">  <span class="code-comment">/** Place the generated cwd outside automatically writable temporary roots. */</span></span>
+<span class="code-line">  <span class="code-property">parent</span>?: <span class="code-string">'outside-temp'</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释说明：场景启动前注入的部署级权限预设档位。</p>
+              <p class="tl">覆盖只读、工作区可写与完全访问三档真实权限边界。</p>
+              <p class="tl">空行分隔。</p>
+              <p class="tl">声明场景专属的测试工作区初始化与终态断言元数据。</p>
+              <p class="tl">导出 <code>SnapshotWorkspaceManifest</code> 接口。</p>
+              <p class="tl">注释说明：针对 Git 仓库无法直接提交表达的特殊文件系统状态（如特殊权限位或嵌套 Git 仓库）。</p>
+              <p class="tl">通过具名钩子 <code>setup</code> 在开跑前确定性构造初始环境。</p>
+              <p class="tl">核心防作弊开关注释：声明由 <code>workspace.expected/</code> 掌握完整的最终物理磁盘状态。</p>
+              <p class="tl">一旦开启 <code>final: true</code>，未预期多出来的文件或少改了一行字节都会令测试当场报错。</p>
+              <p class="tl">注释揭示沙盒真实验证细节：很多操作系统默认放行 <code>/tmp</code> 临时目录写入。</p>
+              <p class="tl"><code>parent: 'outside-temp'</code> 专门把测试目录建在默认可写临时区之外，确保沙盒越界拦截测试真正生效！</p>
+              <p class="tl">闭合工作区清单接口。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：何时刷新（Refresh）、何时重录（Record）？</h2>
+        <p>
+          维护快照测试最怕养成「一看快照红了就无脑重录覆盖」的坏习惯。DeepSeek Harness 在工作流上把更新快照严格拆成了两把钥匙，并对预期文件树立下了铁律：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔄</div>
+            <div>
+              <strong><code>test:snapshot:refresh</code>（无密钥刷新：输入剧本仍然有效）</strong>
+              <p>当你调整了底座事件字段、优化了工具输出渲染格式，但模型原本发起的调用序列依然适用时，无需联网调大模型，直接用既有回放流重新跑出新版落盘账本并逐行人工审阅 Diff。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎙️</div>
+            <div>
+              <strong><code>test:snapshot:record</code>（带密钥重录：模型对话轨迹发生改变）</strong>
+              <p>当你新增了工具或重构了提示词，需要真实大模型走出一条全新的调用路径时才使用重录；并且无论重录还是刷新，<strong>永远不会自动改写 <code>workspace.expected/</code></strong>，逼着开发者亲手核实最终产物！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p108">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="遵循 docs/testing.md 的「Verify the world, not the self-report」与「Prefer the real implementation over a mock」两大铁律：只替换非确定性的 LLM 边界，保持工具注册表、沙盒与磁盘写入全部真实运行，并外部独立读取验证目标文件与邻近文件字节完整性。"
+               data-explanation-wrong="回想 docs/testing.md 的警示：如果连文件工具都换成假函数，只测模型嘴上说了一句「修改成功」，那么当真正的工具导出路径或沙盒策略写坏时测试依然会骗人地亮绿灯！必须跑真实工具管线并核验外部磁盘文件。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 端到端与快照测试设计</span>
+              <p>你为文件补丁工具新增了一项边界修复，准备编写集成回归测试。一位同事建议：「把文件读写服务也全部 Mock 成返回固定字符串的假函数，只要断言智能体最后回复的文字里包含『补丁应用成功』就算通过」。</p>
+            </div>
+            <h3 class="quiz-question">站在 DeepSeek Harness 测试策略的高度，这个方案有什么致命缺陷？该如何改进？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>假工具加口头自报断言会让「说改了其实没写盘」的缺陷蒙混过关；应当仅将 LLM 边界替换为确定性回放，挂载真实工具管线与文件系统，并在执行后外部读取磁盘校验目标文件内容及未触碰文件的字节一致性</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>同事的方案Mock得还不够彻底，应该把 AgentLoop 主循环也一起 Mock 掉</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>删掉所有断言，只要进程退出码是 0 就永远认为功能正确</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="在 CI 共享宿主机并发多进程环境下，固定毫秒 sleep 极易因负载抖动导致取消过早或过晚产生偶发 Flake；使用 ReplayEntry 的 hang 模式配合 readyFile 落盘信标做事件同步，才能做到百分百确定性无竞态。"
+               data-explanation-wrong="重温 ReplayEntry 中 hang 分支的设计意图：并发 CI 机器负载随时波动，靠 setTimeout(50) 盲等时间窗口是典型的不确定性测试缺陷（Flake 根源）；应当利用 readyFile 信标确认前缀分片已消费完毕后再精准触发取消信号。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 驯服流式取消的并发偶发失败</span>
+              <p>你需要测试「大模型流式吐出前两个词之后，用户立刻点击取消按钮，底座必须干净中止且不残留半截消息」。如果测试代码里写 <code>setTimeout(cancel, 50)</code> 靠盲猜 50 毫秒延迟去按取消，在繁忙的 CI 服务器上经常偶发失败。</p>
+            </div>
+            <h3 class="quiz-question">利用 <code>dsh-llm-replay</code> 提供的原语，怎样写出零偶发波动的确定性取消测试？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把盲等时间从 50 毫秒改成 10 秒钟硬等</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在回放覆盖剧本中配置前缀分片加 <code>kind: 'hang'</code> 与 <code>readyFile</code>，待观测到信标文件生成（证明前缀已精确送达）的瞬间立即触发取消信号</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>给该测试用例加上失败自动重试 10 次的配置掩盖偶发报错</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p108')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p108')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 108 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p107.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 107 讲</span>
+        <span class="tb-pager-title">凡立规则必配门禁（准则 G.3）：解剖 scripts/ 下 40+ 个自动化守护神</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p109.html">
+        <span class="tb-pager-dir">下一讲 · 第 109 讲 →</span>
+        <span class="tb-pager-title">架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 18 章 · 第 108 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 021 讲：智能体专属领地 core/scope：把能力精准圈定在单个会话内 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p021" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 021 讲 · 智能体专属领地 core/scope：把能力精准圈定在单个会话内</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 4 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/scope/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/scope.md</span>
+        </div>
+        <span class="module-number">021</span>
+        <h1 class="module-title">智能体专属领地 core/scope：把能力精准圈定在单个会话内</h1>
+        <p class="module-subtitle">当子智能体只需要临时挂载一套专属工具时，Scoped 注册原语如何避免污染全局上下文</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>实验室里的独立无菌手套箱</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：生物实验室里的独立无菌手套箱</h2>
+        <p>
+          想象一间大型生物实验室：大厅墙上挂着所有研究员都能取用的公共显微镜和移液枪（全局工具与系统提示词）。现在你要同时启动两个危险程度不同的子实验——甲实验需要临时放进一把「数据库读写手术刀」，乙实验只允许使用只读放大镜。如果直接把手术刀摆到大厅公共桌面上，隔壁乙实验顺手就能抓起来酿成事故！
+        </p>
+        <p>
+          为了解决这个问题，实验室为每名在岗智能体配备了一台<strong>独立无菌手套箱</strong>——这就是核心原语包 <code>@deepseek-ai/dsh-scope</code> 实现的 <span class="term" data-definition="作用域注册（Scoped Registration）让同一个上下文对象 agent.ctx 同时表达两件事：挂进去的工具/提示词仅对该智能体（及其派生子级）可见，且生命周期与该智能体同生共死。">作用域注册（Scoped Registration）</span>。
+        </p>
+        <p>
+          当你通过 <code>agent.ctx</code> 注册专属工具或监听事件时，底座会自动识别手套箱上的不透明身份钥匙 <span class="term" data-definition="ScopeKey（作用域身份键）是一个仅靠对象引用相等性比较的不透明对象（如活体 Agent 实例本身），底层原语绝不窥探对象内部字段。">ScopeKey（作用域身份键）</span>，将能力精准圈定在当前会话领地内，实验一结束连箱带刀一并销毁。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧤</div>
+            <h4 class="pattern-title">能力向下继承（Downward View）</h4>
+            <p class="pattern-desc">手套箱内既能看到大厅公共工具，也能看到父级预设与自身局部挂载的专属工具，同名项以<strong>离自己最近的作用域</strong>为准。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📡</div>
+            <h4 class="pattern-title">事件向上汇报（Upward Admission）</h4>
+            <p class="pattern-desc">手套箱内部发出的生命周期事件，箱内自己的监听器和外层祖先监控器都能收到，隔壁平级手套箱则被彻底屏蔽。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧼</div>
+            <h4 class="pattern-title">收工即清空（Quiescent Teardown）</h4>
+            <p class="pattern-desc">调用 <code>scope.dispose()</code> 会等待箱内所有异步清理动作进入 <span class="term" data-definition="静默收敛态（Quiescence）指纤程及其所有异步清理回调全部执行完毕、不再有任何悬空副作用的彻底干净状态。">静默收敛态（Quiescence）</span>，且空层自动从内存表摘除。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：双向作用域链如何同时管住「看工具」和「收事件」？</h2>
+        <p>
+          在 <code>dsh-scope</code> 内部，父子关系记录在一张用 <span class="term" data-definition="WeakMap（弱引用字典）以对象作为键，一旦作为键的作用域对象在外部没有任何引用，垃圾回收器会自动回收该键值对，从根源上杜绝长期运行时的内存泄漏。">WeakMap（弱引用字典）</span> 维护的 <code>scopeParents</code> 链条里，并配备防环检测（<code>linkScopeParent</code>）。同一根父子链同时驱动<strong>注册表合并</strong>与 <span class="term" data-definition="路由载体（Scoped Carrier）由 scopeTarget(base, key) 构造的纯过滤接收器对象，本身不暴露业务对象的属性，仅用于在事件派发时按作用域链放行或拦截监听器。">路由载体（Scoped Carrier）</span> 过滤。
+        </p>
+        <p>
+          点击下方架构图中的各个区域，查看不同位置看到的能力视图与事件接收范围：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">🏛️ 实验室大厅 · 全局层（Global Layer · scope = undefined）</div>
+            <div class="arch-component active" data-desc="【全局工具与全局观察者】安装在根 ctx 上的公共工具（如 read_file）存储在 ScopedLayers.global 中，对所有智能体可见；未打作用域标签的全局监听器（如持久化落盘服务）可接收全系统每一个会话的事件。">
+              <span class="arch-icon">🌍</span>
+              <span>全局公共注册层 (global)</span>
+            </div>
+            <div class="arch-component" data-desc="【路由载体 scopeTarget】派发会话或智能体事件时，底座用 scopeTarget(subject, key) 包装出不透明载体：全局监听器直接放行；带标签监听器则顺着 scopeParents 向上回溯比对，只放行当前智能体及其上级祖先。">
+              <span class="arch-icon">🚦</span>
+              <span>事件路由门卫 (scopeTarget)</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">🧤 独立无菌手套箱 · 智能体专属层（Exact Scope Layers）</div>
+            <div class="arch-component" data-desc="【智能体 A 的专属领地 agentA.ctx】通过 createScope(loopCtx, agentA) 铸造，挂载了专属工具 deploy_preview。调用 ScopedLayers.merge(agentA) 时，先铺全局工具，再叠加 agentA 专属层，因此只有 Agent A 能看见 deploy_preview！">
+              <span class="arch-icon">🤖</span>
+              <span>Agent A 手套箱 (+ deploy_preview)</span>
+            </div>
+            <div class="arch-component" data-desc="【智能体 B 的专属领地 agentB.ctx】与 Agent A 平级隔离。当 Agent B 读取可用工具时，ScopedLayers.merge(agentB) 只会读取 global 与 agentB 自己的层，完全看不见隔壁 Agent A 的 deploy_preview，也收不到 Agent A 的内部事件。">
+              <span class="arch-icon">🦾</span>
+              <span>Agent B 手套箱 (纯净只读视图)</span>
+            </div>
+          </div>
+          <div class="arch-description">【全局工具与全局观察者】安装在根 ctx 上的公共工具（如 read_file）存储在 ScopedLayers.global 中，对所有智能体可见；未打作用域标签的全局监听器（如持久化落盘服务）可接收全系统每一个会话的事件。</div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p021">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="sub" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">子</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">Subagent A（子智能体 A）</span>
+                <p>我刚启动，插件通过我的专属 <code>agentA.ctx</code> 注册了一把临时工具 <code>submit_review</code>，隔壁兄弟不会误用它吧？</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="layers" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">层</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ScopedLayers（分层存储引擎）</span>
+                <p>放心！我用 <code>scopeOf(ctx)</code> 读出了你独有的身份钥匙，把 <code>submit_review</code> 单独存进了专属于你的 <code>scoped.get(agentA)</code> 抽屉里。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="peer" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">邻</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">Agent B（隔壁平级智能体）</span>
+                <p>我刚刚调用 <code>merge(agentB)</code> 拉取工具清单，只拿到了大厅公共工具，果然完全看不到 <code>submit_review</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="layers" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">层</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ScopedLayers（分层存储引擎）</span>
+                <p>而且等子智能体 A 任务结束调用 <code>scope.dispose()</code> 时，<code>submit_review</code> 会自动撤销，你的空抽屉也会立刻从 Map 里删除回收！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p021-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：11 行铸造无菌领地，10 行合成能力视图</h2>
+        <p>
+          打开 <code>packages/core/scope/src/index.ts</code>，看看 <code>ReactLoopAgent</code> 在构造函数里调用的 <code>createScope</code> 是如何巧妙借力上一讲学到的 Cordis <code>Fiber</code> 与 <code>extend()</code> 的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/scope/src/index.ts · L137–L147</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">createScope</span>(<span class="code-property">ctx</span>: Context, <span class="code-property">key</span>: ScopeKey, <span class="code-property">options</span>?: CreateScopeOptions): Scope {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (options?.<span class="code-property">parent</span> !== <span class="code-keyword">undefined</span>) <span class="code-function">bindScopeParent</span>(key, options.<span class="code-property">parent</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> fiber = ctx.<span class="code-function">plugin</span>(scope)</span>
+<span class="code-line">  <span class="code-keyword">const</span> scoped: Context = fiber.<span class="code-property">ctx</span>.<span class="code-function">extend</span>({ [kScope]: key })</span>
+<span class="code-line">  <span class="code-keyword">let</span> disposing: Promise&lt;<span class="code-keyword">void</span>&gt; | <span class="code-keyword">undefined</span></span>
+<span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    <span class="code-property">ctx</span>: scoped,</span>
+<span class="code-line">    <span class="code-property">rawDispose</span>: fiber.<span class="code-property">dispose</span>,</span>
+<span class="code-line">    <span class="code-property">dispose</span>: () =&gt; (disposing ??= <span class="code-function">quiesceFiber</span>(fiber)),</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收宿主上下文 <code>ctx</code>、代表智能体身份的不透明对象 <code>key</code>，以及可选的父作用域配置。</p>
+              <p class="tl">若指定了父级作用域，调用 <code>bindScopeParent</code> 执行防环检查并登记到 <code>scopeParents</code> 弱引用链中。</p>
+              <p class="tl">点睛之笔：挂载一个空函数插件 <code>ctx.plugin(scope)</code>，借此向 Cordis 申请一个<strong>独立拥有副作用回收权的专属 Fiber</strong>！</p>
+              <p class="tl">在该专属 Fiber 的上下文上调用 <code>extend({ [kScope]: key })</code>，贴上私密符号标签 <code>kScope</code>——从此凡是通过 <code>scoped</code> 注册的一切，既有身份标签又归该 Fiber 管辖。</p>
+              <p class="tl">同时暴露 <code>rawDispose</code>（供上层复合 <code>ctx.effect</code> 精确串联卸载顺序）与幂等共享的 <code>dispose()</code>（多方并发调用也共同等待同一次 <code>quiesceFiber</code> 彻底排空）。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开同包的 <code>packages/core/scope/src/store.ts</code>，阅读工具注册表、提示词注册表共用的视图合成函数 <code>ScopedLayers.merge</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/scope/src/store.ts · L208–L217</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">merge</span>&lt;V&gt;(</span>
+<span class="code-line">    <span class="code-property">scope</span>: ScopeKey | <span class="code-keyword">undefined</span>,</span>
+<span class="code-line">    <span class="code-property">pick</span>: (<span class="code-property">layer</span>: L) =&gt; <span class="code-function">NamedEntries</span>&lt;V&gt;,</span>
+<span class="code-line">  ): Map&lt;<span class="code-keyword">string</span>, V&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> merged = <span class="code-keyword">new</span> <span class="code-function">Map</span>(<span class="code-function">pick</span>(<span class="code-keyword">this</span>.<span class="code-property">global</span>).<span class="code-function">entries</span>())</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> layer <span class="code-keyword">of</span> <span class="code-keyword">this</span>.<span class="code-function">chainLayers</span>(scope)) {</span>
+<span class="code-line">      <span class="code-keyword">for</span> (<span class="code-keyword">const</span> [name, value] <span class="code-keyword">of</span> <span class="code-function">pick</span>(layer).<span class="code-function">entries</span>()) merged.<span class="code-function">set</span>(name, value)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> merged</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">传入当前观察者的 <code>scope</code>（全局读取时为 <code>undefined</code>）以及从每层提取具名表的选择器 <code>pick</code>。</p>
+              <p class="tl">先按插入顺序把大厅公共层 <code>this.global</code> 里的全部条目铺进新 <code>Map</code> 作为底色。</p>
+              <p class="tl"><code>this.chainLayers(scope)</code> 按「最远祖先在前、当前精确作用域在最后」的顺序返回所有非空叠加层（纯读取绝不会凭空创建空层！）。</p>
+              <p class="tl">逐层执行 <code>merged.set(name, value)</code>：越靠近当前智能体的局部注册最后写入，自然而然赢得同名工具或变量的最终解释权。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：可见性与所有权的合一</h2>
+        <p>
+          在复杂的智能体系统里，如果「给谁看（路由过滤 ID）」和「谁负责清理（生命周期句柄）」分成两套独立参数传递，开发者极易写出「工具只给子智能体看，却不小心挂在了全局永不销毁的根上下文上」的内存泄漏代码。<code>dsh-scope</code> 把两者统一收口到同一个 <code>agent.ctx</code>，实现了零心智负担的局部扩展。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>需要全系统共享的常驻能力 → 传插件自己的 <code>ctx</code></strong>
+              <p>例如基础文件读写工具、全局持久化落盘监听器，直接用插件自身的 <code>ctx</code> 注册，自动进入 <code>global</code> 层服务所有会话。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>仅服务单个会话或子智能体的临时能力 → 传 <code>agent.ctx</code></strong>
+              <p>例如子智能体专属的汇报工具、单会话限定的审批拦截钩子，在 <code>setup(agentCtx, agent)</code> 中通过 <code>agentCtx</code> 注册，天然隔离且随会话结束自动销毁。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>需要只检查当前层自身限制而不继承祖先时 → 用 <code>peek(scope)</code></strong>
+              <p><code>ScopedLayers</code> 同时提供不走祖先链的 <code>peek(scope)</code>，专门供权限收窄或局部守卫精准读取当前作用域自己的规则。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p021">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="通过子智能体专属的 agent.ctx（由 createScope 铸造）注册 finish_subtask 工具，ScopedLayers 会识别其 kScope 标签将其放入该子智能体独有的局部层：主智能体与平级子智能体均不可见，且子智能体结束时由 scope.dispose() 自动卸载。"
+               data-explanation-wrong="如果注册在根插件的全局 ctx 上，主智能体和其他无关子智能体也会在工具列表里看到 finish_subtask 并产生误调用；如果每次手动改全局开关，并发运行多个子智能体时会立即发生竞态冲突。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 子智能体专属工具挂载</span>
+              <p>你正在开发一个并发代码审查子智能体插件：每派生出一个审查子智能体时，都需要给它塞一个 <code>finish_subtask</code> 交卷工具，但主智能体和其他普通对话绝对不能看到这个工具。</p>
+            </div>
+            <h3 class="quiz-question">应当通过哪个上下文对象调用工具注册接口？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接通过插件顶层的全局 ctx 注册，并在工具描述里写明「主智能体请勿调用」</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在该子智能体的 setup 钩子中，通过专属于该子智能体的 agent.ctx 完成工具注册</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次调用大模型前把全局工具表清空重填，调用完再恢复</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="scopeTarget 的过滤器规则是「事件沿作用域链向上冒泡、绝不向下或向平级扩散」：无标签的全局监控器与父级祖先监听器都能收到子作用域派发的事件，而平级兄弟智能体 B 的监听器因不在子智能体 A1 的祖先链上而被精准过滤拦截。"
+               data-explanation-wrong="回忆一下 scopeTarget 源码中的向上回溯循环：for (let cursor = key; cursor !== undefined; cursor = scopeParents.get(cursor))。无标签全局监听器直接返回 true；父级在 cursor 链上也返回 true；只有平级或下级标签不在链上返回 false。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 事件路由可见性推演</span>
+              <p>系统中有三个监听器都在监听 <code>session/event</code>：① 挂在全局根 <code>ctx</code> 上的日志审计器；② 挂在父智能体 <code>parentAgent.ctx</code> 上的进度面板；③ 挂在隔壁平级 <code>siblingAgentB.ctx</code> 上的统计器。此时 <code>parentAgent</code> 名下的子智能体 <code>childA1</code> 写入了一条新事件。</p>
+            </div>
+            <h3 class="quiz-question">根据 <code>scopeTarget</code> 的路由规则，哪几个监听器会收到这条事件？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只有全局日志审计器 ① 能收到，父智能体 ② 收不到</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>①、②、③ 三个监听器全都会收到</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>全局审计器 ① 和父智能体面板 ② 会收到，隔壁平级的 ③ 被自动屏蔽</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p021')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p021')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 021 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p020.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 020 讲</span>
+        <span class="tb-pager-title">品牌化标识 Branded&lt;B&gt;：用类型系统杜绝把 SessionId 传成 AgentId</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p022.html">
+        <span class="tb-pager-dir">下一讲 · 第 022 讲 →</span>
+        <span class="tb-pager-title">解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 4 章 · 第 021 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

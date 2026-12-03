@@ -1,0 +1,318 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：封进一只玻璃生态球里的整座微缩雨林</h2>
+        <p>
+          植物学家常把苔藓、蕨类、碎石过滤层与水循环封进一只透明密封的玻璃生态球里。无需外接水管与通风管道，只要照进一束阳光，球体内部就能依靠自给自足的土壤与水汽循环维持整片微缩雨林的勃勃生机。
+        </p>
+        <p>
+          当同事提交一个前端或全栈 Pull Request（代码合并请求）时，如果每次点开预览链接都得在云端专门租一台真实的 Linux 容器跑 Node.js 后端，既昂贵缓慢又存在安全隐患。<code>webworker-packer</code> 与 <code>webworker-runtime</code> 联手创造了一只令人拍案叫绝的玻璃生态球：把整套真实构建的 DeepSeek Harness 后端插件树原封不动装进浏览器的 <span class="term" data-definition="Web Worker 是浏览器提供的后台独立执行线程，拥有独立的全局作用域且不会阻塞网页主线程的界面渲染，与主页面之间通过 postMessage 异步传递消息帧。">Web Worker</span> 线程里运行，仅靠静态文件托管就能在纯浏览器里跑通完整的端到端系统！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📦</div>
+            <h4 class="pattern-title">webworker-packer（土壤打包机）</h4>
+            <p class="pattern-desc">零二次重编译，直接收集仓库真实的构建产物与依赖闭包，压制成单个 gzip 压缩的 tar 镜像及按需拉取的懒加载分包（Lazy Archives）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">💾</div>
+            <h4 class="pattern-title">MemoryVfs（内存虚拟文件系统）</h4>
+            <p class="pattern-desc">在浏览器内存中完整实现同步与异步的<span class="term" data-definition="虚拟文件系统（Virtual File System, 简称 VFS）在内存中模拟完整的文件目录树、读写描述符、权限位与精确到纳秒的 BigInt inode 版本信息，让原本读写磁盘的插件毫无察觉地照常工作。">虚拟文件系统（VFS）</span>，连文件防覆盖校验依赖的 <code>BigInt</code> 设备号与纳秒修改时间都分毫不差地还原。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚇</div>
+            <h4 class="pattern-title">WorkerTunnel（线程内 HTTP 隧道）</h4>
+            <p class="pattern-desc">把主页面发出的标准 <code>fetch</code> 请求与双向流无缝转换成 <code>postMessage</code> 消息帧，注入第 082 讲提过的 <code>__DSH_TRANSPORT__</code> 扩展钩子。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💎</div>
+          <div class="callout-content">
+            <strong class="callout-title">检验「真解耦架构」的终极试金石</strong>
+            <p>请注意 <code>pack.ts</code> 顶部那句掷地有声的注释：镜像里装的就是生产部署一模一样的真实构建产物，启动的也是同一个 <code>app-boot</code> 配置合成器！能够一行不改前端业务插件、一行不改核心会话与工具插件就把整座后端搬进浏览器线程，正是全插件化与显式边界架构最有力的证明。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、全景透视：玻璃生态球内外如何瞒天过海？</h2>
+        <p>
+          点击下方架构图中的四个核心组件，看看主线程里的 Web 客户端与后台 Worker 里的 Harness 宿主如何在没有半台远程服务器的情况下握手对话：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">Main Browser Thread · 网页主线程（UI 驾驶台）</div>
+            <div class="arch-component" data-desc="AppWebEntry 与全套 ui-* 插件：运行着与正式线上版本 100% 相同的客户端代码！它读取 window.__DSH_TRANSPORT__，完全不知道对面的服务器其实就住在自己隔壁的浏览器后台线程里。">
+              <span class="arch-icon">🖥️</span>
+              <strong>原版 Web 客户端</strong>
+            </div>
+            <div class="arch-component" data-desc="WorkerTunnel（client/client.ts）：实现与浏览器原生 fetch 签名完全一致的隧道客户端，把 GET/POST 请求、二进制流以及客户端 JS 分包加载全部转为 postMessage 消息帧发往 Worker，并把内嵌 SourceMap 转为 Base64 Data URL 供浏览器断点调试。">
+              <span class="arch-icon">🚇</span>
+              <strong>WorkerTunnel 隧道页端</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">Dedicated Web Worker · 后台独立线程（玻璃球内机舱）</div>
+            <div class="arch-component" data-desc="WorkerHost 与 Node 兼容层：提供 createNodeBuiltins()（涵盖 fs、path、stream、crypto、http、async_hooks 等浏览器内实现），捕获 WebServer 注册的请求监听器，通过 TunnelServer 直接在内存中派发请求。">
+              <span class="arch-icon">⚙️</span>
+              <strong>WorkerHost 宿主总成</strong>
+            </div>
+            <div class="arch-component" data-desc="MemoryVfs 与子 Worker Shell：启动时解压挂载 .tar.gz 基础镜像与示例会话数据叠加层（Overlay）；当智能体在沙盘里执行 shell 命令时，甚至能动态拉起专门的短生命周期 Shell 子 Worker 执行内置虚拟程序！">
+              <span class="arch-icon">🌳</span>
+              <strong>MemoryVfs 与虚拟 Shell</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意生态球部件，查看它如何完成对操作系统与网络的精巧置换</div>
+        </div>
+
+        <p>
+          再通过下方的双层对比切换器，直观对照「常规 Node 服务器部署」与「纯浏览器 WebWorker 沙盘」在四个底层支撑面上的精确替换关系：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p087-prod', this)">常规 Node 服务器模式</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p087-worker', this)">WebWorker 纯浏览器沙盘模式</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-6)">
+            <div class="layer" id="layer-p087-prod" style="display:block">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">网络传输载体</span>
+                  <span class="badge-desc">浏览器真实 <code>window.fetch</code> 与原生 <code>WebSocket</code> 跨越 TCP 网络连接后端端口。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">文件系统底座</span>
+                  <span class="badge-desc">操作系统内核提供的真实磁盘 POSIX 文件系统（由 Node.js 原生 <code>node:fs</code> 驱动）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">异步上下文追踪</span>
+                  <span class="badge-desc">V8 与 Node.js 原生 C++ 实现的 <code>AsyncLocalStorage</code>。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p087-worker" style="display:none">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">网络传输载体</span>
+                  <span class="badge-desc"><code>WorkerTunnel</code> 将请求转为结构化消息帧，经内存级<span class="term" data-definition="零拷贝流转移（Transferable Streams）指 postMessage 支持将 ReadableStream 直接放进第二个转移列表参数传递所有权，流数据在主线程与 Worker 之间直通而无需整块复制进内存。">零拷贝流转移</span>直达虚拟 <code>node:http</code> 监听器。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">文件系统底座</span>
+                  <span class="badge-desc">从 <code>.tar.gz</code> 镜像解压注水的 <code>MemoryVfs</code>，配合<span class="term" data-definition="按需延迟归档（VfsDeferredArchive）预先在目录树中登记文件名与字节大小以秒回 ls/stat 查询，直到真正发起首次异步读取时才按需下载解压对应的 .tar.gz 分包。">按需延迟归档（Lazy Archive）</span>大幅缩短首屏启动耗时。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">异步上下文追踪</span>
+                  <span class="badge-desc">纯 JS 编写的 <code>installAsyncContextHooks</code> 补丁包裹 Promise 与定时器，完整支撑 Cordis 与业务插件的上下文传递！</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：线程内宿主点火与隧道请求伪装</h2>
+        <p>
+          先看后台线程入口 <code>packages/experimental/webworker-runtime/src/worker.ts</code>。当主页面发来携带镜像地址的第一帧 <code>{ t: 'init' }</code> 时，Worker 在短短 12 行代码里完成了整座虚拟后端机舱的总装点火：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/experimental/webworker-runtime/src/worker.ts · L58–L69</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> created = <span class="code-function">createWorkerHost</span>({</span>
+<span class="code-line">      <span class="code-property">staticModules</span>: <span class="code-function">createNodeBuiltins</span>(),</span>
+<span class="code-line">      <span class="code-property">staticModulePrefixes</span>: REPLACED_PREFIXES,</span>
+<span class="code-line">      <span class="code-property">requestListener</span>: whenRequestListener,</span>
+<span class="code-line">      alsCausality,</span>
+<span class="code-line">      <span class="code-property">image</span>: data.<span class="code-property">image</span>,</span>
+<span class="code-line">      <span class="code-property">overlays</span>: data.<span class="code-property">overlays</span> <span class="code-keyword">as string</span>[],</span>
+<span class="code-line">    })</span>
+<span class="code-line">    host = created</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> queued <span class="code-keyword">of</span> pending) {</span>
+<span class="code-line">      <span class="code-function">runAtAsyncContextRoot</span>(() =&gt; { created.<span class="code-function">handleMessage</span>(queued) })</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">调用同步构造函数 <code>createWorkerHost</code>，把所有浏览器端模拟的平台底座显式注入宿主。</p>
+              <p class="tl"><code>staticModules: createNodeBuiltins()</code>：提供基于内存 VFS 的 <code>node:fs</code>、<code>node:path</code>、<code>node:crypto</code> 等内置模块替身。</p>
+              <p class="tl"><code>REPLACED_PREFIXES</code>：将无法在浏览器运行的原生 C++ 扩展包（如 <code>node-pty</code>、<code>sharp</code>）导向明确的兼容桩模块。</p>
+              <p class="tl"><code>whenRequestListener</code>：捕获后端 WebServer 调用虚拟 <code>http.createServer</code> 时注册的路由处理函数，省去真实端口监听。</p>
+              <p class="tl">传入 VFS 基础镜像 URL <code>data.image</code> 与预置演示会话数据层 <code>data.overlays</code>（如 PR 预览里的丰富对话样例）。</p>
+              <p class="tl">将 <code>init</code> 到达前排队的早期消息在干净的<span class="term" data-definition="异步上下文根（AsyncContextRoot）指清空当前调用栈上残留的 AsyncLocalStorage 上下文后再派发新请求，防止前一个请求的追踪作用域意外泄漏污染后一个独立请求。">异步上下文根</span>下逐一回放处理，确保启动期消息一帧不丢！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看主线程侧的 <code>packages/experimental/webworker-runtime/src/client/client.ts</code>，瞧瞧 <code>WorkerTunnel.fetch</code> 是如何把一次普普通通的网页 HTTP 请求悄无声息地塞进 <code>postMessage</code> 管道的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/experimental/webworker-runtime/src/client/client.ts · L225–L238</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> frame: RequestFrame = {</span>
+<span class="code-line">      <span class="code-property">t</span>: <span class="code-string">'req'</span>,</span>
+<span class="code-line">      id,</span>
+<span class="code-line">      <span class="code-property">method</span>: init?.<span class="code-property">method</span> ?? <span class="code-string">'GET'</span>,</span>
+<span class="code-line">      <span class="code-property">url</span>: <span class="code-keyword">new</span> <span class="code-function">URL</span>(input, globalThis.<span class="code-property">location</span>.<span class="code-property">origin</span>).<span class="code-function">toString</span>(),</span>
+<span class="code-line">      <span class="code-property">headers</span>: Object.<span class="code-function">fromEntries</span>(<span class="code-keyword">new</span> <span class="code-function">Headers</span>(init?.<span class="code-property">headers</span>).<span class="code-function">entries</span>()),</span>
+<span class="code-line">      ...(body === <span class="code-keyword">undefined</span> ? {} : { body }),</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> response = <span class="code-keyword">new</span> <span class="code-function">Promise</span>&lt;Response&gt;((resolve, reject) =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">unary</span>.<span class="code-function">set</span>(id, { resolve, reject })</span>
+<span class="code-line">    })</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">inFlight</span>.<span class="code-function">set</span>(id, <span class="code-string">`${frame.method} ${frame.url}`</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (body <span class="code-keyword">instanceof</span> ReadableStream) <span class="code-keyword">this</span>.<span class="code-property">worker</span>.<span class="code-function">postMessage</span>(frame, [body])</span>
+<span class="code-line">    <span class="code-keyword">else</span> <span class="code-keyword">this</span>.<span class="code-property">worker</span>.<span class="code-function">postMessage</span>(frame)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">构造隧道请求帧 <code>RequestFrame</code>，用字面量标签 <code>t: 'req'</code> 与自增序号 <code>id</code> 标识本趟请求。</p>
+              <p class="tl">完整归一化 HTTP 方法、基于当前页面源解析的完整 URL 字符串以及扁平化后的请求头键值对。</p>
+              <p class="tl">如果带有请求体 <code>body</code>（已被前置转换函数规整为字节缓冲、Blob 或流），一并挂载进消息帧。</p>
+              <p class="tl">创建挂起的 <code>Promise&lt;Response&gt;</code> 登记到 <code>this.unary</code> 表中——等 Worker 算完发回同 <code>id</code> 的响应帧时再唤醒还原成浏览器原生 <code>Response</code> 对象！</p>
+              <p class="tl">在 <code>inFlight</code> 表记录正在飞行的请求摘要，一旦 Worker 异常拒绝可打印清晰可读的排障日志。</p>
+              <p class="tl">若请求体是 <code>ReadableStream</code> 流对象，通过 <code>postMessage(frame, [body])</code> 直接转移流句柄所有权，实现跨线程零拷贝高速流传输。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与全章收官演练：零后端 PR 预览带来的研发飞跃</h2>
+        <p>
+          至此，我们已经走完了第 14 章 Web 客户端架构的全部六块核心拼图。回望整章：正因为前端启动外壳（<code>client/web</code>）、连接线（<code>connection</code>）、插槽布局（<code>ui-slots</code>）、事件纯派生（<code>ui-conversation</code>）与多语言字典（<code>locale</code>）每一层都严守显式契约，最终才能毫不费力地把整座大厦装进 <code>webworker-runtime</code> 这只晶莹剔透的玻璃球里！
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🚀</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构红利：静态 CDN 秒开 PR 交互式验收</strong>
+            <p>每当开发者修改了气泡样式、长表格排版或右侧边栏交互并发起 PR，CI 只需用 <code>webworker-packer</code> 打出静态预览包上传到普通静态网页托管服务。评审人点开链接，无需配置任何 API Key 或启动本地服务，就能在真实运行的前后端代码里直接点按测试每一个交互细节！</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p087">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-2)">🧩 动手匹配：玻璃生态球里的精妙替身</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">将上方的浏览器内运行组件拖放到下方它所置换的传统服务端能力框中：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="vfs">MemoryVfs + Lazy Archive</div>
+            <div class="dnd-chip" draggable="true" data-answer="tunnel">WorkerTunnel + TunnelServer</div>
+            <div class="dnd-chip" draggable="true" data-answer="shell">短生命周期 Shell 子 Worker</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="tunnel">
+              <div class="dnd-zone-label">置换真实网卡端口与 HTTP/WebSocket 网络链路，在主页面与后台线程间双向传递请求与流</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="vfs">
+              <div class="dnd-zone-label">置换服务器物理硬盘，从 .tar.gz 镜像挂载完整目录树并按需拉取静态资源分包</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="shell">
+              <div class="dnd-zone-label">根据首帧角色判定（isShellStartFrame）免挂载整棵插件树，轻量隔离运行单条虚拟终端命令</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p087')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p087')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p087">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="dsh-fs-local 文件服务在读取和修改文件时依赖 stat({ bigint: true }) 返回的 dev:ino:size:mtimeNs:ctimeNs 计算版本指纹以防并发旧写覆盖；MemoryVfs 精确实现 BigInt 统计字段，使得真实后端文件服务代码无需打任何特判补丁就能在浏览器内存中原样通过校验！"
+               data-explanation-wrong="回看 storage/types.ts 中 VfsBigIntStats 的详细注释：真实的文件系统插件 dsh-fs-local 会用 BigInt 运算读取 mode 并组合 dev:ino:size:mtimeNs:ctimeNs 生成防冲突版本令牌；假定固定常数或返回普通 number 都会导致真实业务代码报错或丢失防覆盖保护。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 虚拟文件系统（VFS）的仿真精度</span>
+              <p>阅读 <code>packages/experimental/webworker-runtime/src/storage/types.ts</code> 时，有人疑惑：「在浏览器内存里做个简单的 <code>Map&lt;文件路径, 字符串&gt;</code> 不就够了吗？为什么要大费周章实现 <code>VfsBigIntStats</code>，连文件 <code>ino</code>（索引节点号）和纳秒级时间戳 <code>mtimeNs</code> 都做成真实的 <code>bigint</code>？」</p>
+            </div>
+            <h3 class="quiz-question">如此高保真的元数据设计是为了保障哪一项核心运行机制？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>让原版后端的 <code>dsh-fs-local</code> 文件服务无需修改一行代码即可正常做 <code>BigInt</code> 权限位运算，并凭 <code>dev:ino:size:mtimeNs:ctimeNs</code> 版本令牌准确拦截过期写入</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>单纯为了消耗更多浏览器内存测试垃圾回收器</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 JavaScript 语法规定对象属性不能使用普通数字类型</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="如果专门为预览写一套假的 Mock 后端或二次编译逻辑，预览环境测出来的通过结果就无法代表真实生产构建产物；直接打包仓库真实的构建产物并通过标准 app-boot 启动，才能保证在 PR 预览里看到的行为与正式发布版 100% 一致！"
+               data-explanation-wrong="再体会一下 pack.ts 文件头注释：Nothing is compiled here. The image carries the repository's real build products, so a preview deployment debugs exactly what the served deployment ships。只有跑真实的构建产物与真实的插件装配逻辑，PR 预览才具备真正的验收可信度！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · PR 预览可信度与架构哲学</span>
+              <p>你要为公司的大型全栈项目设计一套纯静态托管的 PR 预览方案。有人建议单独写一套精简版「假后端脚本」模拟几个写死的 JSON 接口返回给前端；而 <code>webworker-packer</code> 坚持不写假后端，直接把仓库真实的生产构建产物打进 VFS 镜像，在 Worker 里跑原装的 <code>app-boot</code> 启动流程。</p>
+            </div>
+            <h3 class="quiz-question">DeepSeek Harness 选择「在 Worker 里跑真实构建产物」的最大工程收益是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>需要两套团队每天手动同步维护真后端与假后端的接口差异</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>预览环境调试和验证的就是正式发布所交付的同一份构建产物与插件配置合成逻辑，彻底消除「预览正常、上线翻车」的环境偏差</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>可以让浏览器绕过同源策略直接读取访问者本机硬盘上的系统密码文件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p087')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p087')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

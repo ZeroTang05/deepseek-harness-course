@@ -1,0 +1,318 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：剪断地面主茎留隐患，园艺铲必须连根拔起</h2>
+        <p>
+          想象后院里长出一株盘根错节的野藤蔓。表面上只有一根主茎（比如顶层的 <code>bash</code> 进程），地底泥土里早已分叉出七八条吸水的侧根与须根（比如测试脚本悄悄拉起的 <code>node</code> 服务、数据库容器和文件监听器）。
+        </p>
+        <p>
+          当用户点击「取消任务」或命令超时的时候，如果只拿剪刀咔嚓剪断露在地面上的主茎，地底失去父节点的子孙进程就会瞬间变成无人看管的<span class="term" data-definition="孤儿进程（Orphan Process）指父进程先行退出后仍在后台继续运行的子孙进程，它们会被操作系统顶层守护进程收养，持续消耗 CPU、占用网络端口甚至锁死文件句柄。">孤儿进程（Orphan Process）</span>。DeepSeek Harness 的 <code>subprocess</code> 子系统就像一把深插地底的园艺铲，从进程诞生的第一毫秒起就把整团根系圈进同一个隔离花盆，撤场时将主茎与全部侧根一次性连根铲除。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🪴</div>
+            <h4 class="pattern-title">托管进程范围（Managed Range）</h4>
+            <p class="pattern-desc">每次调用 <code>ctx.subprocess.spawn()</code> 都会创建一个平台专属的<span class="term" data-definition="托管进程范围（Managed Range）是 subprocess 服务为单次启动划定的内核级进程集合边界（如 Linux 的 systemd scope、POSIX 的独立进程组或 Windows 的 Job Object），确保派生出的任意层级子孙进程都逃不出追踪视野。">托管进程范围</span>，无论子进程在内部再派生多少层孙进程，全都留在同一张户口本上。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏱️</div>
+            <h4 class="pattern-title">两阶段阶梯清场（TERM → KILL）</h4>
+            <p class="pattern-desc">收到取消指令时先向整个范围广播温和的 <span class="term" data-definition="SIGTERM（终止信号）是操作系统礼貌通知进程退出的标准信号，允许程序在临终前保存状态、删除临时锁文件；SIGKILL 则是内核直接拔电源式的强制抹杀，进程无法拦截或忽略。">SIGTERM 信号</span>，留出 <code>graceMs</code> 宽限期让程序清理临时锁文件；宽限期一到仍有残留者，立即补发 <code>SIGKILL</code> 强制清零。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧼</div>
+            <h4 class="pattern-title">环境凭据洗消（Credential Scrubbing）</h4>
+            <p class="pattern-desc">派生前统一经由 <code>scrubbedParentEnv()</code> 自动执行<span class="term" data-definition="凭据洗消（Credential Scrubbing）指在派生子进程前自动剔除宿主进程环境变量中带有 KEY、SECRET、TOKEN、PASSWORD 字样的敏感密钥及旧的 DSH_* 内部标记，防止机密隐式泄漏给外部脚本。">凭据洗消</span>，剔除宿主的 <code>DEEPSEEK_API_KEY</code> 等机密，仅放行安全的系统路径与调用方显式指定的变量。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">工程核心区分：「主进程交卷」与「整片根系静默」是两件事</strong>
+            <p>在 <code>SubprocessHandle</code> 句柄上，<code>done</code> 代表顶层命令本身已退出并拿到退出码；<code>waitForExit()</code> 则持续盯住底层的托管进程范围，直到最后一个孙进程也彻底消失才返回 <code>true</code>。宿主停机卸载时必须等齐这两者，绝不留任何后台尾巴。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流与平台机制：一次超时取消背后的连根拔除全流程</h2>
+        <p>
+          假设大模型启动了一条测试脚本，脚本内部悄悄拉起了一个卡死的后台子服务并继承了标准输出管道。如果底座傻等管道自然关闭，哪怕主脚本退出了，幸存的子服务也会把管道死死拽住导致整个回合永久挂起！
+        </p>
+        <p>
+          点击下方动画中的「下一步」，观察 <code>bindManagedProcess</code> 如何协调<span class="term" data-definition="管道排空宽限（Pipe Drain Grace）指当顶层子进程已退出但标准输出/错误管道仍被未退出的孙进程占着不放时，最多再等待 graceMs 毫秒就主动断开收集流并结算结果，防止调用方无限期死等。">管道排空宽限</span>与两阶段整组清场：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p039-caller","label":"1. 上层调用方（如 bash 执行器）的截止期到达，触发传入的 AbortSignal 中止信号"},
+          {"highlight":"flow-p039-handle","label":"2. SubprocessHandle 监听到 abort 事件，立即拉下幂等门闩并启动 observeRangeExit() 盯住整片进程范围","packet":true,"from":"p039-caller","to":"p039-handle"},
+          {"highlight":"flow-p039-owner","label":"3. 平台范围管家 BoundProcessOwner 向整个进程组（如 POSIX 的 -pid）发送第一波温和信号 SIGTERM","packet":true,"from":"p039-handle","to":"p039-owner"},
+          {"highlight":"flow-p039-tree","label":"4. 顶层 bash 收到信号先行退出，但地底某个顽固孙进程忽略了 SIGTERM 且仍拽着 stdout 管道","packet":true,"from":"p039-owner","to":"p039-tree"},
+          {"highlight":"flow-p039-handle","label":"5. pipeDrainTimer 宽限期一到，底座主动封口收集器并让 done 正常结算，绝不被残留管道卡死","packet":true,"from":"p039-tree","to":"p039-handle"},
+          {"highlight":"flow-p039-owner","label":"6. graceTimer 宽限期同时到期！管家向剩余范围补发雷霆一击 SIGKILL，顽固孙进程被内核强制抹除","packet":true,"from":"p039-handle","to":"p039-owner"},
+          {"highlight":"flow-p039-caller","label":"7. 范围探针确认整棵树空无一人，设置 rangeExitObserved = true 并解除信号定时器，片甲不留！","packet":true,"from":"p039-owner","to":"p039-caller"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p039-caller">
+              <div class="flow-actor-icon">⏱️</div>
+              <span>上层调用方<br>(AbortSignal)</span>
+            </div>
+            <div class="flow-actor" id="flow-p039-handle">
+              <div class="flow-actor-icon">🎛️</div>
+              <span>子进程生命周期<br>(bindManagedProcess)</span>
+            </div>
+            <div class="flow-actor" id="flow-p039-owner">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>平台范围管家<br>(BoundProcessOwner)</span>
+            </div>
+            <div class="flow-actor" id="flow-p039-tree">
+              <div class="flow-actor-icon">🌿</div>
+              <span>操作系统进程树<br>(Parent + Children)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍子进程树连根清场的 7 个瞬间</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          三大桌面与服务器操作系统的内核模型截然不同，<code>dsh-subprocess-local</code> 在底层因地制宜实现了三套最严密的圈地策略。点击下方选项卡切换查看：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p039-linux', this)">1. Linux：systemd 临时作用域</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p039-posix', this)">2. macOS / POSIX：独立进程组 PGID</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p039-win', this)">3. Windows：内核 Job Object 与进程树</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p039-linux" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">systemd-run --user --scope</span><span class="badge-desc">优先把目标进程放进独立的 Linux 内核控制组（cgroup scope）。即使狡猾的后台守护进程调用 <code>setsid()</code> 脱离原进程组，依然逃不出同一个 cgroup 笼子！</span></div>
+                <div class="badge-item"><span class="badge-code">--kill-who=all</span><span class="badge-desc">清场时直接通知用户态 <code>systemd</code> 对整个临时单元内的全部存活成员发送信号，并轮询单元状态直至彻底销毁。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p039-posix" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">detached: true</span><span class="badge-desc">在 macOS 或无 systemd 的 Linux 容器中，启动时让顶层子进程自立门户成为新<span class="term" data-definition="进程组（Process Group，简称 PGID）是类 Unix 内核管理信号分发的集合单位；以 detached 模式启动子进程时，它的 PID 会成为新进程组的组长编号。">进程组（PGID）</span>的组长。</span></div>
+                <div class="badge-item"><span class="badge-code">process.kill(-pid, sig)</span><span class="badge-desc">注意 PID 前面的负号！向负数 <code>-pid</code> 发送信号，POSIX 内核会自动把信号广播给该进程组里的每一个成员；Linux 下还会额外扫描 <code>/proc</code> 确认组内无残留活体。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p039-win" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">Windows Job Object</span><span class="badge-desc">原生扩展可用时，将子进程绑定到内核作业对象（Job Object），操作系统自动把所有派生子孙锁在同一作业内，关闭句柄或调用终止即可原子清空。</span></div>
+                <div class="badge-item"><span class="badge-code">taskkill /PID &lt;pid&gt; /T /F</span><span class="badge-desc">回退路径调用系统自带的 <code>taskkill /T /F</code> 沿着父子关系树递归强制终结，并隐藏黑框控制台（<code>windowsHide: true</code>）。</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：切换上方平台标签，看同一套 <code>BoundProcessOwner</code> 接口如何屏蔽三大操作系统的底层差异。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：负号杀全组与两阶段宽限升级</h2>
+        <p>
+          打开 <code>packages/subprocess/subprocess-local/src/spawn.ts</code>，我们先读短小精悍的 8 行函数 <code>killGroup</code>——这就是类 Unix 系统下「一铲子端掉整窝进程」的核心技巧：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subprocess/subprocess-local/src/spawn.ts · L99–L106</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">killGroup</span>(pid: <span class="code-keyword">number</span> | <span class="code-keyword">undefined</span>, sig: NodeJS.Signals): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (pid === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    process.<span class="code-function">kill</span>(-pid, sig)</span>
+<span class="code-line">  } <span class="code-keyword">catch</span> (_groupSignalFailed) {</span>
+<span class="code-line">    <span class="code-comment">// The group may already have exited before delivery (ESRCH); see the contract above.</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出 <code>killGroup</code> 辅助函数，接收进程组长的 <code>pid</code> 与要发送的信号名。</p>
+              <p class="tl">如果子进程启动瞬间就报错、连操作系统 <code>pid</code> 都没分配出来，直接安全返回。</p>
+              <p class="tl">进入 <code>try</code> 保护块：因为发信号与目标进程自己退出永远存在微秒级时间竞态。</p>
+              <p class="tl"><strong>灵魂负号 <code>-pid</code></strong>：传正数只杀单个进程；由于启动时传了 <code>detached: true</code>，传负数 <code>-pid</code> 会让内核把信号同时投递给该进程组内的所有子孙成员！</p>
+              <p class="tl">按仓库规范命名异常变量 <code>_groupSignalFailed</code>，明确表达此处是有意吞掉投递期竞态错误。</p>
+              <p class="tl">如果信号发出前那一微秒整组进程刚好全部退出了，内核会抛 <code>ESRCH</code>（找不到目标）；静默消化它才能保证清理动作在定时器回调里调用多少次都绝对安全（幂等）。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再往下翻到同一文件的第 365 行，精读 <code>bindManagedProcess</code> 内部的 <code>terminateWithReason</code>——看 DSH 如何把「优雅通知」「宽限计时」与「防误杀新进程」扣成严丝合缝的闭环：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subprocess/subprocess-local/src/spawn.ts · L365–L376</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">const</span> <span class="code-function">terminateWithReason</span> = (cancellationReason: <span class="code-keyword">unknown</span>): <span class="code-keyword">void</span> =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (rangeExitObserved || terminationStarted) <span class="code-keyword">return</span></span>
+<span class="code-line">    terminationStarted = <span class="code-keyword">true</span></span>
+<span class="code-line">    <span class="code-comment">// Keep the shared observation rejection available to waitForExit() without</span></span>
+<span class="code-line">    <span class="code-comment">// leaking an unhandled rejection when a caller only invokes terminate().</span></span>
+<span class="code-line">    <span class="code-keyword">void</span> <span class="code-function">observeRangeExit</span>().<span class="code-function">catch</span>(() =&gt; {})</span>
+<span class="code-line">    <span class="code-function">kill</span>(<span class="code-string">'SIGTERM'</span>, cancellationReason)</span>
+<span class="code-line">    graceTimer = <span class="code-function">setTimeout</span>(() =&gt; {</span>
+<span class="code-line">      graceTimer = <span class="code-keyword">undefined</span></span>
+<span class="code-line">      <span class="code-function">kill</span>(<span class="code-string">'SIGKILL'</span>)</span>
+<span class="code-line">    }, spec.graceMs)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义带取消原因的内部终止入口（手动调 <code>terminate()</code> 和 <code>AbortSignal</code> 触发都会汇流到这里）。</p>
+              <p class="tl"><strong>双重防重门闩</strong>：如果整片范围早已确认退空（<code>rangeExitObserved</code>），或者终止流程已经启动过（<code>terminationStarted</code>），立刻退出不重复发信号。</p>
+              <p class="tl">锁死 <code>terminationStarted = true</code>，确保一次生命周期最多只启动一轮 <code>SIGTERM → SIGKILL</code> 倒计时。</p>
+              <p class="tl">提前拉起共享的范围退出观察器 <code>observeRangeExit()</code>，并用空 <code>.catch()</code> 兜住未等待时的异步异常；一旦观察到范围清空，它会自动取消下面的 <code>graceTimer</code>，防止旧 PID 被操作系统回收复用后误杀无辜新进程！</p>
+              <p class="tl">第一波先发温和的 <code>SIGTERM</code>，给目标树留出清理现场、释放文件锁的礼貌窗口。</p>
+              <p class="tl">同时拨响 <code>spec.graceMs</code> 毫秒后的强杀闹钟：只要宽限期一到范围还没清空，立刻补发不可抗拒的 <code>SIGKILL</code> 彻底终结幸存者（注意即使顶层进程提前退出了，这个闹钟也会继续保留以追杀未退出的孙进程！）。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念与实战检验：只汇报客观事实的极简底座</h2>
+        <p>
+          仔细观察 <code>dsh-subprocess</code> 的接口，你会发现两条极具功力的克制法则：<strong>第一，零默认参数</strong>（<code>graceMs</code>、<code>cwd</code>、流收集上限全部要求调用方显式传入）；<strong>第二，只报退出事实，绝不臆测死因</strong>（<code>SubprocessOutcome</code> 只有 <code>exitCode</code> 与 <code>signal</code>，不包含 <code>timedOut</code> 字段）。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎯</div>
+            <div>
+              <strong>谁握有截止期，谁负责定性死因</strong>
+              <p><code>subprocess</code> 层只知道「传入的 <code>AbortSignal</code> 响了，我按规矩杀了进程树」；至于信号响起是因为命令超时、用户点了停止按钮还是宿主关机，只有握着计时器的上层消费插件（如 <code>bash-local</code>）最清楚。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📖</div>
+            <div>
+              <strong>非消费式偏移读取（Offset-Based Reader）</strong>
+              <p>收集模式下的输出流通过 <code>readFrom(fromByte)</code> 按字节坐标增量读取，多个独立观察者（如前端实时日志流与后台任务归档器）各自维护偏移量，永远不会互相偷走对方的字节数据。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构师火眼金睛：找出导致后台残留孤儿进程的致命隐患行</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">某开发者自己封装了一个本地命令启动函数，发现在执行 <code>bash -c "npm run dev"</code> 超时取消后，电脑的 3000 端口依然被占死。请点击下方造成孙进程漏网的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="以 detached: true 启动让子进程成为新进程组长是完全正确的第一步！继续往下看杀进程的那一行。">
+              <span class="line-num">1</span>
+              <code>const child = spawn('bash', ['-c', cmd], { cwd, detached: true })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="监听取消信号触发清理的时机没有问题，看看回调里面是怎么发信号的！">
+              <span class="line-num">2</span>
+              <code>signal.addEventListener('abort', () =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="太准了！child.kill('SIGTERM') 只向顶层 bash 单点发送信号（等价于传正数 child.pid），bash 自己退出后，它派生的 node 开发服务器进程毫发无损地留在后台霸占 3000 端口！正确做法是向负数进程组号 process.kill(-child.pid, 'SIGTERM') 广播信号，并配合 graceMs 后的 SIGKILL 保底。">
+              <span class="line-num">3</span>
+              <code>  child.kill('SIGTERM')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合括号本身没问题，重点检查第 3 行信号发给了谁！">
+              <span class="line-num">4</span>
+              <code>}, { once: true })</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p039">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="在 bindManagedProcess 的 cleanup() 中有一句关键注释：graceTimer deliberately NOT cleared！顶层进程退出只触发 pipeDrainTimer 清理，而 graceTimer 必须保留到 observeRangeExit() 确认整片托管范围空无一人时才取消，确保躲在后台的孙进程在宽限期满后照样吃到 SIGKILL。"
+               data-explanation-wrong="回想一下园艺铲的设计目标：顶层命令交出退出码（done 结算）并不代表它派生的后台孙进程也退出了！如果此时清除 graceTimer，忽略了 SIGTERM 的孙进程就会逃过随后的 SIGKILL 成为永久孤儿。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 定时器生命周期</span>
+              <p>一次任务被取消，底座发出了第一波 <code>SIGTERM</code> 并启动了 3 秒的 <code>graceTimer</code>。仅过了 50 毫秒，顶层 <code>bash</code> 进程就退出了（<code>done</code> 完成结算），但它派生出的一个后台编译工作进程忽略了 <code>SIGTERM</code> 仍在狂跑。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>bindManagedProcess</code> 会如何处理那个还剩 2.95 秒的 <code>graceTimer</code> 强杀定时器？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>顶层进程一退出就立即执行 <code>clearTimeout(graceTimer)</code>，默认子孙进程肯定也退了</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>永远不清理任何定时器，哪怕整组进程早已全部死光也无条件再发一次信号</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>故意保留 <code>graceTimer</code> 不随顶层进程退出而取消；只有当 <code>observeRangeExit</code> 确认整个托管范围已空时才清除，否则到期照常向残留孙进程补发 <code>SIGKILL</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="scrubbedParentEnv() 会预先剥离宿主环境中匹配 KEY|PASSWORD|SECRET|TOKEN 的敏感项及所有旧 DSH_* 项，杜绝隐式泄露；同时调用方传入的显式 spec.env 在洗消之后合并，确保刻意授权给特定工具的变量能够精准生效。"
+               data-explanation-wrong="检查 scrubbedParentEnv 与 childEnv 的两层合并顺序：底座既不能把自己的 DEEPSEEK_API_KEY 原样暴露给任意外部脚本，也要允许受信插件通过显式 env 字段把必要的受控变量传进去。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 宿主环境变量隔离</span>
+              <p>你的终端里配置了 <code>DEEPSEEK_API_KEY=sk-secret</code> 启动了 DeepSeek Harness。运行期间，某个外部脚本试图通过打印全部环境变量来偷看宿主的 API 密钥；与此同时，内置的钩子桥插件需要显式向子进程注入一个合法的业务变量 <code>CUSTOM_HOOK_TOKEN=abc</code>。</p>
+            </div>
+            <h3 class="quiz-question">经过 <code>subprocess</code> 层的环境组装后，子进程实际能看到什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>宿主的所有环境变量原封不动继承，两个密钥全都能看到</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>宿主的 <code>DEEPSEEK_API_KEY</code> 被 <code>scrubbedParentEnv()</code> 自动洗消过滤掉；钩子桥通过 <code>spec.env</code> 显式传入的 <code>CUSTOM_HOOK_TOKEN</code> 在洗消后合并得以保留</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>子进程拿到一个彻底空白的环境变量表，连系统 <code>PATH</code> 和 <code>HOME</code> 都找不到</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p039')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p039')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

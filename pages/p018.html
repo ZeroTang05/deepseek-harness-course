@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 018 讲：能力接缝（Capability Seam）初体验：三角色拆分如何实现无痛换芯？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p018" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 018 讲 · 能力接缝（Capability Seam）初体验：三角色拆分如何实现无痛换芯？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 3 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/capability-seams.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/fs/fs/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/fs/fs-local/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/fs/tool-fs/src</span>
+        </div>
+        <span class="module-number">018</span>
+        <h1 class="module-title">能力接缝（Capability Seam）初体验：三角色拆分如何实现无痛换芯？</h1>
+        <p class="module-subtitle">认识服务定义（Definition）、服务提供者（Provider）与消费者（Consumer）的黄金三角结构</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>国标三孔插座标准、发电供电局与家用电器</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：国标三孔插座标准、发电供电局与家用电器</h2>
+        <p>
+          为什么你买回家的电水壶、台灯和吹风机，既能插在城市商品房的墙面插座上用火电，也能搬去山顶露营车插在户外移动电源上用太阳能？秘诀就在于中间隔着一层全国统一的<strong>三孔插座国家标准</strong>——电器厂家只认插座孔位，根本不关心墙后面连着火力发电厂还是光伏电池板。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，这套让整块底层能力随时「无痛换芯」的黄金三角结构叫做<span class="term" data-definition="能力接缝（Capability Seam）是 DSH 实现全插件可替换的核心架构模式，由服务定义（Service Definition）、服务提供者（Service Provider）和消费者（Consumer）三个完整角色共同组成。">能力接缝（Capability Seam）</span>。任何一个成熟的可替换能力，都由以下三个角色严丝合缝地拼合而成：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📐</div>
+            <h4 class="pattern-title">1. <span class="term" data-definition="服务定义（Service Definition）负责在 ctx 上声明稳定的服务名（如 ctx.fs）、抽象基类方法契约、统一错误码与能力事件，自身不包含具体平台实现。">服务定义（Definition）</span></h4>
+            <p class="pattern-desc">相当于<strong>国标三孔插座规范</strong>：声明 <code>ctx.fs</code> 抽象接口、标准错误码与能力事件（如 <code>@deepseek-ai/dsh-fs</code>），自己不碰任何具体硬盘 API。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚡</div>
+            <h4 class="pattern-title">2. <span class="term" data-definition="服务提供者（Service Provider）继承并实现服务定义的抽象基类，提供特定环境下的真实执行能力（例如本地磁盘 fs-local、受限沙盒 fs-sandbox 或远程 SSH 文件系统）。">服务提供者（Provider）</span></h4>
+            <p class="pattern-desc">相当于<strong>发电供电局</strong>：负责把电真正送进插座——本机开发挂 <code>dsh-fs-local</code>，上云端隔离环境换挂沙盒或 SSH 提供者。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🫖</div>
+            <h4 class="pattern-title">3. <span class="term" data-definition="消费者（Consumer）通过 inject 声明依赖服务名（如 inject = ['fs']），仅调用抽象接口完成上层业务（如面向大模型的 read/edit 工具），绝不直接 import 任何具体提供者包。">消费者（Consumer）</span></h4>
+            <p class="pattern-desc">相当于<strong>家用电器</strong>：面向模型的 <code>dsh-tool-fs</code> 工具包只通过 <code>ctx.fs</code> 读写文件，底层换了哪家供电局它完全无感。</p>
+          </div>
+        </div>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">packages/fs/</span>
+            <span class="ft-desc">以文件系统包组为例，一眼看清三角色物理分包</span>
+            <div class="ft-children">
+              <div class="ft-file"><span class="ft-name">fs/</span><span class="ft-desc">【服务定义 Definition】声明 ctx.fs 抽象类 FileSystem 与 fs/* 事件</span></div>
+              <div class="ft-file"><span class="ft-name">fs-local/</span><span class="ft-desc">【服务提供者 Provider】用 Node.js 本地磁盘与 chokidar 实现 FileSystem</span></div>
+              <div class="ft-file"><span class="ft-name">tool-fs/</span><span class="ft-desc">【消费者 Consumer】向大模型注册 read / write / edit / apply_patch 工具</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：切换一个配置行，如何搬走整个「执行世界」？</h2>
+        <p>
+          在 DeepSeek Harness 里，这种三角色拆分遍布全仓：会话持久化（<code>session-persistence</code>）、命令行（<code>shell</code>）、子智能体（<code>subagent</code>）乃至模型适配（<code>llm</code>）全都是标准能力接缝。点击下方架构图组件，探索它们如何围绕 <code>ctx.fs</code> 接缝协同运转：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">上层消费者层（Consumers · 只认 ctx.fs 插座，一行代码不绑死本地路径）</div>
+            <div class="arch-component" data-desc="dsh-tool-fs：提供大模型每天高频使用的 read、write、edit、apply_patch 四大神器，负责行号窗口裁剪、参数校验和结果排版，底层 IO 全部委托给 ctx.fs。">
+              <span class="arch-icon">🛠️</span>
+              <span>dsh-tool-fs</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-skill-filesystem：技能加载器消费者，通过 ctx.fs 扫描与热监听工作区里的 SKILL.md 文件。">
+              <span class="arch-icon">📚</span>
+              <span>dsh-skill-filesystem</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-workspace-changes：本轮文件改动汇总消费者，结合 fs/* 能力事件统计智能体修改了哪些文件并呈现在界面交付栏。">
+              <span class="arch-icon">📊</span>
+              <span>dsh-workspace-changes</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">中间契约接缝层（Service Definition · 稳定不变的抽象协议层）</div>
+            <div class="arch-component" data-desc="ctx.fs (@deepseek-ai/dsh-fs)：定义不透明目标标识 FsTarget、UTF-8 读写流、原子编辑与 fs/write-intent 等事件。隔离不同操作系统路径分隔符与软链接别名差异。">
+              <span class="arch-icon">🔌</span>
+              <span>ctx.fs (FileSystem 抽象基类)</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom:0">
+            <div class="arch-zone-label">可插拔提供者层（Service Providers · 按部署配置二选一或多选一挂载）</div>
+            <div class="arch-component" data-desc="dsh-fs-local：宿主机本地文件系统提供者，基于 realpath 解析真实路径并用文件级互斥锁保证并发编辑安全。">
+              <span class="arch-icon">💻</span>
+              <span>dsh-fs-local (本机硬盘)</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-fs-sandbox / SSH 远程文件提供者：在受限沙盒或远端 Linux 开发机中实现完全相同的 FileSystem 契约，让上层所有工具瞬间跨机器工作！">
+              <span class="arch-icon">☁️</span>
+              <span>Sandbox / SSH 远程提供者</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方黄金三角中的任意模块，查看它在能力接缝中的精确角色</div>
+        </div>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p018-consumer","label":"1. 大模型调用 read 工具，消费者 tool-fs 校验行号参数后调用 ctx.fs.resolve 与 ctx.fs.readText"},
+          {"highlight":"flow-p018-seam","label":"2. 请求穿过 @deepseek-ai/dsh-fs 定义的抽象服务槽位 ctx.fs，消费者完全不知道背后是谁在干活","packet":true,"from":"p018-consumer","to":"p018-seam"},
+          {"highlight":"flow-p018-local","label":"3. 本地开发模式下，挂载在槽位上的 LocalFileSystem 读取你的 Mac 硬盘并返回文本","packet":true,"from":"p018-seam","to":"p018-local"},
+          {"highlight":"flow-p018-remote","label":"4. 切换到远程 SSH 环境时，只需在配置里换挂远程 Provider，同一个 read 工具立刻直接读取远端服务器文件！","packet":true,"from":"p018-seam","to":"p018-remote"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p018-consumer">
+              <div class="flow-actor-icon">🫖</div>
+              <span>工具消费者<br>(dsh-tool-fs)</span>
+            </div>
+            <div class="flow-actor" id="flow-p018-seam">
+              <div class="flow-actor-icon">🔌</div>
+              <span>能力接缝契约<br>(ctx.fs)</span>
+            </div>
+            <div class="flow-actor" id="flow-p018-local">
+              <div class="flow-actor-icon">💻</div>
+              <span>本地提供者<br>(dsh-fs-local)</span>
+            </div>
+            <div class="flow-actor" id="flow-p018-remote">
+              <div class="flow-actor-icon">🌐</div>
+              <span>远程/沙盒提供者<br>(SSH / Sandbox)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」体验零代码修改无痛切换底层执行环境</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：三段真实代码同屏见证「黄金三角」</h2>
+        <p>
+          我们把<strong>服务定义、服务提供者、消费者</strong>三个包里的真实源码摆在一起对照精读。先看第一角——<code>dsh-fs</code> 中的抽象契约声明：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/fs/src/index.ts · L152–L162</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">1 · DEFINITION</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">resolve</span>(<span class="code-property">path</span>: <span class="code-keyword">string</span>, <span class="code-property">opts</span>?: { <span class="code-property">cwd</span>?: <span class="code-keyword">string</span>; <span class="code-property">signal</span>?: AbortSignal }): Promise&lt;FsTarget&gt;</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Return the canonical absolute path a subprocess in this filesystem's</span></span>
+<span class="code-line"><span class="code-comment">   * execution world can open. The path is deliberately separate from</span></span>
+<span class="code-line"><span class="code-comment">   * {@link FsTarget.targetKey}: consumers may pass this value to another OS</span></span>
+<span class="code-line"><span class="code-comment">   * capability, but must continue treating the target key as opaque.</span></span>
+<span class="code-line"><span class="code-comment">   * @param target - the resolved target whose process path is required.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns an absolute path in the backend's execution world.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">processPath</span>(<span class="code-property">target</span>: FsTarget): <span class="code-keyword">string</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>abstract resolve</code>：故意设计成返回 <code>Promise&lt;FsTarget&gt;</code> 异步方法——因为远程提供者可能需要发一趟网络请求才能解析路径，接口提前为远程能力留足空间。</p>
+              <p class="tl"><code>abstract processPath</code>：返回当前<span class="term" data-definition="执行世界（Execution World）指智能体工具实际运行的目标环境（如宿主机本地、Docker 容器或某台远程 SSH 主机）；同一执行世界内的文件系统、Shell 与子进程共享一致的路径空间。">执行世界（Execution World）</span>里子进程能打开的绝对路径，同时保持 <code>targetKey</code> 对上层不透明。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看第二角——本地提供者 <code>dsh-fs-local</code> 如何继承 <code>FileSystem</code> 并用 <code>override</code> 填上宿主机实现：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/fs-local/src/index.ts · L149–L158</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">2 · PROVIDER</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">override async</span> <span class="code-function">resolve</span>(<span class="code-property">path</span>: <span class="code-keyword">string</span>, <span class="code-property">opts</span>?: { <span class="code-property">cwd</span>?: <span class="code-keyword">string</span>; <span class="code-property">signal</span>?: AbortSignal }): Promise&lt;FsTarget&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (opts?.signal?.aborted) <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(<span class="code-string">'resolve aborted'</span>, <span class="code-string">'FS_ABORTED'</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> local = <span class="code-keyword">await</span> <span class="code-function">resolveLocalTarget</span>(opts?.cwd ?? <span class="code-keyword">this</span>.config.cwd, <span class="code-function">expandHomePrefix</span>(path))</span>
+<span class="code-line">    <span class="code-keyword">if</span> (opts?.signal?.aborted) <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(<span class="code-string">'resolve aborted'</span>, <span class="code-string">'FS_ABORTED'</span>)</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">targetKey</span>: local.targetKey, <span class="code-property">displayPath</span>: local.displayPath }</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">override</span> <span class="code-function">processPath</span>(<span class="code-property">target</span>: FsTarget): <span class="code-keyword">string</span> {</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-function">String</span>(target.targetKey)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>override async resolve</code>：前后两次响应取消信号 <code>signal.aborted</code>，展开波浪号家目录前缀并解析软链接真实身份。</p>
+              <p class="tl">出错时统一抛出服务定义包规定的 <code>FsError(..., 'FS_ABORTED')</code> 标准错误码，不把底层零散异常直接甩给工具层。</p>
+              <p class="tl">实现 <code>processPath</code>：在宿主机世界里将规范路径转为字符串返回。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看第三角——消费者 <code>dsh-tool-fs</code> 中的 <code>read</code> 工具执行体：全程只认 <code>ctx.fs</code>，与 <code>fs-local</code> 零耦合！
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/tool-fs/src/read.ts · L142–L156</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">3 · CONSUMER</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">const</span> chunks = info.size === <span class="code-keyword">undefined</span> || info.size &gt;= caps.streamMinSize</span>
+<span class="code-line">        ? <span class="code-keyword">await</span> ctx.fs.<span class="code-function">streamText</span>(target, exec.signal)</span>
+<span class="code-line">        : [<span class="code-keyword">await</span> ctx.fs.<span class="code-function">readText</span>(target, exec.signal)]</span>
+<span class="code-line">      <span class="code-keyword">const</span> window = <span class="code-keyword">await</span> <span class="code-function">buildWindow</span>(</span>
+<span class="code-line">        chunks,</span>
+<span class="code-line">        { <span class="code-property">offset</span>: input.offset, <span class="code-property">limit</span>: input.limit, <span class="code-property">maxLineLength</span>: caps.maxLineLength, <span class="code-property">maxBytes</span>: caps.maxBytes },</span>
+<span class="code-line">        target.displayPath,</span>
+<span class="code-line">      )</span>
+<span class="code-line"></span>
+<span class="code-line">      <span class="code-keyword">const</span> outcome = {</span>
+<span class="code-line">        <span class="code-property">path</span>: ctx.fs.<span class="code-function">processPath</span>(target),</span>
+<span class="code-line">        <span class="code-property">offset</span>: input.offset,</span>
+<span class="code-line">        <span class="code-property">lines</span>: window.lines,</span>
+<span class="code-line">        <span class="code-property">totalLines</span>: window.totalLines,</span>
+<span class="code-line">      }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">消费者专心做策略路由：大文件或大小未知时调 <code>ctx.fs.streamText</code> 流式读取，小文件调 <code>ctx.fs.readText</code> 整块读取。</p>
+              <p class="tl"><code>buildWindow</code>：消费者自己负责按 <code>offset</code> 和 <code>limit</code> 截取行号窗口并控制单行长度上限，减轻底层提供者的负担。</p>
+              <p class="tl">结果里的路径通过 <code>ctx.fs.processPath(target)</code> 获取，保证模型拿到的路径直接就能传给同一执行世界的 <code>bash</code> 工具使用！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：完整的接缝 vs 过度拆包</h2>
+        <p>
+          读完黄金三角，很多架构初学者容易走入另一个极端：「那我是不是写任何十行小函数都要拆成三个包？」DeepSeek Harness 的仓库规范给出了一条非常清醒的收敛边界：
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">DSH 能力接缝设计准则：三角色必须齐备，但仅在独立演进时拆包</strong>
+            <p>只有同时具备「服务定义、服务提供者、消费者」完整闭环才叫能力接缝——绝不允许只造一个没人消费的空壳抽象包；如果某项能力的定义与实现总是同步修改、没有多后端替换需求，合并在同一个包里最简洁，等到真正需要多套提供者独立演进时再拆成独立包。</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p018">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 动手拖拽配对：识别持久化能力接缝中的三个角色</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="role-def">服务定义 (Service Definition)</div>
+            <div class="dnd-chip" draggable="true" data-answer="role-prov">服务提供者 (Service Provider)</div>
+            <div class="dnd-chip" draggable="true" data-answer="role-cons">消费者 (Consumer)</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="role-def">
+              <div class="dnd-zone-label">包 A：<code>dsh-session-persistence</code> — 声明 <code>ctx.sessionPersistence</code> 抽象类与 <code>SessionHandle</code> 读写句柄契约</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="role-prov">
+              <div class="dnd-zone-label">包 B：<code>dsh-session-persistence-jsonl</code> — 将会话事件编码成带 zstd 压缩的 <code>.jsonl</code> 文件落盘保存</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="role-cons">
+              <div class="dnd-zone-label">包 C：<code>dsh-agent-loop</code> — 在创建或恢复会话时通过 <code>ctx.sessionPersistence</code> 获取句柄，不关心底下存的是 JSONL 还是 SQLite</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p018')">核对配对</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p018')">重置配对</button>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p018">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="消费者工具包（dsh-tool-fs、dsh-tool-bash 等）只依赖抽象契约 ctx.fs 与 ctx.shell；只需实现对应的云沙盒 Service Provider 并在部署配置中替换挂载，全套上层工具便自动迁移到云端沙盒运行。"
+               data-explanation-wrong="如果去复制分叉所有工具包并在工具里硬编码云厂商 SDK，所有行号裁剪、补丁解析、权限审批与界面展示卡片都要重复维护两套；通过替换底层 Service Provider 才能实现一处换芯、全链路生效。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 新增云端微虚拟机执行环境</span>
+              <p>公司决定推出网页云端版产品：希望智能体的 <code>read</code>、<code>edit</code>、<code>apply_patch</code> 和 <code>bash</code> 工具全部跑在远端安全隔离的 Linux 云沙盒里，本地宿主机不留任何用户代码。</p>
+            </div>
+            <h3 class="quiz-question">基于能力接缝架构，研发团队最干净省力的落地路径是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 tool-fs 和 tool-bash 全部复制一份改名为 tool-cloud-fs 和 tool-cloud-bash，重写全套提示词和参数校验</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 tool-fs 的每个函数里加上 if (process.env.IS_CLOUD) 分支去调 HTTP 接口</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保持上层工具消费者代码一行不动，编写面向云沙盒的 FileSystem 与子进程 Service Provider 并在 Profile 配置层替换挂载</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="服务定义需要兼容所有潜在提供者的最宽执行形态。本地 realpath 虽然快，但远程 SSH 或云端沙盒解析路径与软链接必须经过异步网络往返，因此契约层定义为异步 Promise<FsTarget> 才能让同步和异步后端无缝共存。"
+               data-explanation-wrong="回看 dsh-fs 源码中 resolve 的注释：远程或沙盒后端往往需要一次跨进程或跨网络的异步往返才能映射出稳定文件身份；若抽象接口定死成同步函数，任何远程后端都将彻底无法实现该契约。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 抽象契约签名设计门道</span>
+              <p>阅读 <code>packages/fs/fs/src/index.ts</code> 时，细心的同学提问：「在本地电脑上拼接路径瞬间就能算完，为什么抽象方法 <code>resolve(path)</code> 非要定义成返回异步的 <code>Promise&lt;FsTarget&gt;</code>？」</p>
+            </div>
+            <h3 class="quiz-question">这体现了设计 Service Definition 时的哪条关键远见？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>抽象契约不能只按本机内存速度假设，必须为需要网络通信往返的远程 SSH 或隔离沙盒提供者预留异步执行空间</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 TypeScript 的 abstract 关键字规定所有抽象方法都必须返回 Promise</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了让每次读取文件故意延迟 100 毫秒渲染动画</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p018')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p018')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 018 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p017.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 017 讲</span>
+        <span class="tb-pager-title">洋葱圈拦截术：瀑布流监听器为什么必须调用 next()？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p019.html">
+        <span class="tb-pager-dir">下一讲 · 第 019 讲 →</span>
+        <span class="tb-pager-title">走进 vendor/cordis：服务基类与依赖注入在源码里长什么样？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 3 章 · 第 018 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

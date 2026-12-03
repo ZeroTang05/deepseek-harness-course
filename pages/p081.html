@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 081 讲：单入口铁律 verify-application-entrypoints：严禁私开后门启动路径 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p081" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 081 讲 · 单入口铁律 verify-application-entrypoints：严禁私开后门启动路径</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 13 章</span>
+          <span class="tb-pill tb-pill-muted">📂 scripts/verify-application-entrypoints.ts</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+        </div>
+        <span class="module-number">081</span>
+        <h1 class="module-title">单入口铁律 verify-application-entrypoints：严禁私开后门启动路径</h1>
+        <p class="module-subtitle">精读入口门禁脚本源码，理解为什么全仓库所有可执行文件都被严格分类并强制收口于 dsh Profile</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>古城墙只设正门验关通行，严禁各家私自在城墙根凿洞出入</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：古城墙只设正门验关通行，严禁私自在墙根凿洞</h2>
+        <p>
+          作为第 13 章的压轴课节，我们来审视一条贯穿整个 DeepSeek Harness 仓库的最高宪法级纪律：<strong>单入口启动铁律（Application Launch Rule）</strong>。在拥有上百个子包的大型 <span class="term" data-definition="Monorepo（单体多包仓库）指在一个 Git 仓库里集中管理上百个独立命名的子包（packages/*/*），共享统一的构建与门禁脚本。">Monorepo（多包仓库）</span>里，如果放任每个团队为了自己调试顺手，随便在子包里塞一个启动脚本，半年之后整个系统就会千疮百孔。
+        </p>
+        <p>
+          想象一座防守森严的古城：<strong>全城只开一座正门 <code>dsh</code> 凭通关文牒验关放行，严禁城内各坊市私自在自家后墙根凿狗洞出入！</strong>
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏯</div>
+            <h4 class="pattern-title">唯一合法正门（<code>dsh</code> CLI）</h4>
+            <p class="pattern-desc">所有受支持的 Node 应用——无论是网页端、命令行单次任务、TypeScript/Python SDK 后端还是自动化服务——统统通过 <code>dsh --profile &lt;name&gt;</code> 启动。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📜</div>
+            <h4 class="pattern-title">五张官方通关文牒（Profiles）</h4>
+            <p class="pattern-desc">出厂内置 <code>web</code>、<code>headless</code>、<code>sdk</code>、<code>sdk-minimal</code>、<code>acp</code> 五种命名 <span class="term" data-definition="Profile（应用配置形态）是存放在 Harness 目录下的命名插件装配方案，按顺序叠加 Bundle 基础包与用户自定义 Patch 覆盖层。">Profile（装配形态）</span>，所有定制需求统一叠加 <code>--patch</code> 覆盖层解决。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛡️</div>
+            <h4 class="pattern-title">铁面巡城御史（门禁脚本）</h4>
+            <p class="pattern-desc"><code>scripts/verify-application-entrypoints.ts</code> 每天自动巡视全仓每一份 <code>package.json</code> 与源码文件头，发现未登记的私开入口当场阻断提交！</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚖️</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么连 Python SDK 和演示脚本都不允许开特例？</strong>
+            <p>一旦允许某个 SDK 或 Demo 绕过 <code>dsh</code> 直接在内存里拼凑插件树，用户的全局配置补丁、插件管理器安装的扩展、HMR 热重载与统一生命周期清理就会在那条支路上全部失效！连 Python SDK 底层轮子打包的都是原汁原味的 <code>dsh --profile sdk</code>。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互追踪：巡城御史的三路哨卡如何封死一切暗门？</h2>
+        <p>
+          打开 <code>scripts/verify-application-entrypoints.ts</code>，你会看到门禁函数 <code>applicationEntrypointViolations(root)</code> 派出了三支巡逻队，把 Node.js 项目里可能藏匿私开启动器的三个角落查了个底朝天。点击下方架构图卡片查看每支巡逻队的缉查手段：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">巡城御史总署：applicationEntrypointViolations(root)</div>
+            <div class="arch-component active" data-desc="哨卡一 manifestBinViolations：遍历 apps/*/package.json 与 packages/*/*/package.json 中的 bin 字段。全仓上百个包里，只准 apps/cli 声明 dsh 命令，外加构建专用的 dsh-pack-vfs-image；任何其他业务包敢加 bin 字段立即报错！">
+              <span class="arch-icon">📦</span>
+              <strong>1. 子包 bin 清单哨卡</strong>
+            </div>
+            <div class="arch-component" data-desc="哨卡二 executableSourceViolations：全仓扫描所有 .ts/.js/.mjs/.cjs 源码文件开头是否带有 #!（Shebang 可执行解释器指令）。凡是带 #! 的文件必须在 EXECUTABLE_SOURCE_ALLOWLIST 中逐一实名登记用途（如构建包装器或测试子进程驱动），漏登一个直接拦截！">
+              <span class="arch-icon">🔍</span>
+              <strong>2. 源码 #! 头哨卡</strong>
+            </div>
+            <div class="arch-component" data-desc="哨卡三 rootLauncherViolations：检查根目录 package.json 的 scripts。所有 demo:* 脚本以及 start:web / dev:web 必须在 ROOT_LAUNCHER_POLICIES 登记，强制核验它们确实调用了 apps/cli/src/bin.ts，严禁直接引用 packages/*/*/src 或 lib 入口！">
+              <span class="arch-icon">🚦</span>
+              <strong>3. 根脚本策略哨卡</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">唯一放行正门：apps/cli/src/bin.ts (dsh profiles)</div>
+            <div class="arch-component" data-desc="web（完整浏览器图形应用）、headless（无服务单次任务执行器）、sdk（标准 JSON-RPC 服务）、sdk-minimal（不加载 dsh-base 的极简独立 SDK 树，依然走同一正门启动）、acp（仅限自动化的 ACP 服务）。">
+              <span class="arch-icon">🏛️</span>
+              <strong>web · headless · sdk · sdk-minimal · acp</strong>
+            </div>
+          </div>
+          <div class="arch-description">哨卡一 manifestBinViolations：遍历 apps/*/package.json 与 packages/*/*/package.json 中的 bin 字段。全仓上百个包里，只准 apps/cli 声明 dsh 命令，外加构建专用的 dsh-pack-vfs-image；任何其他业务包敢加 bin 字段立即报错！</div>
+        </div>
+
+        <p>
+          点开下方群聊剧场，旁听一次新成员试图「抄近道写个快捷启动脚本」被门禁当场教育并学会正规做法的真实一幕：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p081">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="dev" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">新</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">新同学（功能开发者）</span>
+                <p>我刚写好一个超酷的工作流演示，为了方便大家运行，我在根 <code>package.json</code> 加了一行 <code>"demo:workflow": "tsx packages/workflow/src/demo.ts"</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gate" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">御</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">verify-application-entrypoints（门禁脚本）</span>
+                <p>🚨 亮红牌拦截！检测到两点违规：① <code>demo:workflow</code> 未在启动策略表注册；② 启动命令直接指向了 <code>packages/workflow/src/...</code> 子包文件，绕过了正门 <code>apps/cli/src/bin.ts</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="cli" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">门</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">dsh CLI（正门守卫）</span>
+                <p>别在墙根凿洞呀！你只需准备一份几行的 <span class="term" data-definition="Overlay Patch（配置覆盖补丁，如 *.overlay.yml）是叠在基础 Profile 之上的增量 YAML 配置，用于替换单个插件参数或挂载额外演示插件。">Overlay（配置补丁文件）</span>，然后用 <code>dsh --profile headless --patch your-demo.overlay.yml</code> 启动，所有底座能力自动齐全，门禁绿灯秒过！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p081-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条消息</button>
+            <button type="button" class="btn chat-all-btn">自动播放</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读全仓 <code>bin</code> 白名单与可执行文件扫描器</h2>
+        <p>
+          先看 <code>scripts/verify-application-entrypoints.ts</code> 第 26–30 行——全仓库上百个工作区子包里，被允许拥有 npm <span class="term" data-definition="package.json 中的 bin 字段用于在 npm/pnpm 安装时向系统 PATH 注册可直接敲击运行的命令行可执行程序名。"><code>bin</code>（命令行入口）</span>的名单短得令人震撼：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/verify-application-entrypoints.ts · L26–L30</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Public product launcher plus the build-only WebWorker packer. */</span></span>
+<span class="code-line"><span class="code-keyword">const</span> MANIFEST_BIN_ALLOWLIST = <span class="code-keyword">new</span> <span class="code-function">Map</span>&lt;<span class="code-keyword">string</span>, ManifestBin&gt;([</span>
+<span class="code-line">  [<span class="code-string">'apps/cli/package.json'</span>, { <span class="code-property">dsh</span>: <span class="code-string">'lib/bin.js'</span> }],</span>
+<span class="code-line">  [<span class="code-string">'packages/experimental/webworker-packer/package.json'</span>, { <span class="code-string">'dsh-pack-vfs-image'</span>: <span class="code-string">'./bin.js'</span> }],</span>
+<span class="code-line">])</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释直截了当：全仓公开产品启动器只有一个，外加一个纯构建期打包工具。</p>
+              <p class="tl">用只读 <code>Map</code> 锁死精确到文件路径与目标产物的白名单（连指向的路径被篡改都会触发门禁报错）。</p>
+              <p class="tl">唯一的产品正门：<code>apps/cli/package.json</code> 导出的 <code>dsh</code> 命令。</p>
+              <p class="tl">唯一的构建工具例外：实验包中专门用于打包浏览器虚拟文件系统镜像的构建工具，明确归类为构建期职责。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          如果有人不改 <code>package.json</code>，悄悄在某个源文件第一行写上 <code>#!/usr/bin/env node</code> 当可执行脚本跑呢？接着看第 121–132 行的天网扫描逻辑：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/verify-application-entrypoints.ts · L121–L132</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">executableSourceViolations</span>(root: <span class="code-keyword">string</span>): <span class="code-keyword">string</span>[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> failures: <span class="code-keyword">string</span>[] = []</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> rawPath <span class="code-keyword">of</span> <span class="code-function">globSync</span>(SOURCE_PATTERNS, { <span class="code-property">cwd</span>: root, <span class="code-property">exclude</span>: SOURCE_EXCLUDES }).<span class="code-function">sort</span>()) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> path = <span class="code-function">repositoryPath</span>(rawPath)</span>
+<span class="code-line">    <span class="code-keyword">const</span> source = <span class="code-function">readFileSync</span>(<span class="code-function">resolve</span>(root, path), <span class="code-string">'utf8'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!source.<span class="code-function">startsWith</span>(<span class="code-string">'#!'</span>)) <span class="code-keyword">continue</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (!EXECUTABLE_SOURCE_ALLOWLIST.<span class="code-function">has</span>(path)) {</span>
+<span class="code-line">      failures.<span class="code-function">push</span>(<span class="code-string">`${path}: executable source has no application/build/test classification`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> failures</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义源码可执行文件巡检器，返回确定性排序的违规列表。</p>
+              <p class="tl">使用 Node 原生 <code>globSync</code> 扫描根、<code>apps/**</code>、<code>packages/**</code> 与 <code>python/sdk-runtime</code> 下所有脚本文件（排除构建产物与依赖目录）。</p>
+              <p class="tl">将 Windows 反斜杠统一归一化为仓库正斜杠路径，保证跨平台检查结果完全一致。</p>
+              <p class="tl">读取源码文本，检查文件头是否带有 <span class="term" data-definition="Shebang（#!）是写在脚本第一行的字符序列（如 #!/usr/bin/env node），告诉类 Unix 操作系统用哪个解释器直接运行该文件。">Shebang（<code>#!</code>）</span>标记。</p>
+              <p class="tl">一旦带了 <code>#!</code> 却不在 <code>EXECUTABLE_SOURCE_ALLOWLIST</code> 实名分类册中，立刻记入违规并给出清晰原因：缺少明确的应用/构建/测试职责分类！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战挑战：把架构宪法编译成可执行的门禁</h2>
+        <p>
+          这一讲带给每位架构师和 AI 编程指挥官一个价值千金的启示：<strong>凡是能用确定性脚本检查的架构不变量，必须写成自动化门禁（Mechanical Gate）挂进流水线</strong>。当你在指挥大模型写代码时，一段 200 行的门禁脚本加上一句精确报错提示（<code>applications use apps/cli profiles</code>），能让 AI 在触犯红线的第一秒钟自我纠正！
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 揪出违规配置：下面这段拟提交的 <code>scripts/dev-custom.ts</code> 包装脚本哪一行会被 <code>rootLauncherViolations</code> 当场拦截？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">提示：回想门禁对 <code>dsh-wrapper</code> 包装脚本的两条硬性检查（<code>referencesDshCli</code> 与 <code>referencesPackageEntry</code>），点击违规的那一行！</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="导入 node:child_process 的 spawn 来拉起子进程是包装脚本的标准写法。">
+              <span class="line-num">1</span>
+              <code>import { spawn } from 'node:child_process'</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="准备额外的命令行透传参数数组没有问题，继续看下面真正启动的目标文件路径！">
+              <span class="line-num">2</span>
+              <code>const extraArgs = process.argv.slice(2)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="一击必中！rootLauncherViolations 会同时检查包装脚本源码：必须包含 'apps/cli/src/bin.ts'，且严禁匹配 packages/&lt;group&gt;/&lt;pkg&gt;/(src|lib)/... 正则！直接拉起 packages/host/webserver/src/index.ts 彻底绕过了 dsh Profile 装配，会被门禁双重报错拦截。">
+              <span class="line-num">3</span>
+              <code>const entry = 'packages/host/webserver/src/index.ts'</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="继承父进程标准输入输出 stdio: 'inherit' 是正常的子进程配置，问题出在第 3 行的启动入口路径。">
+              <span class="line-num">4</span>
+              <code>spawn(process.execPath, ['--import', 'tsx/esm', entry, ...extraArgs], { stdio: 'inherit' })</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p081">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="架构规范明确规定：即便是追求极简体积、不加载 dsh-base 的 sdk-minimal，也作为一个仓库内置的独立 Bundle 收拢在同一个 dsh 启动器（dsh --profile sdk-minimal）之后，同时支持通过有序 patch 文件安全覆盖配置。"
+               data-explanation-wrong="回顾 docs/architecture.md 的 Application launch 章节：不允许对外暴露传入裸 Cordis 插件树的私有可执行入口；极简场景直接使用官方内置的 sdk-minimal Profile 搭配有序 patch 文件即可通过 dsh 正门启动。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · SDK 轻量化启动方案</span>
+              <p>业务团队希望在嵌入式自动化流水线中启动一个极简的 SDK 服务端，不需要挂载完整的 <code>dsh-base</code> 重型工具包。有人建议在 <code>packages/sdk/server/package.json</code> 里直接新增一个 <code>"bin": { "dsh-mini": "./lib/start.js" }</code>。</p>
+            </div>
+            <h3 class="quiz-question">作为架构守门人，你应该给出什么符合规范的替代方案？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>删掉 <code>scripts/verify-application-entrypoints.ts</code> 让子包随便加 <code>bin</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保持单入口不变，直接通过官方 <code>dsh</code> 启动器选择内置的 <code>sdk-minimal</code> Profile（可按需附加 <code>--patch</code> 覆盖层）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把启动脚本改名叫 <code>test.txt</code> 骗过文件后缀扫描</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="对于确需独立子进程运行的测试夹具（如 SQLite 持久化加载器驱动或 Mock 模型服务器），DSH 要求将其显式列入 EXECUTABLE_SOURCE_ALLOWLIST 并标注 'test-only subprocess driver' 角色：让每一个例外都透明受控，彻底消灭隐式暗门。"
+               data-explanation-wrong="再看一眼脚本文件头注释：Vendor CLIs, build tools, and test tools are explicit classifications。确属测试必需的独立子进程驱动脚本，应当放在 tests/fixtures 下并在 EXECUTABLE_SOURCE_ALLOWLIST 中显式登记角色。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 测试专用子进程驱动分类</span>
+              <p>你在为某个底层插件编写集成测试，确实需要一个带 <code>#!/usr/bin/env node</code> 的测试夹具脚本（<code>tests/fixtures/driver.ts</code>）来验证子进程异常退出码回收，这不是面向用户的应用启动器。</p>
+            </div>
+            <h3 class="quiz-question">怎样处理才能既满足测试需求，又符合单入口治理哲学？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将测试驱动放在包的 <code>tests/fixtures/</code> 目录下，并在 <code>EXECUTABLE_SOURCE_ALLOWLIST</code> 中显式登记为 <code>'test-only subprocess driver'</code> 角色</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 CI 配置里加一行参数永久跳过整个入口检查步骤</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把这个测试夹具发布成公开 npm 命令行工具供外部用户调用</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p081')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p081')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 081 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p080.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 080 讲</span>
+        <span class="tb-pager-title">高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p082.html">
+        <span class="tb-pager-dir">下一讲 · 第 082 讲 →</span>
+        <span class="tb-pager-title">浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 13 章 · 第 081 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

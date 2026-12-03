@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 012 讲：急刹车与故障保护：点击停止或断网重试时数据流怎么走？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p012" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 012 讲 · 急刹车与故障保护：点击停止或断网重试时数据流怎么走？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 2 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/llm/llm-retry/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/core.md</span>
+        </div>
+        <span class="module-number">012</span>
+        <h1 class="module-title">急刹车与故障保护：点击停止或断网重试时数据流怎么走？</h1>
+        <p class="module-subtitle">解析 AbortSignal 取消信号传播、未提交消息回退以及重试期间锁定配置的确定性保障</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>高铁紧急制动连锁阀与轨道安全复位锁</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：高铁紧急制动连锁阀与轨道安全复位锁</h2>
+        <p>
+          前五讲我们走通了阳光明媚的顺风局。但在真实的生产战场上，意外随时降临：用户看模型跑偏了猛戳红色的「停止」按钮，或者云端大模型在晚高峰突然抛出 <code>429 Too Many Requests</code> 限流断连。
+        </p>
+        <p>
+          DeepSeek Harness 为单轮数据流配备了工业级的双保险——一套像<strong>高铁紧急制动连锁阀</strong>一样贯通全链路的取消机制，加上一套像<strong>轨道安全复位锁</strong>一样严谨的步内确定性重试机制。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🛑</div>
+            <h4 class="pattern-title">全链路制动阀（AbortSignal）</h4>
+            <p class="pattern-desc">每个运行中的回合独占一根 <span class="term" data-definition="AbortSignal（中止信号）是 Web 与 Node.js 标准库提供的协作式取消凭证；主循环一旦调用 abort(cause)，所有挂接该信号的 HTTP 流、子进程与定时器都会在第一时间收到中断通知并释放资源。">AbortSignal</span> 信号线。一旦拉闸，网络流、终端子进程与重试计时器瞬间同步急停，绝不留后台僵尸任务。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔁</div>
+            <h4 class="pattern-title">同一步内确定性重试（llm-retry）</h4>
+            <p class="pattern-desc">遇到可恢复的网络抖动或限流时，插件按<span class="term" data-definition="指数退避与抖动（Exponential Backoff with Jitter）指每次重试等待时间按 2 的幂次翻倍（如 1s、2s、4s）并乘以随机扰动系数，防止成千上万客户端在同一毫秒扎堆重连冲垮服务器。">指数退避与抖动</span>等待后在<strong>当前已开启的 Step 内</strong>重发请求，严格复用已锁定的提示词与工具快照。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🩹</div>
+            <h4 class="pattern-title">悬空调用自动配平（ToolCallRecovery）</h4>
+            <p class="pattern-desc">万一在执行多工具批次中途被强行急停，<span class="term" data-definition="ToolCallRecovery（工具调用恢复器）在步执行期间实时监听已记录的 tool/call 与 tool/result；若步中途异常中断，它会自动为每一个尚未结案的 tool/call 补齐对应的错误结果事件，确保会话日志永远成对闭合。">ToolCallRecovery</span> 会自动为尚未跑完的工具补齐结果记录，防止下一轮对话因账本缺少配对结果而报协议错误。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚄</div>
+          <div class="callout-content">
+            <strong class="callout-title">故障恢复的最高准则：无论怎么刹、怎么试，账本绝不重影错位</strong>
+            <p>准备阶段被取消，半个字的用户消息都不会写进账本；重试阶段重发请求，<code>firstAttempt</code> 锁死用户消息绝不二次重复写入；已吐出可见文字后被用户按停，保留安全前缀标记 <code>interrupted: true</code> 优雅收尾。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：先遇限流退避、再遇人工急刹的极限现场</h2>
+        <p>
+          如果智能体刚遇到云端 429 限流正在倒计时等待重试，偏偏在这两秒钟里用户不想等了，顺手点下了「停止」按钮，系统内部会发生什么？
+        </p>
+        <p>
+          点击下方动画的「下一步」，亲眼见证重试插件与取消信号如何严丝合缝地联动收尾：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p012-llm","label":"1. 第 1 次模型请求遭遇云端 429 限流，流结束原因为 finish.kind === \"error\""},
+          {"highlight":"flow-p012-loop","label":"2. 主循环先将本次失败流落盘为 assistant/attempt，再将错误送入 agent/request-error 瀑布流","packet":true,"from":"p012-llm","to":"p012-loop"},
+          {"highlight":"flow-p012-retry","label":"3. llm-retry 插件判定错误码可重试，先向账本写入 llm/retry 事件，再启动可取消退避定时器 cancellableDelay","packet":true,"from":"p012-loop","to":"p012-retry"},
+          {"highlight":"flow-p012-cancel","label":"4. 退避等待刚过半秒，用户点击停止触发 agent.cancel({ kind: \"user\" })，拉响 AbortController！","packet":true,"from":"p012-cancel","to":"p012-retry"},
+          {"highlight":"flow-p012-retry","label":"5. cancellableDelay 瞬间监听到 abort 事件，立即 clearTimeout 清理计时器并提前返回，绝不傻等剩余时间"},
+          {"highlight":"flow-p012-session","label":"6. 主循环捕获中止原因，闭合 step/end 并写入 turn/end { reason: { kind: \"aborted\", reason: { kind: \"user\" } } } 安全停稳！","packet":true,"from":"p012-loop","to":"p012-session"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p012-cancel">
+              <div class="flow-actor-icon">🛑</div>
+              <span>用户点击停止<br>(agent.cancel)</span>
+            </div>
+            <div class="flow-actor" id="flow-p012-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>底座主循环<br>(ReactLoopAgent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p012-llm">
+              <div class="flow-actor-icon">☁️</div>
+              <span>远端网关限流<br>(429 Failure)</span>
+            </div>
+            <div class="flow-actor" id="flow-p012-retry">
+              <div class="flow-actor-icon">⏳</div>
+              <span>退避重试器<br>(llm-retry)</span>
+            </div>
+            <div class="flow-actor" id="flow-p012-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话账本收尾<br>(turn/end)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」演练「限流重试中途遭遇人工急刹」的极端并发场景</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p012">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="retry" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">试</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">llm-retry（重试策略插件）</span>
+                <p>报告主循环！刚才的网关超时属于可恢复错误，我已经先把 <code>llm/retry</code> 计划写进账本存证，等退避 1.2 秒就返回 <code>{ kind: 'retry' }</code> 重发！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">AgentLoop（主循环）</span>
+                <p>收到！如果一会儿正常醒来重发，因为 <code>firstAttempt</code> 已经变成 <code>false</code>，我不会重复写用户提问，并且继续沿用出舱时锁死的那份 <code>PromptAssembly</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="user" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">户</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">User（用户紧急制动）</span>
+                <p>别试啦！我刚发现自己贴错了报错日志，现在调用 <code>agent.cancel({ kind: 'user' })</code> 紧急停车！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="recovery" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">盾</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">AbortSignal &amp; Turn Boundary（安全收尾）</span>
+                <p>制动阀已拉下！退避定时器当场销毁，待办队列按需清空，<code>step/end</code> 与 <code>turn/end (aborted)</code> 依次整齐落盘，智能体毫秒级回归 <code>idle</code> 空闲态！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p012-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：不可阻断的制动闸与零残留可取消延时</h2>
+        <p>
+          打开 <code>packages/core/agent-loop/src/agent.ts</code> 阅读 <code>cancel()</code> 方法——注意那个精妙的 <code>try ... finally</code> 结构，它体现了最高等级的防御工程意识：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L188–L198</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">cancel</span>(<span class="code-property">cause</span>: AgentCancelCause, <span class="code-property">options</span>: CancelOptions = {}): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!options.<span class="code-property">keepInbox</span>) <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-function">clear</span>()</span>
+<span class="code-line">    } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">      <span class="code-comment">// Queue persistence must not prevent cancellation of admitted work.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">kind</span> !== <span class="code-string">'idle'</span>) {</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!options.<span class="code-property">keepInbox</span>) <span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">wakeRequested</span> = <span class="code-keyword">false</span></span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">abort</span>.<span class="code-function">abort</span>(cause)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>cancel</code> 接收结构化的<span class="term" data-definition="AgentCancelCause（取消原因）是闭集联合类型，精确标明是谁触发了制动：user（用户点击停止）、parent（父智能体级联取消）、disposed（实例销毁）或 hook（扩展钩子主动中止）。">取消原因（AgentCancelCause）</span>与可选的 <code>CancelOptions</code>。</p>
+              <p class="tl">除非调用方显式传了 <span class="term" data-definition="keepInbox（保留收件箱选项）设为 true 时，仅中止当前正在执行的回合，而把队列里尚未开跑的后续消息完好保留下来供下一回合继续消费。">keepInbox: true</span>，否则先清空收件箱中所有排队的待办输入。</p>
+              <p class="tl"><strong><code>finally</code> 保命块</strong>：正如下方注释所写「队列持久化故障绝对不能阻止对在途工作的取消」！哪怕磁盘满了导致 <code>inbox.clear()</code> 写日志抛错，<code>finally</code> 里的拉闸动作也 100% 会执行！</p>
+              <p class="tl">只要当前处于活跃相位（<code>running</code> 或 <code>maintenance</code>），就清除挂起的唤醒锁存位，并调用 <code>this.phase.abort.abort(cause)</code> 将取消信号瞬间推向整条执行链。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/llm/llm-retry/src/index.ts</code>，精读第 84–97 行的 <code>cancellableDelay</code>——这是任何 Node.js 工程师都值得收藏背诵的「零泄漏可取消睡眠函数」标准写法：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/llm/llm-retry/src/index.ts · L84–L97</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">cancellableDelay</span>(<span class="code-property">delayMs</span>: <span class="code-keyword">number</span>, <span class="code-property">signal</span>: AbortSignal): Promise&lt;<span class="code-keyword">boolean</span>&gt; {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (signal.<span class="code-property">aborted</span>) <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>(<span class="code-keyword">false</span>)</span>
+<span class="code-line">  <span class="code-keyword">return new</span> <span class="code-function">Promise</span>((resolve) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> timer = <span class="code-function">setTimeout</span>(() =&gt; {</span>
+<span class="code-line">      signal.<span class="code-function">removeEventListener</span>(<span class="code-string">'abort'</span>, onAbort)</span>
+<span class="code-line">      <span class="code-function">resolve</span>(<span class="code-keyword">true</span>)</span>
+<span class="code-line">    }, delayMs)</span>
+<span class="code-line">    <span class="code-keyword">function</span> <span class="code-function">onAbort</span>(): <span class="code-keyword">void</span> {</span>
+<span class="code-line">      <span class="code-function">clearTimeout</span>(timer)</span>
+<span class="code-line">      <span class="code-function">resolve</span>(<span class="code-keyword">false</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    signal.<span class="code-function">addEventListener</span>(<span class="code-string">'abort'</span>, onAbort, { <span class="code-property">once</span>: <span class="code-keyword">true</span> })</span>
+<span class="code-line">  })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收要等待的毫秒数 <code>delayMs</code> 与取消信号 <code>signal</code>，返回布尔值代表「是否完整等到了点」。</p>
+              <p class="tl">快速短路：如果进来前信号就已经处于已中止状态，连定时器都不创建，立刻返回 <code>false</code>。</p>
+              <p class="tl">正常到点分支：<code>setTimeout</code> 触发后，<strong>主动摘除 <code>signal</code> 上的事件监听器</strong>防止长周期信号发生内存泄漏，并返回 <code>true</code> 放行重试。</p>
+              <p class="tl">中途急刹分支：一旦信号触发 <code>onAbort</code>，立刻调用 <code>clearTimeout(timer)</code> 掐灭后台定时器（防止阻塞进程退出），并立即兑现 <code>false</code> 让调用方瞬间退出等待！</p>
+              <p class="tl">绑定一次性监听 <code>{ once: true }</code>——正常结束与中途取消两条路径互帮互清，滴水不漏。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与全章总结：经得起风浪的数据流闭环</h2>
+        <p>
+          至此，我们已经完整跟拍了一句话从按下回车（p007）、披挂提示词与工具快照（p008）、双轨流式吐字（p009）、过安检跑工具（p010）、多步呼吸交卷（p011）直到急刹与重试保护（p012）的全部旅程！你会发现，DeepSeek Harness 的每一处细节都在捍卫同一个核心信仰：<strong>会话账本（Session Log）永远干净、成对、确定且可重放</strong>。
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 终极排障挑战：揪出导致重试时「用户提问喜加三」的致命 Bug</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">某位开发者自己写了一个简版步内重试循环 <code>naiveStep</code>，结果每次遇到网络抖动重试 2 次后，大模型看到的上下文里居然连着出现了 3 条一模一样的用户提问！请点击造成这一事故的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="外层步重试循环 while (true) 本身是合理的，看看循环体内部每轮都重复干了什么！">
+              <span class="line-num">1</span>
+              <code>async function naiveStep(session, llm, enteredMessages) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="进入重试循环，问题出在下面这行无条件执行的写账本操作上！">
+              <span class="line-num">2</span>
+              <code>  while (true) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="太准了！把 user/message 的落盘直接裸放在重试 while 循环内部且不加 firstAttempt 守卫，导致第 1 次请求网络失败后，第 2 次、第 3 次重试又把同一批用户提问重复追加进了持久化的 Session 账本！真实源码（agent.ts L444）专门用 if (firstAttempt) 锁死用户消息只在首次尝试时写入一次。">
+              <span class="line-num">3</span>
+              <code>    for (const m of enteredMessages) session.append('user/message', m)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="从账本推导历史并发起流请求本身符合规范，罪魁祸首在上一行！">
+              <span class="line-num">4</span>
+              <code>    const ok = await tryStreamOnce(llm, session.deriveMessages())</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="成功则跳出循环没有问题，往上看第 3 行！">
+              <span class="line-num">5</span>
+              <code>    if (ok) break</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="大括号闭合无误，问题在第 3 行！">
+              <span class="line-num">6</span>
+              <code>  } }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p012">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="几乎所有主流大模型 API（DeepSeek、Anthropic、OpenAI）都强制要求历史消息中的每一个 tool_call 后面必须紧跟同 ID 的 tool_result；ToolCallRecovery 在异常退出前自动补齐缺失的错误型 tool/result，彻底保护该会话在下一轮追问时依然健康可用。"
+               data-explanation-wrong="思考一下大模型 API 的消息配对协议：一旦 assistant/message 里已经落盘了 3 个 tool_call，而第 2、3 个没写 tool/result 就直接结束回合，用户下一轮再发消息时云端大模型就会直接返回 400 协议校验报错（missing tool result），导致整个会话永久报废！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 中途强停后的会话健康度保障</span>
+              <p>大模型在某一步里同时申请调用 3 个耗时工具，<code>tool/call</code> 事件均已写入账本。当第 1 个工具刚跑完、第 2 和第 3 个工具还在半途时，用户点击了「停止」按钮强行中止当前回合。</p>
+            </div>
+            <h3 class="quiz-question">为什么主循环在 <code>catch</code> 块里必须通过 <code>ToolCallRecovery</code> 为第 2、3 个未跑完的调用补写对应的 <code>tool/result</code> 事件？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>单纯为了凑够偶数条日志看着美观，没有任何实际协议作用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保证每一条已记录的 <code>tool/call</code> 都有配对的 <code>tool/result</code> 闭合，避免用户在下一回合继续追问时因悬空工具调用触发大模型 API 协议报错导致会话损坏</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了让那两个被取消的工具在后台悄悄忽略停止信号继续跑完</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="CancelOptions 中的 keepInbox: true 专门用于「只掐掉当前跑偏的这一个回合，完好保留收件箱里后续已排好队的任务」，既能立刻终止当前错误方向的消耗，又无需用户重新输入后续排队任务。"
+               data-explanation-wrong="回顾 agent.cancel(cause, options) 的源码：默认不传 keepInbox 会连同收件箱一起清空；当传入 { keepInbox: true } 时，仅对当前运行相位触发 abort(cause)，收件箱中等待下一回合的排队消息全部保留。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 精细化任务队列控制</span>
+              <p>你在网页端给智能体依次排了 3 个独立回合任务（T1、T2、T3）。眼看 T1 跑了一半你意识到 T1 其实已经不用做了，你想立刻中止正在运行的 T1，同时让排在后面的 T2 和 T3 自动接着往下做，免得重新敲一遍。</p>
+            </div>
+            <h3 class="quiz-question">前端「跳过当前回合」按钮应该如何调用 <code>agent.cancel</code> 接口？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用 <code>agent.cancel({ kind: 'user' }, { keepInbox: true })</code>：中止当前活跃回合，同时完整保留收件箱队列中的后续任务</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接杀掉后台服务进程并删除本地会话目录</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不传任何参数调用默认清空模式，让用户自己凭记忆把 T2、T3 重新打一遍</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p012')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p012')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 012 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p011.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 011 讲</span>
+        <span class="tb-pager-title">步（Step）与轮（Turn）的呼吸律动：何时继续，何时交卷？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p013.html">
+        <span class="tb-pager-dir">下一讲 · 第 013 讲 →</span>
+        <span class="tb-pager-title">只追加的时光机：为什么会话日志是唯一的事实来源？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 2 章 · 第 012 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

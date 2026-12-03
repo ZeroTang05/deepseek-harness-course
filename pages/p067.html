@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 067 讲：不达目的不罢休 goal：长程目标持久化与 turn-stopping 自动续跑源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #B8861B;
+      --color-accent-hover: #9A6F14;
+      --color-accent-light: #FDF5E0;
+      --color-accent-muted: #DDA938;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p067" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第四卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 067 讲 · 不达目的不罢休 goal：长程目标持久化与 turn-stopping 自动续跑源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第四卷 · 第 11 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/goal/goal/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/goal/goal-round-driver/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/goal/tool-goal/src</span>
+        </div>
+        <span class="module-number">067</span>
+        <h1 class="module-title">不达目的不罢休 goal：长程目标持久化与 turn-stopping 自动续跑源码</h1>
+        <p class="module-subtitle">深度拆解 /goal 模式背后的秘密：当模型想停下交卷时，goal-round-driver 如何审计并督促它继续推进</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>马拉松赛场上陪跑配速员在终点线前核验圈数并递上补给</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：马拉松赛场上核验圈数并递上补给的陪跑配速员</h2>
+        <p>
+          普通对话回合里，大模型天生倾向于「干个差不多就停下来向人类汇报」。当你交办一项通宵级大工程（例如「把仓库全部 80 个旧测试迁移到新断言库并确保零报错」）时，跑完前 10 个文件模型往往就心满意足地收工交卷了。
+        </p>
+        <p>
+          为了治愈这种「半途交卷症」，DeepSeek Harness 打造了基于<span class="term" data-definition="事件溯源（Event Sourcing）：将每一次状态变更记录为不可篡改的 goal/change 日志事件，当前状态完全由历史事件流确定性折叠推导得出。">事件溯源（Event Sourcing）</span>的三剑客 <strong>Goal（长程目标）子系统</strong>：领域账本 <code>dsh-goal</code>、模型工具 <code>dsh-tool-goal</code>，以及守在终点线前的陪跑配速员 <code>dsh-goal-round-driver</code>。每当智能体停下脚步进入空闲态，配速员立即上前核对总目标与圈数，只要目标尚未达成，就递上下一棒指令督促它在同一会话里继续冲刺。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏁</div>
+            <h4 class="pattern-title">持久阶段（GoalPhase）</h4>
+            <p class="pattern-desc">刻在会话事件日志里的四种状态：推进中 <code>active</code>、人类暂停 <code>paused</code>、遇阻挂起 <code>blocked</code>、圆满达成 <code>complete</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔑</div>
+            <h4 class="pattern-title">进程激活锁（GoalActivation）</h4>
+            <p class="pattern-desc">仅保存在当前进程内存中的安全保险栓：上膛 <code>armed</code> 才允许自动续跑；进程重启或恢复历史会话时一律默认退膛 <code>disarmed</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛡️</div>
+            <h4 class="pattern-title"><span class="term" data-definition="比较并交换（Compare-And-Set, 简称 CAS）：并发修改数据时必须携带此前读到的精确版本号（id + revision），若期间数据已被别人改过导致版本号不匹配则立即拒绝，防止旧状态覆盖新状态。">乐观锁版本号（CAS GoalRef）</span></h4>
+            <p class="pattern-desc">每次修改目标都会把 <code>revision</code> 加 1；模型调用 <code>update_goal</code> 或驱动器发起续跑都必须亮出精确的 <code>{ id, revision }</code> 凭证。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🏃</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么持久阶段与进程激活锁必须拆成两个维度？</strong>
+            <p>试想你昨晚跑着一个 <code>active</code> 目标时电脑断电重启：今天刚打开历史会话查看日志，如果系统看到 <code>active</code> 就二话不说自动狂跑调接口扣费，一定会吓你一跳！拆出纯内存态的 <code>activation: 'disarmed'</code> 后，账本如实保留「目标未完待续」，同时严守「未经人类本进程确认绝不私自发车」的安全底线。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：当智能体想停下歇气时，驱动器如何接棒续跑？</h2>
+        <p>
+          在许多人的直觉里，自动续跑似乎只要在回合即将停止时硬塞一句话就行；但在真实的多智能体异步生产环境中，主智能体停下时可能还有后台<span class="term" data-definition="子智能体树静默（Tree Work Quiescence）：主智能体及其派生的所有后代子智能体全部完成当前工作，没有任何在途后台任务的状态。">子智能体树</span>正在干活，或者人类恰好在收件箱敲入了插话指令。
+        </p>
+        <p>
+          因此 <code>goal-round-driver</code> 选择在<strong>全智能体彻底归于空闲（Quiescence）</strong>时串行发力，并布下严密的竞态围栏。点击下方动画「下一步」追踪完整闭环：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p067-agent","label":"1. 模型跑完当前回合工具链停止输出，Agent 状态切换为 idle（空闲静止态）"},
+          {"highlight":"flow-p067-drv","label":"2. goal-round-driver 收到空闲信号，先调 sessions.flush 刷盘，再等所有子智能体树完工","packet":true,"from":"p067-agent","to":"p067-drv"},
+          {"highlight":"flow-p067-goal","label":"3. 驱动器向 GoalService 核验：当前 phase 为 active、activation 为 armed，且轮次未超标","packet":true,"from":"p067-drv","to":"p067-goal"},
+          {"highlight":"flow-p067-inbox","label":"4. 驱动器拼装第 round 轮 <goal_round> 督促提示词，盖上版本戳调用 agent.followup 送入收件箱","packet":true,"from":"p067-drv","to":"p067-inbox"},
+          {"highlight":"flow-p067-pre","label":"5. 新回合启动经过 agent/pre-step 时，驱动器二次复核版本与轮次无误，正式放行记账并点亮新一轮推理！","packet":true,"from":"p067-inbox","to":"p067-pre"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p067-agent">
+              <div class="flow-actor-icon">🤖</div>
+              <span>主智能体<br>(Agent Idle)</span>
+            </div>
+            <div class="flow-actor" id="flow-p067-drv">
+              <div class="flow-actor-icon">⏱️</div>
+              <span>续跑驱动器<br>(Round Driver)</span>
+            </div>
+            <div class="flow-actor" id="flow-p067-goal">
+              <div class="flow-actor-icon">🎯</div>
+              <span>目标账本服务<br>(GoalService)</span>
+            </div>
+            <div class="flow-actor" id="flow-p067-inbox">
+              <div class="flow-actor-icon">📥</div>
+              <span>会话收件箱<br>(Inbox)</span>
+            </div>
+            <div class="flow-actor" id="flow-p067-pre">
+              <div class="flow-actor-icon">🚧</div>
+              <span>步前竞态围栏<br>(pre-step)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察通宵自治模式的精密交接棒</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">get_goal</span>
+            <span class="badge-desc">读取当前会话目标详情，获取后续状态变更必需的精确 <code>id</code> 与 <code>revision</code> 版本号。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">create_goal</span>
+            <span class="badge-desc">仅在<strong>人类直接指令</strong>回合允许调用：立下持久目标并自动上膛（<code>armed</code>），默认上限 256 轮。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">update_goal</span>
+            <span class="badge-desc">支持五种动作：<code>edit</code> / <code>pause</code> / <code>resume</code> 需人类本轮直接授权；<code>complete</code> 与 <code>blocked</code> 可在自动续跑轮次中由模型凭证自报。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：双态快照定义与轮次封顶发车</h2>
+        <p>
+          先阅读 <code>packages/goal/goal/src/types.ts</code> 中的持久快照与激活态定义。这里用<span class="term" data-definition="品牌化类型（Branded Type）：在编译期给普通 string 贴上专属幽灵标签（如 GoalId），防止把 SessionId 或 MessageId 误传给需要 GoalId 的函数。">品牌化类型（Branded Type）</span>与只读修饰符把不变量锁在类型层：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/goal/goal/src/types.ts · L59–L72</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Full durable state written by every non-clear goal mutation. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">GoalSnapshot</span> <span class="code-keyword">extends</span> GoalRef {</span>
+<span class="code-line">  <span class="code-comment">/** Human-requested completion objective. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">objective</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Durable lifecycle phase. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">phase</span>: GoalPhase</span>
+<span class="code-line">  <span class="code-comment">/** Present exactly while `phase` is `blocked`. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">blockedReason</span>?: GoalBlockReason</span>
+<span class="code-line">  <span class="code-comment">/** Total admitted goal-round cap. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">maxGoalRounds</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Whether this live process may automatically continue an active goal. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">GoalActivation</span> = <span class="code-string">'armed'</span> | <span class="code-string">'disarmed'</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>GoalSnapshot</code> 继承自 <code>GoalRef</code>（内含 <code>id</code> 与递增的 <code>revision</code>），每次变更都以整包快照落入 <code>goal/change</code> 事件。</p>
+              <p class="tl"><code>objective</code>：人类期望最终达成的明确验收目标。</p>
+              <p class="tl"><code>phase</code>：持久阶段；只有处于 <code>'blocked'</code> 时才携带结构化的 <code>blockedReason</code>（含机器可读码与说明）。</p>
+              <p class="tl"><code>maxGoalRounds</code>：安全熔断上限（默认 256 轮），杜绝死循环无限烧钱。</p>
+              <p class="tl"><code>GoalActivation</code> 独立于快照之外，专门标识当前活体进程是否获准自动续跑。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/goal/goal-round-driver/src/index.ts</code> 中 <code>drive()</code> 函数的核心续跑段：它在等完刷盘与子智能体树静默后，决定是熔断挂起还是签发下一轮督促信：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/goal/goal-round-driver/src/index.ts · L182–L195</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (goal.<span class="code-property">roundsStarted</span> &gt;= goal.<span class="code-property">maxGoalRounds</span>) {</span>
+<span class="code-line">      ctx.<span class="code-property">goals</span>.<span class="code-function">block</span>(agent, <span class="code-function">goalRef</span>(goal), {</span>
+<span class="code-line">        <span class="code-property">code</span>: <span class="code-string">'round-limit'</span>,</span>
+<span class="code-line">        <span class="code-property">message</span>: <span class="code-string">`Goal reached its configured limit of ${goal.maxGoalRounds} rounds.`</span>,</span>
+<span class="code-line">      })</span>
+<span class="code-line">      <span class="code-keyword">return</span></span>
+<span class="code-line">    }</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">const</span> round = goal.<span class="code-property">roundsStarted</span> + <span class="code-number">1</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> content = <span class="code-function">renderGoalRoundPrompt</span>(goal, round)</span>
+<span class="code-line">    <span class="code-keyword">const</span> message = <span class="code-function">createUserMessage</span>({</span>
+<span class="code-line">      content,</span>
+<span class="code-line">      <span class="code-property">source</span>: { <span class="code-property">kind</span>: <span class="code-string">'goal'</span>, <span class="code-property">goalId</span>: goal.<span class="code-property">id</span>, <span class="code-property">revision</span>: goal.<span class="code-property">revision</span>, round },</span>
+<span class="code-line">    })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">预算核验：若已启动轮数达到上限 <code>maxGoalRounds</code>，不再续跑。</p>
+              <p class="tl">立即调用 <code>ctx.goals.block</code> 将目标转入持久阻塞态，写明原因码 <code>'round-limit'</code> 并自动退膛 <code>disarmed</code>，提醒人类介入扩容或排查。</p>
+              <p class="tl">预算充足时，计算严格递增的下一轮编号 <code>round = goal.roundsStarted + 1</code>。</p>
+              <p class="tl">调用 <code>renderGoalRoundPrompt</code> 生成 <code>&lt;goal_round&gt;</code> 提示词：叮嘱模型检查真实工作区与测试证据，禁止盲信前文口头叙述。</p>
+              <p class="tl">把精确的 <code>goalId</code>、<code>revision</code> 和 <code>round</code> 烙印在消息<span class="term" data-definition="消息来源溯源（MessageSource）：附着在每条 UserMessage 上的结构化出处印记，用于区分人类亲手输入、定时唤醒、规划旁白还是长程目标第 N 轮自动续跑。">来源印记（MessageSource）</span>上；只有这条消息真正通过步前围栏写入账本，投影里的 <code>roundsStarted</code> 才会正式 +1！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：防偷懒门槛与人类优先抢占</h2>
+        <p>
+          做过自治智能体的工程师都知道两个棘手难题：一是模型遇到一点小报错就想甩锅报「我被卡住了（blocked）」逃避思考；二是续跑消息刚排进队列，人类突然打字插话时容易发生指令撞车。看看 DSH 是如何在源码层根治它们的：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>连续 3 轮防畏难门槛（blockedAfterConsecutiveRounds）</strong>
+              <p>在 <code>dsh-tool-goal</code> 中，自动续跑期间如果 <code>roundsStarted &lt; 3</code>（默认值可配），模型调用 <code>update_goal(action: 'blocked')</code> 会直接吃一记 <code>GOAL_TOOL_BLOCK_THRESHOLD</code> 报错回绝！系统强制模型至少跨多轮尝试不同排障思路，确认同一外部客观阻碍持续存在才准挂起求救。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🙋</div>
+            <div>
+              <strong>人类插话无条件优先（Competing Prompt Preemption）</strong>
+              <p>驱动器时刻监听 <code>agent/inbox/inserted</code>：只要在自动续跑消息排队期间检测到人类或其他外部输入进入收件箱，立即将当前预留标记为过期（<code>attempt.stale = true</code>）并在 <code>pre-step</code> 主动礼让撤回，保证人类的每一句话永远第一时间得到响应。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p067">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 拖拽配对：把运行异常事件拖入对应的 Goal 状态处置框</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">拖拽上方蓝色标签到下方匹配的处置结果虚线框内，点击「核对配对」检验你对持久阶段与内存激活锁的理解：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="disarm-only">单轮输出触及 max-tokens 或会话重启恢复</div>
+            <div class="dnd-chip" draggable="true" data-answer="block-limit">累计执行轮数达到 maxGoalRounds 上限</div>
+            <div class="dnd-chip" draggable="true" data-answer="wrapup-complete">模型核验全部测试通过后调用 complete</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="disarm-only">
+              <div class="dnd-zone-label">处置结果 A：持久 phase 保持 <code>active</code> 不变，仅将内存 activation 退膛为 <code>disarmed</code> 等待人类确认</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="block-limit">
+              <div class="dnd-zone-label">处置结果 B：持久 phase 转为 <code>blocked</code>（记录 <code>round-limit</code>），同时退膛停止发车</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="wrapup-complete">
+              <div class="dnd-zone-label">处置结果 C：持久 phase 转为 <code>complete</code>，并通过 <code>deferContext</code> 注入收官总结提示</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p067')">核对配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p067')">重置</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p067">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="源码中 explicitly 校验：当目标处于人类暂停态（phase === 'paused'）时，模型即便在对话中调用 update_goal(action: 'resume') 也会被 GOAL_TOOL_RESUME_PAUSED 拦截报错，只有人类通过界面或直接指令才能解除暂停；而会话恢复后 phase === 'active' 且 disarmed 的目标，在人类口头要求继续时模型可以调 resume 重新上膛。"
+               data-explanation-wrong="查看 tool-goal/src/index.ts 第 270 行：如果当前目标的持久阶段是 paused，工具会抛出 GOAL_TOOL_RESUME_PAUSED（the model cannot resume a paused goal; the user must resume it），严防模型越权推翻人类的暂停决定！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 权限安全护栏</span>
+              <p>你在界面上手动点击了「暂停目标」，将当前长程目标置为 <code>phase: 'paused'</code>。随后你顺口在聊天框问了智能体一个无关的代码阅读问题，模型回答时自作聪明想顺手调用 <code>update_goal(action: 'resume')</code> 把刚才暂停的目标重新启动。</p>
+            </div>
+            <h3 class="quiz-question"><code>dsh-tool-goal</code> 会允许模型恢复处于 <code>paused</code> 阶段的目标吗？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>允许，只要这一轮有人类发言，模型就可以随意解除 paused 状态</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>允许，但会把剩余最大轮数自动减半作为惩罚</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>拒绝并抛出 GOAL_TOOL_RESUME_PAUSED 错误：人类暂停的目标必须由人类亲自恢复，模型仅被允许在人类要求继续时重上膛 disarmed 的 active 目标</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="在 drive() 发起下一轮之前调用 subagents.waitForTreeWork(agent)，是为了避免父智能体刚派发完后台异步子智能体就立刻开跑空转新回合；等子智能体树全部结清交回成果后，父智能体下一轮一醒来就能直接验收全部子任务结果。"
+               data-explanation-wrong="回看 goal-round-driver/src/index.ts 第 177-180 行注释：A round started while descendants progress would only wait for them。等子智能体树完工再开启下一轮，能让每轮预算都用在刀刃上！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多智能体协同续航</span>
+              <p>在第 3 轮目标推进中，主智能体派生了 4 个后台子智能体分别修复四个子包，然后主智能体结束了本轮回复进入 <code>idle</code>，此时 4 个子智能体仍在后台紧锣密鼓地编译测试。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>goal-round-driver</code> 为什么要调用 <code>subagents.waitForTreeWork(agent)</code> 等待，没有立刻压入第 4 轮督促消息？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 单线程无法在子智能体运行时创建消息对象</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>避免在后台子智能体尚未交活时白白开启空等回合浪费轮次配额，等整棵子智能体树静默后再汇总推进第 4 轮</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了强制杀死所有正在运行的子智能体以回收内存</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p067')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p067')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 067 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p066.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 066 讲</span>
+        <span class="tb-pager-title">先谋后动 plan：规划协作模式的进入、权限收紧与审阅退出源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p068.html">
+        <span class="tb-pager-dir">下一讲 · 第 068 讲 →</span>
+        <span class="tb-pager-title">定时唤醒闹钟 schedule：宿主托管的延迟跟进与周期调度源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第四卷 · 第 11 章 · 第 067 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 069 讲：非会话数据中心 storage 与工作区实体 workspace 源码解析 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #B8861B;
+      --color-accent-hover: #9A6F14;
+      --color-accent-light: #FDF5E0;
+      --color-accent-muted: #DDA938;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p069" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第四卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 069 讲 · 非会话数据中心 storage 与工作区实体 workspace 源码解析</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第四卷 · 第 11 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/storage/storage/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/storage/storage-sqlite/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/workspace/workspace/src</span>
+        </div>
+        <span class="module-number">069</span>
+        <h1 class="module-title">非会话数据中心 storage 与工作区实体 workspace 源码解析</h1>
+        <p class="module-subtitle">会话日志之外的数据存哪里？读懂键值/表单双形态存储中枢与工作区项目实体的边界划分</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>公司里的项目档案柜（Workspace）与行政公共物资库（Storage）</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：公司里的行政公共物资库与项目档案柜</h2>
+        <p>
+          前面几章我们熟悉了「会话事件日志（Session Log）」——它好比每个项目组的逐字会议纪要，按时间只追加不修改。然而一家运转良好的公司除了会议纪要，还有大量跨会议的常驻资产：员工工牌配置、定时叫醒排班表、置顶与归档名录，以及按办公目录划分的<strong>项目档案柜（Workspace）</strong>。
+        </p>
+        <p>
+          如果让每个业务插件各自去拼文件路径、手写 <code>fs.writeFile</code> 或各自建 SQLite 表，整个底座很快就会沦为一盘散沙。为此 DeepSeek Harness 设计了严整的<strong>非会话存储三层体系</strong>，并在其上构建了 <code>@deepseek-ai/dsh-workspace</code> 工作区实体注册表：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">零 IO 枢纽（dsh-storage）</h4>
+            <p class="pattern-desc"><code>ctx.storage</code> 只当「插座面板」：左侧供 <code>json</code> 与 <code>sqlite</code> 等物理介质后端挂名注册，右侧供上层数据形态挂载，自身不碰半字节磁盘读写。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧱</div>
+            <h4 class="pattern-title">领域形态层（storage-domain）</h4>
+            <p class="pattern-desc">业务插件唯一接触的类型化接口：启动时用 <span class="term" data-definition="Zod 模式校验（Zod Schema）：TypeScript 生态主流的运行时结构校验库，既能在加载磁盘数据时拦截脏记录，又能自动推导编译期静态类型。">Zod Schema</span> 校验加载全表至内存实现零延迟同步读，写入排成单链串行落盘后再发变更通知。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🗂️</div>
+            <h4 class="pattern-title">工作区档案柜（dsh-workspace）</h4>
+            <p class="pattern-desc">以生成的稳定 UUID 绑定经 <span class="term" data-definition="规范路径解析（fs.realpath）：操作系统级路径归一化调用，解析所有符号链接（Symlink）、相对路径段与末尾斜杠，得到磁盘上唯一的真实绝对路径。">规范路径解析（fs.realpath）</span>核验过的目录，有序收纳归属该目录的会话列表，并统管全局会话置顶与安全归档。</p>
+          </div>
+        </div>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">packages/storage &amp; workspace</span>
+            <span class="ft-desc">非会话持久化能力接缝与上层工作区消费者</span>
+            <div class="ft-children">
+              <div class="ft-file"><span class="ft-name">storage/src/backend.ts</span><span class="ft-desc">定义 StorageBackend / KvFacet / KvUnit 介质契约（单文档与逐记录双布局）</span></div>
+              <div class="ft-file"><span class="ft-name">storage-sqlite/src/schema.ts</span><span class="ft-desc">基于 node:sqlite 的 WAL 事务行存储，开启 STRICT 严格表约束</span></div>
+              <div class="ft-file"><span class="ft-name">workspace/src/entity.ts</span><span class="ft-desc">WorkspaceEntity 实体封装：目录核验、手动排序与哨兵短路写链</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">按需路由：人类可读 JSON 与高频并发 SQLite 并肩共存</strong>
+            <p>存储枢纽允许同时挂载多个后端！低频配置类领域路由给 <code>json</code> 后端，生成人类可直接打开阅读的单文件；高频增删改的缓存或任务表路由给 <code>sqlite</code> 后端，享受单行原子更新，业务层代码无需改写一行。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：三层存储读写契约与工作区归档安全阀</h2>
+        <p>
+          非会话数据最怕两件事：一是内存状态已改但磁盘写坏了，导致界面显示假象；二是用户点下「归档会话」时，那个会话后台还挂着正在狂跑的子智能体或定时任务。我们先通过分层视图拆解三层协作分工：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p069-domain', this)">1. Domain 读写分离法则</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p069-sqlite', this)">2. SQLite 物理安全底座</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p069-ws', this)">3. Workspace 路径与归档</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p069-domain" style="display: block">
+              <h4 style="margin-bottom: var(--space-2)">同步内存快照读 + 串行先落盘后改内存写</h4>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary)">
+                <code>Domain</code> 打开时一次性校验全量记录装入内存，<code>table.get()</code> 永远是零异步开销的同步调用。所有写操作（<code>put</code> / <code>update</code> / <code>deleteMany</code>）进入单领域串行写链：<strong>必须先等底层后端确认磁盘耐久化成功，才更新内存字典，最后发出 <code>domain/changed</code> 通知</strong>；若遇底层报出状态不明故障（<code>unknown-state</code>），立即将该领域整体隔离封锁（Quarantine）直至重开。
+              </p>
+            </div>
+            <div class="layer" id="layer-p069-sqlite" style="display: none">
+              <h4 style="margin-bottom: var(--space-2)">0o600 私密建库、WAL 日志与末尾盖章</h4>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary)">
+                <code>dsh-storage-sqlite</code> 使用 Node 原生 <code>node:sqlite</code>：建文件强制指定 <code>0o600</code> 仅属主可读写权限，禁止无耐久性的 <code>memory/off</code> 日志模式（默认开启 <span class="term" data-definition="预写式日志（Write-Ahead Logging, 简称 WAL）：SQLite 的高性能事务模式，先把变更顺序追加到独立的 -wal 文件中，支持读写并发且断电可可靠恢复。">WAL 模式</span>）。每张业务表命名为 <code>u_&lt;unit&gt;_&lt;table&gt;</code> 并附带 <code>STRICT</code> 关键字；全新建库时所有元表建妥后<strong>最后一步</strong>才写入 <code>PRAGMA user_version = 1</code>，防止建表半途崩溃留下假装合格的残次空库。
+              </p>
+            </div>
+            <div class="layer" id="layer-p069-ws" style="display: none">
+              <h4 style="margin-bottom: var(--space-2)">UUID 独立主键与文件夹暂时移走容忍</h4>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary)">
+                <code>Workspace</code> 绝不拿目录路径字符串直接当主键，一律分配独立 UUID 并存储创建时经 <code>fs.realpath</code> 解析的规范路径（消解软链接与相对符号）。即使你临时把磁盘上的项目文件夹重命名或拔掉移动硬盘，<code>status()</code> 只如实报告 <code>'missing-dir'</code>，绝不擅自删掉你的工作区记录和关联会话排序！
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再来追踪当你在界面上点击「归档会话（<code>archiveSession</code>）」时，工作区注册表如何联手全系统插件进行活跃度盘点：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p069-caller","label":"1. 客户端发起 archiveSession(sessionId) 请求，进入工作区注册表的串行操作队列"},
+          {"highlight":"flow-p069-wf","label":"2. 未勾选强制停止时，注册表触发 workspace/session-activity 瀑布事件询问各路插件","packet":true,"from":"p069-caller","to":"p069-wf"},
+          {"highlight":"flow-p069-wf","label":"3. Agent、Subagent、Job、Schedule 插件依次汇报该会话是否仍有在途回合、子任务或活跃闹钟"},
+          {"highlight":"flow-p069-dom","label":"4. 确认全部空闲（或调用方指定 stopActivity: true）后，向 storageDomain 写入归档集并自动摘除置顶标记","packet":true,"from":"p069-wf","to":"p069-dom"},
+          {"highlight":"flow-p069-stop","label":"5. 若带 stopActivity，先落盘归档堵住后续步前唤醒，再并行广播 workspace/session-stop 优雅关停在途任务！","packet":true,"from":"p069-dom","to":"p069-stop"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p069-caller">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>归档请求入口<br>(Registry Queue)</span>
+            </div>
+            <div class="flow-actor" id="flow-p069-wf">
+              <div class="flow-actor-icon">🔍</div>
+              <span>活跃度盘点瀑布<br>(session-activity)</span>
+            </div>
+            <div class="flow-actor" id="flow-p069-dom">
+              <div class="flow-actor-icon">💾</div>
+              <span>领域持久化层<br>(storageDomain)</span>
+            </div>
+            <div class="flow-actor" id="flow-p069-stop">
+              <div class="flow-actor-icon">🛑</div>
+              <span>并行停止广播<br>(session-stop)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察会话归档的盘点与落盘时序</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：防误删释放器与无变化哨兵短路</h2>
+        <p>
+          先看 <code>packages/storage/storage/src/registry.ts</code> 中后端注册表的 <code>register</code> 实现。短短十几行展示了 Cordis 插件体系中最标准的<span class="term" data-definition="过期释放器防护（Stale-Disposer Guard）：注销回调执行删除前先核对表内当前实例是否仍是自己当年注册的那一个，防止旧实例延迟触发的清理函数误删新挂载的同名继任实例。">过期释放器防护（Stale-Disposer Guard）</span>模式：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/storage/storage/src/registry.ts · L25–L37</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">register</span>(name: <span class="code-keyword">string</span>, backend: StorageBackend): () =&gt; <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-property">backends</span>.<span class="code-function">has</span>(name)) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">StorageError</span>(<span class="code-string">'duplicate-backend'</span>, <span class="code-string">`storage backend '${name}' is already registered`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">backends</span>.<span class="code-function">set</span>(name, backend)</span>
+<span class="code-line">    <span class="code-keyword">return</span> () =&gt; {</span>
+<span class="code-line">      <span class="code-comment">// Remove only this registration's contribution: after dispose + re-register,</span></span>
+<span class="code-line">      <span class="code-comment">// a stale disposer firing again must not remove the successor.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-property">backends</span>.<span class="code-function">get</span>(name) === backend) {</span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-property">backends</span>.<span class="code-function">delete</span>(name)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注册命名后端（如 <code>'json'</code> 或 <code>'sqlite'</code>），返回值是一个无参卸载闭包，可直接传给 <code>ctx.effect()</code>。</p>
+              <p class="tl">冲突快速失败：若同名后端已在位，当场抛出 <code>duplicate-backend</code> 拒绝静默覆盖。</p>
+              <p class="tl">登记入表后返回卸载函数：注意它只摘除名字映射，关闭数据库连接由拥有该后端的插件在卸载后自行收尾。</p>
+              <p class="tl">引用全等校验 <code>get(name) === backend</code>：即便热重载场景下旧释放器被意外调用两次，只要槽位上已经坐着新注册的继任实例，旧释放器绝不越界误删！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/workspace/workspace/src/entity.ts</code> 中所有实体变更汇聚的唯一写通道 <code>mutate</code>。看看它是如何利用内部<span class="term" data-definition="哨兵对象（Sentinel Object）：模块私有的唯一对象引用（如 unchangedSentinel），用于受控跳出更新闭包而不与任何外部业务异常混淆。">哨兵对象（Sentinel）</span>实现「无实质改动零写盘、零事件广播」的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/workspace/workspace/src/entity.ts · L216–L234</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private async</span> <span class="code-function">mutate</span>(fn: (record: WorkspaceRecord) =&gt; WorkspaceRecord): Promise&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">let</span> next: WorkspaceRecord</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      next = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">host</span>.<span class="code-function">table</span>().<span class="code-function">update</span>(<span class="code-keyword">this</span>.<span class="code-property">id</span>, (current) =&gt; {</span>
+<span class="code-line">        <span class="code-keyword">const</span> changed = <span class="code-function">fn</span>(current)</span>
+<span class="code-line">        <span class="code-keyword">const</span> sessionIds = changed.<span class="code-property">sessionIds</span>.<span class="code-function">filter</span>(</span>
+<span class="code-line">          id =&gt; <span class="code-keyword">this</span>.<span class="code-property">host</span>.<span class="code-function">candidateMatches</span>(id, changed.<span class="code-property">path</span>),</span>
+<span class="code-line">        )</span>
+<span class="code-line">        <span class="code-keyword">if</span> (changed === current &amp;&amp; sessionIds.<span class="code-property">length</span> === current.<span class="code-property">sessionIds</span>.<span class="code-property">length</span>) {</span>
+<span class="code-line">          <span class="code-keyword">throw</span> unchangedSentinel</span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-keyword">return</span> { ...changed, sessionIds, <span class="code-property">updatedAt</span>: <span class="code-keyword">new</span> <span class="code-function">Date</span>().<span class="code-function">toISOString</span>() }</span>
+<span class="code-line">      })</span>
+<span class="code-line">    } <span class="code-keyword">catch</span> (error) {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (error === unchangedSentinel) <span class="code-keyword">return</span></span>
+<span class="code-line">      <span class="code-keyword">throw</span> error</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">record</span> = next</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">把变换函数 <code>fn</code> 送进领域表的串行写链 <code>table().update</code>，保证拿到的 <code>current</code> 一定是排到该槽位时的最新记录，杜绝并发覆盖。</p>
+              <p class="tl">顺带大扫除：每次变更借机过滤掉头部丢失或工作目录不匹配的失效会话候选 ID。</p>
+              <p class="tl">若 <code>fn</code> 原样返回了 <code>current</code>（如重复挂载已存在的会话）且没有失效候选被剔除，直接抛出私有哨兵 <code>unchangedSentinel</code> 中止写链槽位！</p>
+              <p class="tl">确有变更时，统一盖上最新的 <code>updatedAt</code> 时间戳交给底层落盘。</p>
+              <p class="tl">外层捕获到 <code>unchangedSentinel</code> 平静返回（省去一次磁盘 IO 与无意义的变更广播）；真实存储异常则原样向外抛出；落盘成功后原子替换实体持有的内存快照 <code>this.record = next</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：跨表一致性恢复与原地篡改禁令</h2>
+        <p>
+          新建或删除一个工作区时，需要同时更新两处数据：一是 <code>workspaces</code> 表里的实体记录，二是全局状态槽 <code>global</code> 里的有序数组 <code>workspaceIds</code>。万一写完第一处进程突然断电，重启后两处对不上账怎么办？
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧭</div>
+            <div>
+              <strong>显式预写意图标记（pendingMutation）杜绝盲猜恢复</strong>
+              <p><code>WorkspaceRegistry</code> 在跨两处写入前，先往 <code>global</code> 写下明确的 <code>pendingMutation: { operation: 'create' | 'delete', workspaceId }</code>；重启时 <code>recoverPendingMutation</code> 只清理有明确标记的半途操作，任何来历不明的账目分歧一律在 <code>validateStoredState</code> 大声报错拒绝带病启动。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧊</div>
+            <div>
+              <strong>严禁原地修改返回记录（Immutable Snapshot Discipline）</strong>
+              <p>为了极致读取性能，<code>KvTable.get(key)</code> 直接返回内存中保存的对象引用本身。所有消费者必须遵守不可变替换纪律：永远通过 <code>put</code> 或 <code>update</code> 返回新展开的对象 <code>{ ...current, title }</code>，绝不允许直接 <code>record.title = 'xxx'</code> 污染内存账本！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 揪出隐患挑战：哪一行代码违反了 Domain 存储层的不可变纪律？</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            某位新同事写了一段给书签领域记录追加标签的函数，结果一旦底层磁盘空间不足导致 <code>put</code> 落盘失败，内存里的旧数据却已经被脏改且无法回退。请点击闯祸的那一行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="同步调用 table.get(id) 读取当前记录引用是标准用法。">
+              <span class="line-num">1</span><code>const item = bookmarksTable.get(id)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="判空抛错符合快速失败原则，问题在下一行！">
+              <span class="line-num">2</span><code>if (!item) throw new Error('Bookmark not found')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="一针见血！KvTable.get() 返回的是存储层内部直接持有的内存对象引用。直接调用 item.tags.push(newTag) 会在磁盘写入确认前原地污染内存状态！正确写法是使用 table.update(id, cur =&gt; ({ ...cur, tags: [...cur.tags, newTag] })) 生成新对象。">
+              <span class="line-num">3</span><code>item.tags.push(newTag)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="put 本身没问题，但此时传入的 item 在上一行已经被原地篡改了！">
+              <span class="line-num">4</span><code>await bookmarksTable.put(id, item)</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p069">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="在 stopActivity: true 归档流程中，注册表必须先把该 sessionId 持久化写入 archivedSessionIds，随后再发 workspace/session-stop 停止信号；因为各路停止动作可能触发回调或收尾唤醒，先把归档门禁立住才能确保任何伴随唤醒在 agent/pre-step 处被当场拦下。"
+               data-explanation-wrong="回看 WorkspaceRegistry.archiveSession 的注释与源码顺序：必须先完成 setState 把会话记入持久化归档集合，再调用 stopSessionActivity！否则停止过程中诱发的异步唤醒看到会话尚未归档，又会重新跑起来。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 强制归档的防复活时序</span>
+              <p>用户在界面上对一个正在运行后台任务与定时器的会话点击了「停止一切活动并立即归档（<code>archiveSession(id, { stopActivity: true })</code>）」。</p>
+            </div>
+            <h3 class="quiz-question">为了防止停止任务途中诱发的回调再次唤醒该会话，<code>WorkspaceRegistry</code> 内部严格遵循怎样的先后顺序？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先把该会话持久化写入归档集合（同时摘除置顶），使步前归档门禁立即生效，然后再广播 workspace/session-stop 请求各插件停止活动</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先发停止请求死等所有子进程彻底退出，五分钟后再尝试写归档表</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接物理删除该会话在磁盘上的全部历史事件日志文件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="DomainSpec 提供 invalidRecords: 'backup-and-skip' 策略专为可重建的派生缓存（如会话投影缓存）设计：当单条记录在 per-record 布局下校验失败时，后端调用 backupRecord 将损坏文件移至旁路保留现场并打印警告日志，其余正常缓存记录照常加载启动。"
+               data-explanation-wrong="翻阅存储文档中 DomainSpec.invalidRecords 的设计：权威业务数据默认遇脏记录整体拒绝打开；而可丢弃重建的派生缓存领域可声明 layout: 'per-record' 配合 invalidRecords: 'backup-and-skip'，将损坏单文件备份移开后跳过，兼顾现场取证与可用性。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 权威数据与派生缓存的容错分级</span>
+              <p>你正在为某派生缓存模块定义 <code>DomainSpec</code>：它的每条记录体积较大，且即使丢失单条记录也能随时从原始会话日志重新折叠算出来。你希望万一磁盘上某一条缓存文件损坏时，既能保留坏文件供事后排查，又不至于阻塞整个应用启动。</p>
+            </div>
+            <h3 class="quiz-question">在 <code>defineDomain</code> 时应当选用哪组配置组合？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>使用默认的 single 单文件布局，并在外层用空 catch 忽略整个 open() 报错</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 Zod Schema 改成 z.any() 放弃一切数据结构校验</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>声明 layout: 'per-record' 搭配 invalidRecords: 'backup-and-skip'，由后端自动隔离备份坏文档并跳过该条继续启动</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p069')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p069')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 069 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p068.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 068 讲</span>
+        <span class="tb-pager-title">定时唤醒闹钟 schedule：宿主托管的延迟跟进与周期调度源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p070.html">
+        <span class="tb-pager-dir">下一讲 · 第 070 讲 →</span>
+        <span class="tb-pager-title">可观测性神经脉络 telemetry 与匿名身份 identity 源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第四卷 · 第 11 章 · 第 069 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

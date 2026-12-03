@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 082 讲：浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p082" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 082 讲 · 浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 14 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/client/web/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/connection/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/remote-connection/src</span>
+        </div>
+        <span class="module-number">082</span>
+        <h1 class="module-title">浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理</h1>
+        <p class="module-subtitle">前端不再是一坨耦合巨石——看 client/web 与 remote-connection 如何在浏览器里拉起插件树并代理后端服务</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>远洋轮船驾驶台上的电传操纵杆，拨动刻度即精准同步机舱引擎</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：远洋轮船驾驶台上的电传操纵杆</h2>
+        <p>
+          登上万吨远洋轮船的顶层驾驶台，船长手里握着一根精巧的电传操纵杆（Engine Order Telegraph，机舱车钟）。驾驶台地板底下根本没有轰鸣的柴油发动机，船长只需把刻度拨向「全速前进」，电信号便沿着线缆直达船底机舱，并在表盘上精准回传真实转速。
+        </p>
+        <p>
+          DeepSeek Harness 的网页前端正是这样一座轻盈解耦的驾驶台。浏览器里同样运行着一颗纯粹的 <span class="term" data-definition="前端微内核（Frontend Microkernel）指浏览器入口只保留最薄的模块加载器与插件容器，所有界面布局、聊天面板、设置页和远程通信均以独立插件身份按需装配。">前端微内核</span>，它在网页内部拉起一棵与后端同构的 <span class="term" data-definition="Cordis 插件树（Cordis Plugin Tree）指基于 Cordis 框架组装的父子上下文结构，前端每个功能包都通过声明依赖（inject）与副作用（effect）安全挂载和卸载。">Cordis 插件树</span>，再通过通信线缆遥距操控远端机舱里的真实服务。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧭</div>
+            <h4 class="pattern-title">client/web（驾驶台底座）</h4>
+            <p class="pattern-desc">只负责三件事：绘制零框架依赖的启动进度页、按清单激活全部前端插件、在核心插件齐备后把挂载点移交给渲染器。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔌</div>
+            <h4 class="pattern-title">client/connection（电传连接线）</h4>
+            <p class="pattern-desc">管理物理网络通道、断线指数退避重连与<span class="term" data-definition="连接代数（Connection Generation）是每次成功连上后端时递增的单调编号，用于在断线重连后通知上层缓存失效重拉、避免旧连接残留响应串台。">连接代数（Connection Generation）</span>，为每一次请求打上唯一追踪钢印。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🕹️</div>
+            <h4 class="pattern-title">remote-connection（远程代理与配对）</h4>
+            <p class="pattern-desc">利用<span class="term" data-definition="远程对象代理（Remote Object Proxy）让前端代码像调用本地普通异步函数一样调用后端方法，底层自动完成参数序列化、网络传输与返回结果还原。">远程对象代理</span>把后端服务映射为浏览器内的类型化接口，同时托管跨设备登录链接与配对审批。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">告别前端巨石应用的根本秘诀</strong>
+            <p>传统前端往往把路由、状态、网络请求和几十个业务页面死死打包进同一个入口文件；DeepSeek Harness 让浏览器端也遵循全插件化契约，任何外围面板出错都能在启动审计阶段被清晰隔离。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从打开网页到拨动第一下远程操纵杆</h2>
+        <p>
+          当你在浏览器输入地址打开 Web 客户端，并在设置页点击「查看远程连接状态」时，驾驶台如何一步步通电自检并把指令送到后端机舱？点击下方动画中的「下一步」，追踪完整的启动与调用链路：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p082-boot","label":"1. AppWebEntry 先画出轻量启动页，读取注入清单并调用 bootClient 装载前端插件树"},
+          {"highlight":"flow-p082-audit","label":"2. assertEntriesActive 核验 8 个核心必需插件全部激活后，把 DOM 容器移交 uiRenderer","packet":true,"from":"p082-boot","to":"p082-audit"},
+          {"highlight":"flow-p082-proxy","label":"3. remote-connection 插件调用 ctx.remote.$mount 挂载远程契约，生成类型化本地代理手柄","packet":true,"from":"p082-audit","to":"p082-proxy"},
+          {"highlight":"flow-p082-wire","label":"4. 界面触发查询时，代理交由 createWebConnectionRpc 分配专属 rpcId 并封入 ClientRequest 信封","packet":true,"from":"p082-proxy","to":"p082-wire"},
+          {"highlight":"flow-p082-host","label":"5. 信封经 HTTP POST 或隧道抵达后端网关，核验对端权限后执行机舱真实逻辑并原样回传 rpcId","packet":true,"from":"p082-wire","to":"p082-host"},
+          {"highlight":"flow-p082-proxy","label":"6. Wire 层严格比对回包 rpcId 一致，解包结果交给前端控制器刷新驾驶台仪表盘！","packet":true,"from":"p082-host","to":"p082-proxy"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p082-boot">
+              <div class="flow-actor-icon">🚀</div>
+              <span>启动外壳<br>(AppWebEntry)</span>
+            </div>
+            <div class="flow-actor" id="flow-p082-audit">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>激活审计与挂载<br>(bootClient)</span>
+            </div>
+            <div class="flow-actor" id="flow-p082-proxy">
+              <div class="flow-actor-icon">🕹️</div>
+              <span>远程服务代理<br>(ctx.remote)</span>
+            </div>
+            <div class="flow-actor" id="flow-p082-wire">
+              <div class="flow-actor-icon">⚡</div>
+              <span>连接线信封<br>(Connection RPC)</span>
+            </div>
+            <div class="flow-actor" id="flow-p082-host">
+              <div class="flow-actor-icon">🚢</div>
+              <span>后端机舱网关<br>(Host Gateway)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察浏览器微内核启动与电传通信全过程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的各个舱室组件，查看它们在浏览器进程与跨端通信中各自承担的精确边界：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">Browser Process · 浏览器驾驶台进程</div>
+            <div class="arch-component" data-desc="AppWebEntry 与 bootClient：持有根 Context（上下文），加载 BootManifest 中的所有前端包，区分核心必需插件（requiredClientEntryNames）与可选插件：必需插件未激活直接阻断启动并报错，可选插件失败仅打日志告警、绝不拖垮主界面。">
+              <span class="arch-icon">🧭</span>
+              <strong>client/web 启动核</strong>
+            </div>
+            <div class="arch-component" data-desc="mountClient：通过 ctx.inject(['uiRenderer']) 建立响应式依赖纤程（Fiber）。当 uiRenderer 就绪时自动挂载 React 根视图；若未来热替换渲染器，旧视图自动卸载、新视图无缝重挂。">
+              <span class="arch-icon">🖼️</span>
+              <strong>mountClient 挂载桥</strong>
+            </div>
+            <div class="arch-component" data-desc="remote-connection 客户端插件：通过 ctx.remote.$mount(remoteConnectionRemote) 注册远程接口，再向 settings.section 和 shell.overlay 插槽注入远程连接面板、登录链接复制提示与新设备配对审批弹窗。">
+              <span class="arch-icon">🔗</span>
+              <strong>remote-connection 插件</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">Wire Seam · 传输连接线边界</div>
+            <div class="arch-component" data-desc="ConnectionController：管理底层连接生命周期与指数退避（Exponential Backoff）重连循环，监听浏览器 online/offline 网络事件，并在每次握手成功后发布新的 ConnectionGeneration。">
+              <span class="arch-icon">🔄</span>
+              <strong>ConnectionController</strong>
+            </div>
+            <div class="arch-component" data-desc="createWebConnectionRpc：提供统一的 unary RPC（单次请求响应远程调用）通道，校验路径合法性以防目录穿越，支持纯 JSON 响应与带二进制 Uint8Array 附件的 multipart/form-data 复合响应。">
+              <span class="arch-icon">📦</span>
+              <strong>WebConnectionRpc</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意模块图标，查看该模块的源码级职责说明</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：微内核启动与电传信封逐行拆解</h2>
+        <p>
+          先打开 <code>packages/client/web/src/boot-client.ts</code>，看浏览器如何在不依赖任何特定 UI 框架的前提下，把前端模块系统嫁接进 Cordis 的 <code>Loader</code>（插件加载器）并实时播报每颗插件的苏醒状态：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/web/src/boot-client.ts · L59–L69</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">bootClient</span>(<span class="code-property">options</span>: ClientBootOptions): Promise&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> { ctx, manifest, onEntryState } = options</span>
+<span class="code-line">  <span class="code-keyword">await</span> ctx.<span class="code-function">plugin</span>(Loader)</span>
+<span class="code-line">  <span class="code-keyword">const</span> loader = ctx.<span class="code-property">loader</span></span>
+<span class="code-line">  loader.<span class="code-property">internal</span> = options.<span class="code-property">modules</span> <span class="code-keyword">as never</span></span>
+<span class="code-line"></span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'internal/status'</span>, (fiber) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> entry = fiber.<span class="code-property">entry</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (entry === <span class="code-keyword">undefined</span> || entry.<span class="code-property">fiber</span> === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">    <span class="code-function">onEntryState</span>?.(entry.<span class="code-property">options</span>.<span class="code-property">name</span>, STATE_LABELS[entry.<span class="code-property">fiber</span>.<span class="code-property">state</span>])</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出核心启动函数 <code>bootClient</code>：生产环境网页与全客户端集成测试都共用这一个装配入口。</p>
+              <p class="tl">解构传入的根上下文 <code>ctx</code>、插件启动清单 <code>manifest</code> 以及驱动启动页进度条的回调 <code>onEntryState</code>。</p>
+              <p class="tl">在浏览器根上下文中挂载与后端同款的 <code>Loader</code> 插件，让前端拥有完全一致的插件管理能力。</p>
+              <p class="tl">取出刚刚就绪的 <code>ctx.loader</code> 实例句柄。</p>
+              <p class="tl">关键嫁接：把前端专属模块加载器 <code>options.modules</code> 设为 <code>loader.internal</code>，使动态分包按需拉取生效。</p>
+              <p class="tl">监听 Cordis 内部的<span class="term" data-definition="纤程（Fiber）是 Cordis 中代表单个插件运行实例的生命周期单元，记录该插件当前处于挂起等待依赖、已激活还是异常失败状态。">纤程（Fiber）</span>状态变更事件 <code>'internal/status'</code>。</p>
+              <p class="tl">读取触发状态变化的插件条目 <code>fiber.entry</code>，过滤尚未绑定纤程的中间态。</p>
+              <p class="tl">将内部数字状态码映射为可读标签（如 <code>'active'</code>），实时通知启动画面刷新加载进度。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>packages/client/connection/src/client/rpc.ts</code>，瞧瞧电传操纵杆拨动时，Wire 层如何把一次函数调用打包成防串台、防路径注入的标准 <span class="term" data-definition="RPC（Remote Procedure Call，远程过程调用）是一种通信模式，允许前端程序用类似本地函数调用的语法请求远端服务器执行操作并拿回返回值。">RPC（远程过程调用）</span>请求信封：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/connection/src/client/rpc.ts · L35–L46</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">async</span> <span class="code-function">call</span>(channel, endpoint, payload, signal) {</span>
+<span class="code-line">      <span class="code-function">assertTarget</span>(channel, endpoint)</span>
+<span class="code-line">      <span class="code-keyword">const</span> rpcId = <span class="code-function">brandString</span>&lt;RpcIdType&gt;(<span class="code-function">randomUuid</span>())</span>
+<span class="code-line">      <span class="code-keyword">const</span> message: ClientRequest = {</span>
+<span class="code-line">        <span class="code-property">type</span>: <span class="code-string">'client-request'</span>,</span>
+<span class="code-line">        rpcId,</span>
+<span class="code-line">        <span class="code-property">method</span>: endpoint,</span>
+<span class="code-line">        payload,</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-comment">// The channel key is absolute; a page posts the document-relative form, and</span></span>
+<span class="code-line">      <span class="code-comment">// a carrier that resolves against the Host root accepts the same form.</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> route = <span class="code-string">`${channel}/${endpoint}`</span>.<span class="code-function">slice</span>(<span class="code-number">1</span>)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">统一的远程调用入口 <code>call</code>：接收通道名、目标方法名、业务参数以及支持随时取消的 <code>signal</code>。</p>
+              <p class="tl">第一道安检 <code>assertTarget</code>：用严格正则拦截 <code>..</code> 或非法字符，杜绝拼装 URL 时产生路径穿越漏洞。</p>
+              <p class="tl">生成随机 UUID 并打上品牌类型标签 <code>RpcIdType</code>——稍后收到响应时必须核对同一编号，严防并发请求张冠李戴。</p>
+              <p class="tl">构造标准请求信封 <code>ClientRequest</code>，明确标记判别标签 <code>type: 'client-request'</code>。</p>
+              <p class="tl">将 <code>rpcId</code>、目标方法名 <code>endpoint</code> 与原始业务载荷 <code>payload</code> 一并装入信封。</p>
+              <p class="tl">去掉通道前导斜杠生成相对路径 <code>route</code>（如 <code>api/goals/create</code>），这样无论页面挂载在根路径还是反向代理子目录下都能准确寻址！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：可替换传输层与分级容错</h2>
+        <p>
+          仔细品味 <code>client/web</code> 与 <code>client/connection</code> 的分层设计，你会发现两条极具工程价值的架构法则：<strong>启动分级容错</strong>与<strong>物理载体可插拔</strong>。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🚦</div>
+            <div>
+              <strong>最小致命集合（Minimum Fatal Set）</strong>
+              <p><code>boot-client.ts</code> 明确列出了 8 个决定客户端基本可用的必需插件（如会话控制、渲染器、布局框、聊天主视图）；必需插件挂起会果断中止启动并展示精确缺失依赖，非必需扩展插件异常则只输出一条清晰告警，绝不让白屏阻挡用户干活。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔀</div>
+            <div>
+              <strong>传输载体零侵入置换（ClientTransportHooks）</strong>
+              <p>上层业务插件只认 <code>ctx.connection</code> 与 <code>ctx.remote</code>，完全不感知底层走的是真实 HTTP + WebSocket、Electron 桌面管道还是浏览器内存 <code>postMessage</code> 隧道——这为后面第 087 讲把整套后端塞进 WebWorker 埋下了完美伏笔。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p082">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-2)">🧩 动手匹配：把职责放回对应的驾驶台模块</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">将上方的核心模块名拖放到下方对应的工程职责框中，点击「核对匹配」检验直觉：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="boot">bootClient 激活审计</div>
+            <div class="dnd-chip" draggable="true" data-answer="conn">ConnectionController</div>
+            <div class="dnd-chip" draggable="true" data-answer="remote">remote-connection 插件</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="conn">
+              <div class="dnd-zone-label">监听浏览器断网恢复事件，按指数退避策略自动重连并推进连接代数（Generation）</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="boot">
+              <div class="dnd-zone-label">装载前端插件清单，区分核心必需插件与可选插件，找出未就绪插件卡在哪个缺失服务上</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="remote">
+              <div class="dnd-zone-label">通过 ctx.remote.$mount 挂载远端服务代理，并在设置页与全局浮层提供跨设备配对审批</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p082')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p082')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p082">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="assertEntriesActive 专门区分了核心必需插件集（requiredClientEntryNames）与外围可选插件：可选插件所依赖的服务缺席时仅打印带缺失服务名的告警，主应用依然正常挂载可用。"
+               data-explanation-wrong="回想 boot-client.ts 的最小致命集合设计：只有核心必需插件未激活才会阻断启动；外围可选插件等待缺失服务时，审计器只会记录一条明确指出缺失服务名的 warning，保障主界面正常挂载。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 启动故障表现研判</span>
+              <p>你开发了一个实验性的外围统计小插件并写进了前端启动清单，但在某套精简配置下它注入的某个可选服务并未开启，导致该插件一直停留在 <code>pending</code>（挂起等待）状态。</p>
+            </div>
+            <h3 class="quiz-question">此时用户打开 DeepSeek Harness 网页客户端会看到什么现象？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>整个网页永久卡死在 99% 进度条，永远无法进入聊天界面</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>主界面正常完成挂载供用户使用，同时控制台输出一条精准指明该插件正在等待哪个缺失服务的告警</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>框架强行跳过依赖注入，把空指针 undefined 塞给该插件硬跑导致页面运行时崩溃</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="createWebConnectionRpc 使用文档相对路径（去掉前导斜杠），使浏览器能自动基于当前页面的 <base> 或反向代理子路径（如 /my-agent/）正确解析请求地址，同时兼容进程内载体相对于 Host 根路径的解析。"
+               data-explanation-wrong="再看一眼 rpc.ts 第 43-45 行的注释与 slice(1)：去掉前导斜杠生成文档相对路径，是为了让网页部署在反向代理子目录（如 https://example.com/dsh/）时也能自动拼接正确前缀，避免绝对路径直接打到域名根目录而 404。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 反向代理子路径部署</span>
+              <p>企业运维把 DeepSeek Harness Web 端部署在公司内网网关的子路径 <code>https://dev.company.com/workspace-a/</code> 下。阅读源码时你注意到 <code>createWebConnectionRpc</code> 特意写了 <code>`${channel}/${endpoint}`.slice(1)</code> 去掉了开头的斜杠。</p>
+            </div>
+            <h3 class="quiz-question">这一行看似微小的字符串切片解决了什么关键工程问题？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>纯粹为了少传输 1 个字节的 URL 字符以节省带宽</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为浏览器的 fetch 函数语法禁止传入以斜杠开头的字符串</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将绝对通道名转为文档相对路径，确保挂在反向代理子路径下时请求能自动沿当前文档基址正确寻址</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p082')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p082')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 082 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p081.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 081 讲</span>
+        <span class="tb-pager-title">单入口铁律 verify-application-entrypoints：严禁私开后门启动路径</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p083.html">
+        <span class="tb-pager-dir">下一讲 · 第 083 讲 →</span>
+        <span class="tb-pager-title">插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 14 章 · 第 082 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

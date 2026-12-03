@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 099 讲：事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2） — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p099" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 099 讲 · 事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 17 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/core-guidelines/backend.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent/src</span>
+        </div>
+        <span class="module-number">099</span>
+        <h1 class="module-title">事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</h1>
+        <p class="module-subtitle">为什么严禁写定时器轮询智能体忙闲？为什么严禁把独立扩展项写死在一个大数组配置里？</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>门铃触发唤醒 vs 每隔三秒跑去猫眼往外瞄一眼的焦虑守门人</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：门铃触发唤醒 vs 焦虑守门人</h2>
+        <p>
+          想象大楼里有位守门人，他的任务是在访客离开后锁好大门并登记台账。焦虑的做法是定一个闹钟，每隔三秒跑去猫眼往外瞄一眼，看看走廊空没空——在软件里，这种死循环反复查状态的写法叫<span class="term" data-definition="轮询（Polling）指用 while 循环或 setInterval 定时器不断主动读取某个对象状态，以此猜测目标事件是否已经发生。">轮询（Polling）</span>。
+        </p>
+        <p>
+          从猫眼看完转身拿锁的那半秒钟里，下一位访客可能已经推门进屋，导致守门人把客人反锁在屋里。DeepSeek Harness 的后端核心准则 <strong>B.1</strong> 直接封杀了这种轮询泥潭，要求所有插件统一采用「门铃触发唤醒」——订阅精确的<span class="term" data-definition="生命周期事件（Lifecycle Event）是系统在状态发生确切跃迁的瞬间（如回合结束、状态切换、实例销毁）主动广播的结构化通知。">生命周期事件（Lifecycle Event）</span>。
+        </p>
+        <p>
+          紧挨着的准则 <strong>B.2</strong> 解决了另一桩配置痛点：禁止把一堆拥有独立身份的扩展项（如多套预设、多个服务节点）硬塞进单个插件的大数组配置里。每个独立扩展项都作为单独的配置行挂载，向统一的<span class="term" data-definition="注册表（Registry）是专门管理同类扩展项增删查改的中心服务；调用它的 register() 方法会返回对应的卸载函数，实现按条目独立启停。">注册表（Registry）</span>自助挂号。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔔</div>
+            <h4 class="pattern-title">消除检查与使用竞态</h4>
+            <p class="pattern-desc">轮询代码在读取完状态与真正执行动作之间存在时间缝隙，极易触发<span class="term" data-definition="检查时与使用时竞态（TOCTOU, Time-of-Check to Time-of-Use Race）指程序先检查条件成立，但在紧接着采取行动前的瞬间外部状态已改变，导致动作在错误前提下执行。">检查与使用竞态（TOCTOU）</span>；事件载荷直接携带已定格的回合号与结束原因。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔌</div>
+            <h4 class="pattern-title">归属明确的自动退订</h4>
+            <p class="pattern-desc">悬空的 <code>while (true)</code> 循环在智能体销毁后仍会像幽灵一样空转；挂载在 <code>agent.ctx</code> 上的监听器属于受管<span class="term" data-definition="副作用（Effect）在 Cordis 中指监听器、定时器、服务注册等需要随宿主生命周期一同清理的运行期驻留资源。">副作用（Effect）</span>，销毁时自动摘除。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🗂️</div>
+            <h4 class="pattern-title">按行独立增删的注册表</h4>
+            <p class="pattern-desc">把每个预设拆成独立的插件配置行后，上层<span class="term" data-definition="配置覆盖补丁（Bundle Patch）是 DSH 组合层按行 id 精确插入、局部覆写或禁用某一项插件配置的声明式叠加机制。">配置覆盖补丁（Bundle Patch）</span>只需插入或关闭目标行，单条配置写错绝不会连累整张表瘫痪。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">准则 B.1 的隐藏架构信号</strong>
+            <p>当你写插件时觉得「非得写个循环盯住 <code>agent.status</code> 或 <code>session.seq</code> 不可」，请立刻停手——这说明底层状态拥有者缺少一个公开的生命周期事件，正确做法是去拥有该状态的包里补齐这枚门铃。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：门铃信号如何精准送达并安全退订？</h2>
+        <p>
+          假设我们要实现一个「每当一轮对话顺利完成，就自动生成摘要」的插件。来看看在事件驱动模式下，数据是如何从主循环一步步精准流向插件，又如何在销毁时干净退场的。
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p099-plugin","label":"1. 插件启动时在 agent.ctx 上注册 session/event 门铃监听器，Cordis 将它记入该智能体的专属副作用账本"},
+          {"highlight":"flow-p099-loop","label":"2. AgentLoop 完成本轮最后一步推理与工具调用，确认整轮对话正常收尾"},
+          {"highlight":"flow-p099-session","label":"3. 主循环向 Session 账本写入一条定格事件 turn/end（内含确切回合号 turn 与 completed 原因）","packet":true,"from":"p099-loop","to":"p099-session"},
+          {"highlight":"flow-p099-ctx","label":"4. Session 广播 session/event 信号，作用域过滤器精准筛选出归属当前智能体的监听器","packet":true,"from":"p099-session","to":"p099-ctx"},
+          {"highlight":"flow-p099-plugin","label":"5. 摘要插件瞬间被唤醒，直接读取事件自带的 turn 编号发布摘要，全程零轮询、零状态重算！","packet":true,"from":"p099-ctx","to":"p099-plugin"},
+          {"highlight":"flow-p099-ctx","label":"6. 当该智能体生命周期结束时，agent.ctx 自动清理名下所有副作用，门铃线彻底拔除，绝无残留泄漏"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p099-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>主循环驱动<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p099-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话事件账本<br>(Session)</span>
+            </div>
+            <div class="flow-actor" id="flow-p099-ctx">
+              <div class="flow-actor-icon">🎯</div>
+              <span>局部作用域总线<br>(agent.ctx)</span>
+            </div>
+            <div class="flow-actor" id="flow-p099-plugin">
+              <div class="flow-actor-icon">📝</div>
+              <span>业务监听插件<br>(Summary Plugin)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪事件驱动闭环</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方标签切换视角，对比准则 <strong>B.1（不同时机的门铃选型表）</strong>与准则 <strong>B.2（去中心化注册表拆行设计）</strong>的实际工程落地方式：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p099-b1', this)">准则 B.1 · 六类标准生命周期钩子</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p099-b2', this)">准则 B.2 · 单条目插件向注册表挂号</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p099-b1" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">session/event (turn/end)</span>
+                  <span class="badge-desc">在回合边界做只读统计或外部通知；注意此时禁止再往当前正在广播事件的 Session 追加记录。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">agent/turn-stopping</span>
+                  <span class="badge-desc">在 <code>turn/end</code> 落盘之前触发；如果你需要在回合收尾时往 Session 补写事件，选这个钩子。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">agent/pre-step</span>
+                  <span class="badge-desc">在每次向大模型发起请求前拦截、增补或拒绝本步即将消费的消息批次。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">agent/status + runMaintenance()</span>
+                  <span class="badge-desc">监听智能体进入 <code>idle</code> 空闲态，并同步调用 <code>runMaintenance()</code> 独占空闲窗口执行后台维护。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p099-b2" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>注册表服务只存全局开关（如 <code>dsh-agent-preset-registry</code>）</strong>
+                    <p>注册表自身的 <code>config</code> 仅保存类似 <code>default: standard</code> 的全局默认项，负责查重、排序与逐项诊断。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>每个条目独立成行（如 <code>preset-standard</code>、<code>preset-review</code>）</strong>
+                    <p>每行加载一个轻量条目插件 <code>dsh-agent-preset</code>，在初始化时调用 <code>ctx.agentPresets.register()</code> 并交出卸载句柄。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">3</div>
+                  <div class="step-body">
+                    <strong>补丁叠加互不踩踏</strong>
+                    <p>多套发行包各自通过 <code>insert</code> 补丁新增预设，或用 <code>disabled</code> 单独关停某一行，彻底告别整表互相覆盖。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读事件监听与状态跃迁契约</h2>
+        <p>
+          先看仓库核心准则文档 <code>docs/core-guidelines/backend.md</code> 给出的标准合规写法——只需短短 8 行代码，就干净利落地取代了漏洞百出的 <code>while (true)</code> 轮询循环：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/core-guidelines/backend.md · L50–L57</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Publish a summary after each completed turn. */</span></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">watchSummaries</span>(agent: Agent): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  agent.ctx.<span class="code-function">on</span>(<span class="code-string">'session/event'</span>, (session, event) =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (event.type === <span class="code-string">'turn/end'</span> &amp;&amp; event.data.reason.kind === <span class="code-string">'completed'</span>) {</span>
+<span class="code-line">      <span class="code-function">publishSummary</span>(session, event.data.turn)</span>
+<span class="code-line">    }</span>
+<span class="code-line">  })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">JSDoc 注释一句话点明职责：在每个正常完成的回合结束后发布摘要。</p>
+              <p class="tl">接收目标 <code>agent</code> 实例，同步完成挂载后立即返回，不留任何悬空后台协程。</p>
+              <p class="tl">挂在局部上下文 <code>agent.ctx</code> 上：只接收这台智能体的会话事件，且随智能体销毁自动注销。</p>
+              <p class="tl">精确匹配判别标签：要求事件类型为回合结束 <code>'turn/end'</code>，且结束原因为正常完成 <code>'completed'</code>（排除取消或报错）。</p>
+              <p class="tl">直接把事件里自带的确切回合号 <code>event.data.turn</code> 传给业务函数，即使一毫秒内跑完十个回合也逐一精确触发。</p>
+              <p class="tl">外层事件分发器会自动捕获并记录监听器异常，单个插件报错绝不会炸毁主循环。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/agent/src/runtime-types.ts</code>，看看底座是如何为 <code>agent/disposed</code> 与 <code>agent/status</code> 编写严格时序契约的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent/src/runtime-types.ts · L300–L310</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-string">'agent/disposed'</span>(<span class="code-keyword">this</span>: Scoped&lt;Agent&gt;, payload: { <span class="code-property">agent</span>: Agent }): <span class="code-keyword">void</span></span>
+<span class="code-line">    <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">     * Agent status changed (`idle` ⇄ `running`). A waking delivery enters</span></span>
+<span class="code-line"><span class="code-comment">     * `running` synchronously after reserving cancellation; `idle` means no</span></span>
+<span class="code-line"><span class="code-comment">     * driver remains scheduled or active.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.agent - the agent whose status flipped.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.status - the status just entered (the transition's destination).</span></span>
+<span class="code-line"><span class="code-comment">     * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.</span></span>
+<span class="code-line"><span class="code-comment">     * @mode emit</span></span>
+<span class="code-line"><span class="code-comment">     */</span></span>
+<span class="code-line">    <span class="code-string">'agent/status'</span>(<span class="code-keyword">this</span>: Scoped&lt;Agent&gt;, payload: { <span class="code-property">agent</span>: Agent; <span class="code-property">status</span>: AgentStatus }): <span class="code-keyword">void</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>agent/disposed</code> 在局部作用域卸载完毕后发出，供更长生命周期的外层插件感知该智能体已退场。</p>
+              <p class="tl">状态切换注释把时机锁死：唤醒消息投递后<strong>同步</strong>切入 <code>running</code>；进入 <code>idle</code> 代表没有任何驱动器在跑或排队。</p>
+              <p class="tl">明确载荷中两个字段的语义：谁的状态变了（<code>agent</code>），以及刚刚迈入的新状态是什么（<code>status</code>）。</p>
+              <p class="tl">标注作用域过滤机制：挂在特定 <code>agent.ctx</code> 上的监听器只会收到自己这台智能体的状态跳变。</p>
+              <p class="tl"><code>@mode emit</code> 表明这是同步广播通知模式，事件方法签名一目了然。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：揪出轮询隐患与架构选型</h2>
+        <p>
+          为什么 AI 编程助手在没有约束时特别容易写出轮询代码和巨型配置字典？因为单文件写一个 <code>setInterval</code> 或往现有 <code>config</code> 里塞个数组最省脑子，代价却全留给了后续的并发排障与多包组合。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">审查代码时的两把快刀</strong>
+            <p>第一刀查后端循环：凡是在业务插件里看到 <code>while</code> / <code>setTimeout</code> 配合读取 <code>whenIdle()</code> 或 <code>session.seq</code>，立即改用生命周期事件；第二刀查配置结构：凡是 <code>Config</code> 数组或字典里的元素拥有独立 ID、会被不同部署增删，立即抽成注册表加单条目插件。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 实战揪错挑战：点击下方违反准则 B.1、引发竞态与幽灵空转的那一行</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数签名本身没有问题，继续往下看循环内部是如何等待状态的。">
+              <span class="line-num">1</span>
+              <code>export function trackTurns(agent: Agent): void {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="记录初始序号只是准备工作，真正埋下竞态与泄漏祸根的是下面的轮询等待。">
+              <span class="line-num">2</span>
+              <code>  let seen = agent.session.seq</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="在死循环中反复 await agent.whenIdle() 轮询状态，既会在唤醒后读取 seq 的缝隙撞上新回合竞态，又会在智能体销毁后变成无人回收的幽灵死循环！应当改用 agent.ctx.on('session/event', ...) 监听 turn/end。">
+              <span class="line-num">3</span>
+              <code>  void (async () =&gt; { while (true) { await agent.whenIdle(); seen = agent.session.seq } })()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="大括号只是函数结尾，往上看看第 3 行的自执行死循环！">
+              <span class="line-num">4</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p099">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="session/event 广播期间当前 Session 禁止重入追加写入；agent/turn-stopping 专门在 turn/end 落盘之前触发，是回合收尾阶段向 Session 补写审计事件的官方扩展点。"
+               data-explanation-wrong="注意准则 B.1 的关键边界：session/event 监听器执行时 Session 正在广播事件，此时调用 append 会直接抛出异常；需要在回合收尾往账本补写数据时，应监听在 turn/end 之前运行的 agent/turn-stopping。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 生命周期钩子选型</span>
+              <p>你正在开发一个成本审计插件，要求在每一轮对话即将结束时，往当前 <code>Session</code> 账本里追加写入一条自定义积分结算事件。</p>
+            </div>
+            <h3 class="quiz-question">按照准则 B.1，你应该监听哪一个生命周期事件来完成这次账本写入？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>起一个每 50 毫秒检查一次 <code>agent.status === 'idle'</code> 的后台定时器，空闲时写入</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 <code>agent.ctx</code> 上监听 <code>agent/turn-stopping</code> 事件，在 <code>turn/end</code> 落盘前安全写入</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 <code>session/event</code> 监听器收到 <code>turn/end</code> 的同步回调里直接调用 <code>session.append()</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="拆分为注册表服务加单服务器条目插件后，企业包只需用 insert 补丁新增一行配置，既不会覆盖内置服务器，也能利用行级 disabled 独立开关，单条配置出错还不会波及全局。"
+               data-explanation-wrong="如果把所有外部服务器都塞进同一个插件的 servers 大数组或字典里，上层 Bundle 补丁一旦修改 config 就会整表替换掉原有条目，且单个条目无法使用 Loader 原生的行级 disabled 开关。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多包可扩展配置设计（准则 B.2）</span>
+              <p>你要设计一套外部文档检索引擎接入方案。基础版内置 2 个检索源，同时允许企业团队通过上层 Bundle 补丁自由追加内部检索源，或按环境变量单独禁用某一个源。</p>
+            </div>
+            <h3 class="quiz-question">哪种配置与插件设计完全符合准则 B.2？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在主插件 <code>Config</code> 里定义一个 <code>sources: SourceConfig[]</code> 大数组，让企业补丁把内置源和新增源全部重抄一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把所有检索源地址硬编码在 TypeScript 常量文件里，需要增删时直接改源码重新发包</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>声明一个返回卸载器的检索源注册表服务，再提供每次只接收单个源配置并注册为副作用的条目插件，每个源在 <code>cordis.yml</code> 中独占一行</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p099')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p099')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 099 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p098.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 098 讲</span>
+        <span class="tb-pager-title">哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p100.html">
+        <span class="tb-pager-dir">下一讲 · 第 100 讲 →</span>
+        <span class="tb-pager-title">无回调公共接口（准则 G.2）与精确契约表达规范</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 17 章 · 第 099 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

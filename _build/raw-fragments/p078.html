@@ -1,0 +1,309 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：带自动尺寸过磅扫描仪的跨国通关快件通道</h2>
+        <p>
+          上一讲铸造好了青铜母模，这一讲我们来看母模最惊艳的用武之地：前后端跨进程通信。在传统 Web 项目里，每暴露一个后端功能，程序员都得写一堆路由路径、手动拆解 HTTP 请求体、逐个字段判空报错，最后再拼装 JSON 响应。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，<code>packages/api/*</code> 构建了一层极简而严密的 <span class="term" data-definition="BFF（Backend For Frontend，服务于前端的后端适配层）负责把底层核心领域能力编排、裁剪并安全暴露给图形界面客户端。">BFF（前端专属后端层）</span>——它就像一条<strong>带自动尺寸过磅扫描仪的跨国通关快件通道</strong>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏷️</div>
+            <h4 class="pattern-title">业务员贴标即发货（<code>@Remote</code>）</h4>
+            <p class="pattern-desc">后端控制器只需继承 <code>TypertRemoteService</code> 并在普通方法上贴一枚 <span class="term" data-definition="装饰器（Decorator）是以 @ 开头的声明语法（如 @Remote），用于在不侵入函数主体代码的前提下为类方法附加元数据标记。"><code>@Remote</code> 装饰器</span>，只管收发纯正的业务对象与 <code>AbortSignal</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🛃</div>
+            <h4 class="pattern-title">海关自动过磅安检（<code>api/gateway</code>）</h4>
+            <p class="pattern-desc">网关收到 <span class="term" data-definition="RPC（Remote Procedure Call，远程过程调用）让前端像调用本地普通函数一样直接调用远端进程的方法，底层自动隐藏网络封包细节。">RPC（远程过程调用）</span>请求后，自动调取 <code>typert</code> 描述符核对参数个数、执行 Zod 严格校验并提前拦截越权访问。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📡</div>
+            <h4 class="pattern-title">受控事件跨境专线（<code>api/remotes</code>）</h4>
+            <p class="pattern-desc">通过全应用唯一的白名单 <code>API_REMOTE_FORWARDED_EVENTS</code>，把宿主允许公开的广播事件与审批拦截点实时桥接到客户端。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">先验权、后唤醒的铁血海关纪律</strong>
+            <p>网关把访问控制判决严格排在业务对象查找（Lookup）之前：一笔无权访问的非法请求在海关门口就会被直接退回，绝不会惊动国内仓库去唤醒或加载任何沉睡的历史会话！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一笔远程请求闯过网关六道关卡</h2>
+        <p>
+          当浏览器客户端调用 <code>ctx.remote.session.search({ query: "typert" })</code> 时，数据包通过连接层进入 <code>TypertGateway</code>，对于持续推送的日志流或事件流则走 WebSocket <span class="term" data-definition="多路复用（Multiplexing，简称 Mux）指在单条物理 WebSocket 长连接上同时承载几十条互不干扰的逻辑数据流，省去重复握手开销。">多路复用通道（Stream Mux）</span>。
+        </p>
+        <p>
+          点击下方动画「下一步」，直击 <code>prepareInvocation</code> 在几毫秒内完成的六道安检工序：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p078-client","label":"1. 浏览器调用生成的类型安全代理 ctx.remote.session.search，发出携带命名参数的 JSON 包"},
+          {"highlight":"flow-p078-gateway","label":"2. TypertGateway 验明连接存活（assertPeerLive），从 ctx.typert 取出 session/search 的编译期描述符","packet":true,"from":"p078-client","to":"p078-gateway"},
+          {"highlight":"flow-p078-gateway","label":"3. 过磅扫描仪启动：assertExactArguments 拒绝多余字段，validateArguments 用生成的 Codec 校验 JSON 结构"},
+          {"highlight":"flow-p078-access","label":"4. 边检前置拦截：非 owner 连接交给 remoteAccess.decide 验权，拒绝时立刻抛错，绝不触发后续重资源加载","packet":true,"from":"p078-gateway","to":"p078-access"},
+          {"highlight":"flow-p078-controller","label":"5. 通关放行！网关注入 AbortSignal 与 this.ctx.invocation，调用 SessionController.search 拿到结果","packet":true,"from":"p078-access","to":"p078-controller"},
+          {"highlight":"flow-p078-client","label":"6. 网关将结果封装进标准 RemoteResult 信封（{ ok: true, value }）安全送回浏览器！","packet":true,"from":"p078-controller","to":"p078-client"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p078-client">
+              <div class="flow-actor-icon">🌐</div>
+              <span>前端远程代理<br>(ctx.remote)</span>
+            </div>
+            <div class="flow-actor" id="flow-p078-gateway">
+              <div class="flow-actor-icon">🛃</div>
+              <span>网关过磅台<br>(TypertGateway)</span>
+            </div>
+            <div class="flow-actor" id="flow-p078-access">
+              <div class="flow-actor-icon">🪪</div>
+              <span>权限边检站<br>(remoteAccess)</span>
+            </div>
+            <div class="flow-actor" id="flow-p078-controller">
+              <div class="flow-actor-icon">📦</div>
+              <span>会话业务控制器<br>(SessionController)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍跨国快件的自动过磅与通关流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          除了客户端主动调服务端，服务端发生「需要人类审批高危命令」等事件时又该如何反向通知前端？点开下方群聊剧场看看 <code>api/remotes</code> 怎么搭桥：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p078">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="remotes" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">桥</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">api/remotes（事件转发桥）</span>
+                <p>我在启动时照着白名单 <code>API_REMOTE_FORWARDED_EVENTS</code> 挂载了监听器！普通状态变更标为 <code>emit</code>（单向广播），而 <code>approval/request</code> 和 <code>user-questions/request</code> 标为 <code>waterfall</code>（双向挂起等待回答）。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gateway" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">关</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">TypertGateway（远程网关）</span>
+                <p>收到你队列推来的 <code>approval/request</code>！我检查连接的<span class="term" data-definition="主体身份（Principal）用于标识当前连接方的权限角色，例如拥有完整控制权的 owner（宿主主人）或受限访问的外部协作者。">主体身份（Principal）</span>：只有 <code>kind === 'owner'</code> 的主人连接才有资格接收并回答这类交互审批瀑布流！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="client" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">端</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Web Client（浏览器界面）</span>
+                <p>用户在网页上点击了「批准执行」！我把审批决定通过 RPC 送回网关，网关立刻唤醒刚才挂起的 Promise，宿主那头的工具立刻继续往下跑！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p078-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条消息</button>
+            <button type="button" class="btn chat-all-btn">自动播放</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：对比极简的业务控制器与严密的网关准备阶段</h2>
+        <p>
+          先看 <code>packages/api/session-controller/src/index.ts</code> 中暴露会话列表接口的真实代码——你会惊叹于业务层居然干净到没有半句网络协议代码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/api/session-controller/src/index.ts · L248–L258</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Read all visible Session rows without resuming an Agent.</span></span>
+<span class="code-line"><span class="code-comment">   * @param _request - reserved empty list request.</span></span>
+<span class="code-line"><span class="code-comment">   * @param signal - cancellation for persistence reads and summary generation.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns visible Session summaries ordered by activity.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  @<span class="code-function">Remote</span>(<span class="code-string">'list'</span>)</span>
+<span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">list</span>(_request: SessionListRequest, signal: AbortSignal): Promise&lt;SessionListValue&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> items = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">listState</span>.<span class="code-function">list</span>(signal)</span>
+<span class="code-line">    <span class="code-keyword">return</span> { items: items.<span class="code-function">filter</span>(item =&gt; <span class="code-keyword">this</span>.<span class="code-property">ctx</span>.<span class="code-property">remoteAccess</span>.<span class="code-function">allows</span>({ <span class="code-property">kind</span>: <span class="code-string">'session'</span>, <span class="code-property">id</span>: item.<span class="code-property">sessionId</span> })) }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">JSDoc 明确承诺：只做冷数据读取，绝不悄悄唤醒沉睡的智能体实例。</p>
+              <p class="tl">贴上 <code>@Remote('list')</code> 标签，结合构造器声明的命名空间 <code>session</code>，自动暴露为远程端点 <code>session/list</code>。</p>
+              <p class="tl">入参 <code>_request</code> 由网关在门外提前做完 JSON 校验；末尾 <code>signal: AbortSignal</code> 在客户端断线或取消时由网关自动触发中断！</p>
+              <p class="tl">读取底层会话摘要列表，并将取消信号一路透传给磁盘读取层。</p>
+              <p class="tl">通过 <code>remoteAccess.allows</code> 过滤出当前调用方有权查看的会话条目并直接返回普通对象。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          之所以业务方法能写得如此清爽，是因为脏活累活全被 <code>packages/api/gateway/src/index.ts</code> 里的 <code>prepareInvocation</code> 一力承担了：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/api/gateway/src/index.ts · L770–L780</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private async</span> <span class="code-function">prepareInvocation</span>(</span>
+<span class="code-line">    request: InvokeRemoteRequest,</span>
+<span class="code-line">    control: AbortController,</span>
+<span class="code-line">  ): Promise&lt;PreparedInvocation&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> endpoint = <span class="code-function">endpointOf</span>(request.<span class="code-property">namespace</span>, request.<span class="code-property">method</span>)</span>
+<span class="code-line">    <span class="code-function">assertPeerLive</span>(request.<span class="code-property">peer</span>, endpoint)</span>
+<span class="code-line">    <span class="code-keyword">const</span> descriptor = <span class="code-keyword">this</span>.<span class="code-function">resolveDescriptor</span>(request.<span class="code-property">namespace</span>, request.<span class="code-property">method</span>, endpoint)</span>
+<span class="code-line">    <span class="code-function">assertExactArguments</span>(request.<span class="code-property">args</span>, descriptor, endpoint)</span>
+<span class="code-line">    <span class="code-keyword">const</span> validated = <span class="code-function">validateArguments</span>(descriptor, request.<span class="code-property">args</span>, endpoint)</span>
+<span class="code-line">    <span class="code-comment">// Access precedes lookup resolution, so a refused call activates nothing.</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">无论是单次 RPC 调用还是长连接数据流打开，都必须先过这个统一入口。</p>
+              <p class="tl">拼接出标准端点标识 <code>&lt;namespace&gt;/&lt;method&gt;</code>（例如 <code>session/list</code>）。</p>
+              <p class="tl">第一关：检查对端连接会话 <code>peer</code> 是否仍然存活，已销毁的连接当场拒绝。</p>
+              <p class="tl">第二关：查找编译期注册的严格描述符（若某个严格定义已卸载，严禁回退到宽松源码模式）。</p>
+              <p class="tl">第三关：<code>assertExactArguments</code> 核查参数键名集合，未知多余字段一律拒之门外。</p>
+              <p class="tl">第四关：<code>validateArguments</code> 调用描述符携带的 Zod 校验器完成深度类型验证。</p>
+              <p class="tl">第五关黄金注释：<strong>权限检查严格排在对象查找之前</strong>，保证被拒请求绝不触发任何后台资源激活！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：边界集中安检，内部轻装互信</h2>
+        <p>
+          观察 <code>AGENTS.md</code> 中的核心工程准则：「在同进程已类型化的边界充分信任 TypeScript，把运行时校验集中在解析器、配置、模型 JSON 与网络线缆边界。」<code>api/gateway</code> 正是这条准则的教科书级落地。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>消灭防御性样板代码（Zero Boilerplate Defense）</strong>
+              <p>因为网关在进程入口已经把未知的 <code>payload: unknown</code> 洗成了 100% 符合契约的强类型参数，内部上百个业务方法无需到处写冗余的 <code>typeof x === 'string'</code> 判断，代码可读性大幅跃升。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📋</div>
+            <div>
+              <strong>双向共享单份事件白名单（Single Allowlist for Events）</strong>
+              <p><code>API_REMOTE_FORWARDED_EVENTS</code> 同时被宿主侧与客户端编译面引用：宿主照着它挂监听器推送，客户端照着它推导 <code>ctx.remote.$on</code> 允许订阅的事件名，多写错一个字母编译期立刻报错。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">错误也被折叠进返回值：<code>RemoteResult&lt;T&gt;</code></strong>
+            <p>客户端调用任何生成好的远程方法都返回 <code>{ ok: true, value: T } | { ok: false, error: RemoteFailure }</code>。网络闪断与业务报错全部变成类型分支清晰的值，消费方再也不会因为漏写 <code>try/catch</code> 导致未捕获异常崩溃。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p078">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="网关源码第 780 行明确规定 Access precedes lookup resolution：先提取轻量级资源 ID 完成权限判决，被拒绝的调用直接抛 remote-access/denied，绝不执行后续从磁盘恢复 Session 或唤醒 Agent 的昂贵副作用。"
+               data-explanation-wrong="回看 prepareInvocation 源码顺序：如果先把沉睡在磁盘上的会话加载进内存、启动好子插件，最后才发现调用方没权限，攻击者就能利用无权限请求轻易耗尽服务器内存！因此权限校验必须在 Lookup 解析之前完成。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 安全与资源防护</span>
+              <p>某个受限权限的外部协作者连接（非 <code>owner</code>）构造了一条针对私有会话 ID 的远程操作请求。如果该会话此刻正处于冷休眠状态躺在磁盘上，系统该如何处理？</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>TypertGateway.prepareInvocation</code> 的关卡顺序，会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在参数格式校验通过后立即执行 <code>remoteAccess.decide</code> 验权，当场拒绝请求，磁盘上的冷会话纹丝不动</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先把冷会话完整加载进内存并初始化好 Agent，再由业务方法内部决定是否拒绝</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接跳过 JSON 格式校验，把原始字符串塞给业务控制器自己想办法</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="在 SessionController 等 TypertRemoteService 子类中，你只需声明清晰的业务请求接口、加上 @Remote 装饰器，并在最后一个参数声明 signal: AbortSignal；typert 编译期会自动生成校验 Schema，网关会在客户端断线时自动触发该 signal。"
+               data-explanation-wrong="在 DSH 远程网关体系里，手写 HTTP 路由解析和手动校验字段都是被自动机制彻底取代的冗余工作；直接使用 @Remote 装饰器加标准 TypeScript 类型签名与末尾 AbortSignal 参数即可。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 零样板开发落地</span>
+              <p>你要在 <code>SessionController</code> 上新增一个耗时的会话全文导出接口，要求：① 前端传参必须经过严格结构校验；② 如果前端用户中途关掉网页，后端正在进行的磁盘扫描必须立刻中止。</p>
+            </div>
+            <h3 class="quiz-question">最符合 DSH 架构规范的实现方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自己新建一个 Express 服务器监听新端口，手写十几个 <code>if</code> 语句检查字段并轮询心跳</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>定义好 TypeScript 请求与返回类型，给方法加上 <code>@Remote</code> 装饰器，并在末尾参数声明 <code>signal: AbortSignal</code> 透传给底层读取逻辑</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把导出参数拼成一长串逗号分隔的字符串，绕过类型检查直接传输</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p078')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p078')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

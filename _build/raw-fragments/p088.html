@@ -1,0 +1,349 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：自带独立发电机的移动房车</h2>
+        <p>
+          把普通网页版应用装进普通用户的电脑，最怕遇到「营地断水断电」：用户电脑里往往既没有安装 Node.js 运行环境，也没有配置包管理器与 Python 科学计算库，甚至连默认的 <code>3080</code> 端口都被其他软件占用了。
+        </p>
+        <p>
+          DeepSeek Harness 桌面端（<code>apps/desktop</code>）的设计就像一辆<strong>自带独立发电机的移动房车</strong>：车厢内部依然是那套熟悉的豪华 Web 界面，车底却自带全套发电与净水系统，无论开到哪台裸机都能插钥匙即走。这套外壳基于 <span class="term" data-definition="Electron 是用跨平台网页技术构建桌面原生软件的框架，内部同时包含一个 Chromium 浏览器内核（负责画界面）和一个 Node.js 运行时（负责调系统底层能力）。">Electron（跨平台桌面应用外壳）</span> 构建，把浏览器窗口与后端服务合装进同一个签名安装包。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔋</div>
+            <h4 class="pattern-title">内置独立运行时</h4>
+            <p class="pattern-desc">通过 <span class="term" data-definition="ELECTRON_RUN_AS_NODE=1 是 Electron 内置的一项环境变量开关：开启后，Electron 可执行文件会关闭图形界面能力，直接化身为纯正的 Node.js 解释器来运行后端脚本。">ELECTRON_RUN_AS_NODE</span> 模式直接复用自身二进制充当 Node 引擎，并在 <span class="term" data-definition="ASAR（Atom Shell Archive）是 Electron 专用的只读单文件归档格式，把成千上万个前端资源与生产依赖打包成一个紧凑文件，避免在用户磁盘散落海量小文件并支持数字签名校验。">ASAR 归档包</span>内随车携带完整的核心依赖、<code>pnpm</code> 与 Python 办公库。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🏕️</div>
+            <h4 class="pattern-title">专属画像目录隔离</h4>
+            <p class="pattern-desc">桌面端独占 <code>$DSH_HOME/profiles/desktop</code> 目录及其单实例进程锁。它与命令行版共享会话历史等业务数据，同时将可执行依赖包与锁文件彻底隔开，互不污染版本。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔌</div>
+            <h4 class="pattern-title">零冲突动态端口与同源界面</h4>
+            <p class="pattern-desc">后端默认向操作系统申请<span class="term" data-definition="动态端口（Port 0）：当程序监听 127.0.0.1:0 时，操作系统内核会自动从空闲池里挑出一个未被占用的临时端口号分配给它，彻底根除端口占用报错。">动态端口（Port 0）</span>，窗口直接加载内置的 <code>dsh-app://app/</code> 网页包，用同一套前端代码跑出原生体验。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚐</div>
+          <div class="callout-content">
+            <strong class="callout-title">一套前端，两种宿主形态</strong>
+            <p>桌面端没有把聊天界面用原生控件重抄一遍；<code>desktop-host</code> 子进程内部调用的正是共享的 <code>runProfile</code> 启动器与完整 Web 服务端，确保网页端的新特性与插件生态在桌面端同步生效。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：私有 Node IPC 握手如何秘密激活窗口？</h2>
+        <p>
+          既然桌面端在本地 <code>127.0.0.1</code> 启动了一个真实的 Web 服务端，同台电脑上的恶意网页或本地脚本会不会偷偷连上来冒充主人？而且浏览器原生 Cookie（小型文本凭证）是不区分端口号的，一旦写入默认会话，本机所有端口都会收到这份凭证。
+        </p>
+        <p>
+          为了堵死这两个漏洞，<code>apps/desktop-host</code> 与 Electron 主进程之间铺设了一条外人摸不到的专属内部专线——<span class="term" data-definition="Node IPC（Inter-Process Communication，进程间通信）是父进程拉起 Node 子进程时由操作系统建立的私有双向消息管道（process.send / process.on('message')），不监听任何网卡端口，外部进程无法窃听或伪造。">Node IPC（私有进程间通信）</span>。点击下方「下一步」，追踪从双击图标到首屏点亮的 6 步安全握手：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p088-main","label":"1. Electron 主进程获取单实例锁，窗口预加载本地静态页 dsh-app://app/，同时拉起 desktop-host 子进程"},
+          {"highlight":"flow-p088-host","label":"2. 子进程先挂好一次性凭证接收器，再通过 Node IPC 向主进程报告 { type: \"starting\", runId }","packet":true,"from":"p088-host","to":"p088-main"},
+          {"highlight":"flow-p088-host","label":"3. 主进程生成 43 位随机 base64url 密钥，经私有 desktop-auth 消息单独塞进子进程内存","packet":true,"from":"p088-main","to":"p088-host"},
+          {"highlight":"flow-p088-auth","label":"4. 子进程以 --host 127.0.0.1 --port 0 启动 desktop 画像，挂载 host-authentication-desktop 创建 owner 身份","packet":true,"from":"p088-host","to":"p088-auth"},
+          {"highlight":"flow-p088-main","label":"5. 子进程自检凭证通过，采集首屏 injections 注入数据，向主进程发送 { type: \"ready\", url, injections }","packet":true,"from":"p088-auth","to":"p088-main"},
+          {"highlight":"flow-p088-web","label":"6. 主进程把 injections 交给窗口原地激活前端；后续请求由主进程在内存中代填 dsh-desktop-session 请求头！","packet":true,"from":"p088-main","to":"p088-web"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p088-main">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>Electron 主进程<br>(Main Process)</span>
+            </div>
+            <div class="flow-actor" id="flow-p088-host">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>桌面宿主子进程<br>(desktop-host)</span>
+            </div>
+            <div class="flow-actor" id="flow-p088-auth">
+              <div class="flow-actor-icon">🔑</div>
+              <span>桌面认证插件<br>(auth-desktop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p088-web">
+              <div class="flow-actor-icon">🪟</div>
+              <span>沙盒应用窗口<br>(dsh-app://app/)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察主进程与子进程的无痕密钥交接</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的各个模块，查看三大进程空间各自的权限边界与职责分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">Electron 主进程（特权调度与凭证代持层）</div>
+            <div class="arch-component" data-desc="生成并仅在主进程内存中保存 43 位随机启动密钥；每次启动自动清除历史遗留的 dsh-auth-* Cookie，拦截窗口发往该 Host 的 HTTP 与 WebSocket 请求并精准注入 dsh-desktop-session 请求头。">
+              <span class="arch-icon">🔐</span>
+              <span>内存凭证网关</span>
+            </div>
+            <div class="arch-component" data-desc="管理原生目录选择弹窗、系统托盘、快捷键覆盖表（keybindings.json）以及退出前的活动任务检查（quit-inspection），防止误关正在干活的智能体。">
+              <span class="arch-icon">🖥️</span>
+              <span>原生外壳服务</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">Desktop Host 子进程（ELECTRON_RUN_AS_NODE=1）</div>
+            <div class="arch-component" data-desc="apps/desktop-host/src/authentication.ts：在发送 starting 之前挂载监听，严格校验密钥必须为 43 位合法 base64url 字符串，重复投递或格式异常立即中止。">
+              <span class="arch-icon">📨</span>
+              <span>receiveDesktopSecret</span>
+            </div>
+            <div class="arch-component" data-desc="调用 runProfile 加载 $DSH_HOME/profiles/desktop，绑定 127.0.0.1 与端口 0，并将内置 Electron + pnpm 注入插件包管理器配置。">
+              <span class="arch-icon">🚀</span>
+              <span>runProfile('desktop')</span>
+            </div>
+            <div class="arch-component" data-desc="packages/host/authentication-desktop：注册 owner 级别的 Peer（受信任连接主体），用恒定时间算法校验请求头中的 dsh-desktop-session。">
+              <span class="arch-icon">🪪</span>
+              <span>DesktopAuthentication</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">沙盒渲染窗口（dsh-app://app/ 零凭证前端）</div>
+            <div class="arch-component" data-desc="受限 Preload 桥：仅向 dsh-app://app 主文档暴露启动就绪通知、原生选目录与文件拖拽摘要校验，渲染层拿不到密钥原文、拿不到文件系统直通权限，也拿不到原始 Electron IPC。">
+              <span class="arch-icon">🌉</span>
+              <span>最小权限 Preload</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意组件卡片，查看它在桌面端架构中的精确职责</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行拆解就绪握手与防时序攻击校验</h2>
+        <p>
+          先打开 <code>apps/desktop-host/src/index.ts</code> 的收尾阶段源码。当 <code>desktop</code> 画像加载完毕后，子进程先挂载桌面认证插件并亲自做一次「模拟登机自检」，随后打包首屏启动数据发往主进程：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 apps/desktop-host/src/index.ts · L170–L180</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">await</span> ctx.<span class="code-function">plugin</span>(DesktopAuthentication, { <span class="code-property">readSecret</span>: () =&gt; secret }).<span class="code-function">await</span>()</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!<span class="code-function">canPublish</span>()) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> admission = ctx.connection.authentication.<span class="code-function">authenticate</span>({</span>
+<span class="code-line">    <span class="code-property">headers</span>: { <span class="code-property">cookie</span>: <span class="code-string">`dsh-desktop-session=${secret}`</span> },</span>
+<span class="code-line">  })</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-string">'rejection'</span> <span class="code-keyword">in</span> admission) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'Desktop authentication provider did not accept its startup credential'</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> url = <span class="code-string">`${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}/`</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> injections = ctx.webServer.<span class="code-function">collectIndexInjections</span>(admission.peer)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!<span class="code-function">canPublish</span>()) <span class="code-keyword">return</span></span>
+<span class="code-line">  process.<span class="code-function">send</span>?.({ <span class="code-property">type</span>: <span class="code-string">'ready'</span>, url, injections }, (error) =&gt; { <span class="code-keyword">if</span> (error !== <span class="code-keyword">null</span>) console.<span class="code-function">error</span>(error) })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">挂载 <code>DesktopAuthentication</code> 插件并等待就绪，通过闭包函数 <code>readSecret</code> 从内存读取刚才收到的密钥。</p>
+              <p class="tl">每次异步等待后都检查 <code>canPublish()</code>：若主进程已要求关停或 IPC 已断开，立刻静默退出。</p>
+              <p class="tl">在进程内主动发起一次认证自检，模拟主进程携带 <code>dsh-desktop-session</code> 请求头来敲门。</p>
+              <p class="tl">构造与真实转发完全一致的 Cookie 键值格式。</p>
+              <p class="tl">结束认证参数对象，拿到准入判定结果 <code>admission</code>。</p>
+              <p class="tl">遵循快速失败（Fast-Fail）原则：一旦自检未获放行，当场抛出明确异常崩溃报错，绝不带病对外营业。</p>
+              <p class="tl">读取内核实际分配到的动态端口号 <code>ctx.webServer.port</code>，拼出精确的本机监听地址 <code>url</code>。</p>
+              <p class="tl">以已认证的 <span class="term" data-definition="Peer（连接对端身份）是 DSH 连接层表示一个已认证客户端的身份句柄；owner 级别的 Peer 代表当前宿主的最高所有者权限。">Peer（所有者身份）</span>收集首屏启动注入项（包含主题、语言与已启用前端插件清单）。</p>
+              <p class="tl">发送前最后一次确认通道存活且未处于关停流程。</p>
+              <p class="tl">经 Node IPC 发出唯一一次 <code>ready</code> 消息，把真实监听地址与首屏数据包一并交回 Electron 主进程。</p>
+              <p class="tl"><code>main()</code> 启动主函数圆满收尾。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>packages/host/authentication-desktop/src/index.ts</code> 的核心核验逻辑。这里展示了如何在一小段代码里把协议严谨性与密码学防侧信道细节拉满：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/host/authentication-desktop/src/index.ts · L30–L42</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">let</span> value: <span class="code-keyword">string</span> | <span class="code-keyword">undefined</span></span>
+<span class="code-line">      <span class="code-keyword">for</span> (<span class="code-keyword">const</span> part <span class="code-keyword">of</span> cookie.<span class="code-function">split</span>(<span class="code-string">';'</span>)) {</span>
+<span class="code-line">        <span class="code-keyword">const</span> equals = part.<span class="code-function">indexOf</span>(<span class="code-string">'='</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (equals &lt; <span class="code-number">0</span> || part.<span class="code-function">slice</span>(<span class="code-number">0</span>, equals).<span class="code-function">trim</span>() !== <span class="code-string">'dsh-desktop-session'</span>) <span class="code-keyword">continue</span></span>
+<span class="code-line">        <span class="code-keyword">if</span> (value !== <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> <span class="code-keyword">undefined</span></span>
+<span class="code-line">        value = part.<span class="code-function">slice</span>(equals + <span class="code-number">1</span>).<span class="code-function">trim</span>()</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">if</span> (value === <span class="code-keyword">undefined</span> || !<span class="code-string">/^[A-Za-z0-9_-]{43}$/u</span>.<span class="code-function">test</span>(value)) <span class="code-keyword">return</span> <span class="code-keyword">undefined</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> actual = Buffer.<span class="code-function">from</span>(value, <span class="code-string">'ascii'</span>)</span>
+<span class="code-line">      <span class="code-keyword">return</span> actual.length === expected.length &amp;&amp; <span class="code-function">timingSafeEqual</span>(actual, expected) ? peer : <span class="code-keyword">undefined</span></span>
+<span class="code-line">    },</span>
+<span class="code-line">  })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">准备局部变量 <code>value</code>，用来存放提取出的桌面会话凭证。</p>
+              <p class="tl">按分号拆解 HTTP 请求头里的 <code>cookie</code> 字符串，逐段扫描。</p>
+              <p class="tl">定位键值分隔符 <code>=</code> 的位置。</p>
+              <p class="tl">跳过格式残缺或键名非 <code>dsh-desktop-session</code> 的无关字段。</p>
+              <p class="tl">防走私关键一招：如果同一个请求里夹带了两个同名 <code>dsh-desktop-session</code>，直接判为非法并返回 <code>undefined</code>！</p>
+              <p class="tl">取出等号右侧去掉首尾空白后的凭证文本。</p>
+              <p class="tl">扫描完整个 Cookie 串，确保没有遗漏重名冲突。</p>
+              <p class="tl">校验凭证非空，且严格匹配 32 字节随机数编码出的 43 位 <code>base64url</code> 字符格式。</p>
+              <p class="tl">将待测凭证转为固定单字节 <code>ascii</code> 缓冲区，供底层逐字节比对。</p>
+              <p class="tl">调用 Node 密码学库的 <span class="term" data-definition="timingSafeEqual（恒定时间相等比对）：普通字符串 === 一遇到第一个不相等的字符就提前返回，攻击者可通过微秒级响应耗时猜出密钥前缀；timingSafeEqual 无论第几位不同都耗时完全一致，彻底杜绝计时侧信道攻击。">timingSafeEqual</span> 做恒定时间比对，完全吻合才返回唯一 <code>owner</code> Peer。</p>
+              <p class="tl">结束 <code>authenticate</code> 回调函数。</p>
+              <p class="tl">完成向 <code>ctx.connection.authentication</code> 的认证器注册（随插件卸载自动注销）。</p>
+              <p class="tl">结束插件入口 <code>apply</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：桌面外壳的最小信任面法则</h2>
+        <p>
+          很多团队做 Electron 应用时，图省事直接在前端页面开启 <code>nodeIntegration</code>，或者把后端 Token（访问令牌）存进浏览器的 <code>document.cookie</code> 与 <code>localStorage</code>。一旦聊天消息或网页预览里出现一处前端脚本漏洞，攻击者就能瞬间接管整台电脑。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>凭证永不落地渲染进程（Zero-Token Renderer）</strong>
+              <p>渲染窗口只拿到组装好的 <code>injections</code> 启动配置数据；真正的 <code>dsh-desktop-session</code> 密钥锁在 Electron 主进程内存里，由主进程网络拦截层在向本机 Host 转发请求时自动补齐，连浏览器的 Cookie 存储罐都不写。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📦</div>
+            <div>
+              <strong>外壳与内核同版本号锁死（Unified Release Identity）</strong>
+              <p>Electron 外壳与内置 <code>@deepseek-ai/dsh</code> 始终保持完全一致的版本号并作为一个整体签名升级，彻底消灭「旧外壳配新后端」或「全局 CLI 升级把桌面端原生模块搞崩」的组合爆炸。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：本机回环地址（127.0.0.1）同样是公网级边界</strong>
+            <p>只要你的桌面软件在 <code>127.0.0.1</code> 上开了端口，浏览器里的任意网页都可能发起跨站请求试探它。务必像 DSH 一样：绑定动态端口消除可预测性、用父子进程私有 IPC 传递随机密钥、并清退跨端口共享的浏览器默认 Cookie。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 揪出隐患挑战：下面这段模仿桌面端鉴权的伪代码哪一行藏着高危漏洞？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">点击你认为破坏了桌面端端口隔离安全边界的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="监听 127.0.0.1 配合端口 0 是标准做法，只允许本机回环访问并由系统分配空闲端口。">
+              <span class="line-num">1</span>
+              <code>const args = ['--no-open', '--host', '127.0.0.1', '--port', '0']</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="通过私有 Node IPC 接收随机密钥正是 DSH 推荐的无端口密道交接方式。">
+              <span class="line-num">2</span>
+              <code>const secret = await receiveDesktopSecret(process).secret</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓得漂亮！根据 RFC 6265 规范，浏览器 Cookie 的作用域按主机名（127.0.0.1）共享、完全忽略端口号！一旦写入默认 Cookie 存储罐，窗口对 127.0.0.1 上任何其他本地端口发起的请求都会自动带上这份密钥。DSH 桌面端严禁把凭证存入 Electron Session Cookie，每次启动还会主动清除旧的 dsh-auth-* Cookie。">
+              <span class="line-num">3</span>
+              <code>await session.defaultSession.cookies.set({ url: 'http://127.0.0.1', name: 'dsh-desktop-session', value: secret })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="使用 timingSafeEqual 做恒定时间比对是抵御计时侧信道攻击的正确防线。">
+              <span class="line-num">4</span>
+              <code>return timingSafeEqual(actual, expected) ? peer : undefined</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p088">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="桌面端默认向操作系统申请动态端口（Port 0）并独占 $DSH_HOME/profiles/desktop，因此与占用 3080 端口、使用 web 画像的命令行服务天然隔离，两边能同时顺畅运行。"
+               data-explanation-wrong="回想一下移动房车的两项隔离设计：desktop-host 启动时传入了 --port 0 让系统自动分配空闲端口，并且使用专属的 profiles/desktop 目录，不会与 CLI 的 3080 端口或依赖树发生冲突。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 本地多端并行排查</span>
+              <p>一位开发者已经在终端里用 <code>pnpm run dev:web</code> 启动了网页版服务（占用了本机默认的 <code>3080</code> 端口），随后他又双击打开了已安装的 DeepSeek Harness 桌面客户端。</p>
+            </div>
+            <h3 class="quiz-question">根据桌面端的架构设计，接下来会发生什么情况？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>桌面端因抢不到 3080 端口而弹出端口冲突错误并退出</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>桌面端直接连上终端里正在跑的 3080 网页服务端，共用同一棵插件依赖树</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>桌面端拉起自带的 desktop-host 子进程并由系统自动分配空闲动态端口，在独立的 desktop 画像下与网页版互不干扰地并行工作</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="桌面端遵守内置只读包 + 专属画像规则：先完整退出桌面应用以释放运行态锁，再使用桌面端自带的 dsh plugin --profile desktop add 命令，通过内置 Electron Node 与内置 pnpm 安全写入 profiles/desktop。"
+               data-explanation-wrong="注意桌面端的运行时所有权规则：直接改 ASAR 会破坏数字签名，而外部 npm 安装的 dsh 被禁止修改 desktop 画像；正确做法是退出桌面端后用桌面端随包提供的 dsh 命令操作 --profile desktop，或者直接在桌面端界面的 Plugins 页面安装。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 无 Node 环境下的插件运维</span>
+              <p>某企业办公电脑没有安装系统级 Node.js 或 <code>pnpm</code>，只安装了 DeepSeek Harness 桌面版并开启了菜单里的「Manage dsh Command…」终端命令。现在运维脚本需要在命令行下为桌面版安装一个第三方插件包。</p>
+            </div>
+            <h3 class="quiz-question">哪一套操作流程符合桌面端的状态所有权与运行时规范？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>解包安装目录里的 app.asar，手动把插件源码拷进 node_modules 后重新打包</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先启动一次桌面端完成画像初始化并完全退出应用，再执行桌面端自带的 dsh plugin --profile desktop add &lt;包名&gt;，完成后重新打开桌面端</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求员工必须先去官网自行安装全局 Node.js 与全局 pnpm，否则任何插件都无法安装</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p088')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p088')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

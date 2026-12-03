@@ -1,0 +1,350 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：快递柜塞不下超大包裹时自动转存仓库并塞入提货单</h2>
+        <p>
+          小区门口的丰巢快递柜格子有限，一旦你网购了一台双开门大冰箱，硬往小格子里塞只会把柜门撑坏。聪明的驿站管家会把大冰箱原封不动推进后院专属仓库锁好，再往你的快递格里放一张小巧的「提货单」——上面写清货物总重量、仓库货架号以及取货办法。
+        </p>
+        <p>
+          在智能体运行过程中，大模型每一轮对话能容纳的<span class="term" data-definition="上下文窗口（Context Window）指大语言模型单次请求能同时阅读的最大词元（Token）容量上限；一旦某次工具输出塞满窗口，不仅推理费用暴涨，还会挤掉前文关键记忆甚至直接报错中断。">上下文窗口（Context Window）</span>同样寸土寸金。当模型跑了一条测试命令瞬间喷出十万行报错日志，DeepSeek Harness 会立即启动<span class="term" data-definition="溢写落盘（Spill to Disk）指当内存或上下文配额装不下超长工具结果时，将完整原文转存到持久化私有文件中，仅在对话流里保留首尾摘要与文件定位符。">溢写落盘（Spill to Disk）</span>保护机制。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>dsh-spill · 极简仓库契约（只管存，不管截）</strong>
+              <p>定义抽象服务 <code>ctx.spillStore</code>，全身上下只有一个方法 <code>saveText()</code>：收下完整原文，返回定位符与检索提示词。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>dsh-spill-local · 防偷窥防穿越的本地保险库</strong>
+              <p>在操作系统临时目录下建立 <code>0700</code> 私有会话目录与 <code>0600</code> 独占文件，并在启动时后台异步清扫超过 30 天的陈旧文件。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>dsh-spill-policy · 精打细算的掐头留尾裁剪师</strong>
+              <p>挂载在工具执行后置钩子上按 Token 预算精确计量，超标时先落盘全文，再按「一半留头、一半留尾」拼接预览与提货单。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么「既留头又留尾」比单纯截断前半截聪明得多？</strong>
+            <p>命令行输出最关键的信息往往分布在两端：开头印着执行的命令参数与环境信息，最末尾印着最终崩溃的 <code>Error Stack</code>（错误堆栈）与退出码，中间九万行多半是重复的进度刷屏。两头各留一半预算，模型往往第一眼就能看清病因；真需深究中间细节，再凭提货单调用 <code>read</code> 或 <code>grep</code> 按需翻阅即可。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、视图切换与数据流：十万行日志变形记</h2>
+        <p>
+          点击下方三个标签页，直观切换查看<strong>原始爆炸输出、模型实际收到的瘦身消息、以及宿主机磁盘上的私有仓库结构</strong>：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p048-1', this)">1. 原始巨型输出</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p048-2', this)">2. 模型收到的瘦身提货单</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p048-3', this)">3. 磁盘私有目录结构</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-5)">
+            <div class="layer" id="layer-p048-1" style="display:block">
+              <p style="font-size:var(--text-sm);color:var(--color-error);font-weight:600;margin-bottom:var(--space-2)">⚠️ 未经治理：单次 bash 输出 4,200,000 字节（约 105 万 Token，直接撑爆上下文窗口报错！）</p>
+              <pre style="background:var(--color-bg-code);color:#CDD6F4;padding:var(--space-4);border-radius:var(--radius-sm);font-size:var(--text-xs);overflow-x:auto"><code>[00:00:01] Running integration suite (4800 cases)...
+[00:00:02] PASS test_case_0001 (12ms)
+[00:00:02] PASS test_case_0002 (8ms)
+... （中间疯狂刷屏 99,990 行调试日志，耗尽全部上下文配额） ...
+[00:04:19] FAIL test_payment_webhook: AssertionError: expected 200 to equal 500</code></pre>
+            </div>
+
+            <div class="layer" id="layer-p048-2" style="display:none">
+              <p style="font-size:var(--text-sm);color:var(--color-success);font-weight:600;margin-bottom:var(--space-2)">✅ 经 spill-policy 裁剪后：严格控制在 maxInlineTokens 预算内，首尾关键报错一目了然</p>
+              <pre style="background:var(--color-bg-code);color:#CDD6F4;padding:var(--space-4);border-radius:var(--radius-sm);font-size:var(--text-xs);overflow-x:auto"><code>[00:00:01] Running integration suite (4800 cases)...
+[00:00:02] PASS test_case_0001 (12ms)
+
+[...]
+
+[00:04:19] FAIL test_payment_webhook: AssertionError: expected 200 to equal 500
+
+(Omitted 4182600 bytes. Full formatted result stored at: /tmp/dsh-spill-X9k2Lp/session-8f3a1c90e2b4/a71f9c02b411-bash.txt. Use read with offset/limit, or grep this path to search within it.)</code></pre>
+            </div>
+
+            <div class="layer" id="layer-p048-3" style="display:none">
+              <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-2)">🔒 <code>LocalSpillStore</code> 在临时目录建立权限为 <code>0700</code>/<code>0600</code> 的隔离层级，其他系统用户无法偷看：</p>
+              <div class="file-tree" style="margin:0">
+                <div class="ft-folder">
+                  <span class="ft-name">/tmp/dsh-spill-X9k2Lp/</span>
+                  <span class="ft-desc">进程级私有根目录（mkdtempSync 创建，权限 0700）</span>
+                  <div class="ft-children">
+                    <div class="ft-folder">
+                      <span class="ft-name">session-8f3a1c90e2b4/</span>
+                      <span class="ft-desc">对 sessionId 取 SHA-256 前 12 位派生的会话目录</span>
+                      <div class="ft-children">
+                        <div class="ft-file">
+                          <span class="ft-name">a71f9c02b411-bash.txt</span>
+                          <span class="ft-desc">12 位随机十六进制前缀 + 转义安全工具名（权限 0600 独占写入）</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          下面点击「下一步」，追踪一条超长工具结果在 <code>tools/post-execute</code> 管道中是如何被精准估价、落盘与折半裁剪的：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p048-tool","label":"1. 工具（如 bash 或 web_fetch）执行完毕，产出包含海量文本或图片的原始结果块"},
+          {"highlight":"flow-p048-policy","label":"2. spill-policy 在 tools/post-execute 拦截结果，调用 Token 估价器核算总开销已超出 maxInlineTokens","packet":true,"from":"p048-tool","to":"p048-policy"},
+          {"highlight":"flow-p048-store","label":"3. 策略层先把一字未删的完整内容交给 ctx.spillStore.saveText() 写入私有磁盘文件，拿到 SpillRef 提货单","packet":true,"from":"p048-policy","to":"p048-store"},
+          {"highlight":"flow-p048-retain","label":"4. 扣除分隔符 [...] 与底部提货单本身的 Token 占位后，用二分查找为头部和尾部各切出最大可容纳文本","packet":true,"from":"p048-store","to":"p048-retain"},
+          {"highlight":"flow-p048-llm","label":"5. 合并相邻文本块并附上精确省略字节数与检索指引，轻装送入会话日志与下一轮大模型请求！","packet":true,"from":"p048-retain","to":"p048-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p048-tool">
+              <div class="flow-actor-icon">🛠️</div>
+              <span>工具原始结果<br>(Tool Output)</span>
+            </div>
+            <div class="flow-actor" id="flow-p048-policy">
+              <div class="flow-actor-icon">⚖️</div>
+              <span>预算守门员<br>(spill-policy)</span>
+            </div>
+            <div class="flow-actor" id="flow-p048-store">
+              <div class="flow-actor-icon">🏛️</div>
+              <span>本地溢写仓库<br>(spill-local)</span>
+            </div>
+            <div class="flow-actor" id="flow-p048-retain">
+              <div class="flow-actor-icon">✂️</div>
+              <span>首尾裁剪算法<br>(retainContent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p048-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大模型上下文<br>(LLM Context)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」查看超长输出自动溢写全流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：提货单契约、防路径穿越单射编码与防腰斩切片</h2>
+        <p>
+          先看 <code>packages/spill/spill/src/types.ts</code> 定义的「仓库提货单」接口 <code>SpillRef</code>——短短 6 行把跨存储介质的职责切得干干净净：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/spill/spill/src/types.ts · L75–L80</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** A saved spill artifact: its locator, byte length, and backend-specific retrieval guidance. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">SpillRef</span> {</span>
+<span class="code-line">  <span class="code-property">locator</span>: SpillLocator</span>
+<span class="code-line">  <span class="code-property">bytes</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">  <span class="code-property">retrievalHint</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>locator</code>：品牌化定位句柄（本地后端填绝对路径，未来换云端对象存储或数据库可填 URI 键值）。</p>
+              <p class="tl"><code>bytes</code>：已落盘全文的精确 UTF-8 字节数。</p>
+              <p class="tl"><code>retrievalHint</code>：由具体后端自己告诉模型该怎么取货（例如本地后端提示用 <code>read</code> 分页或 <code>grep</code> 搜索），策略层完全不用猜底层长什么样！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/spill/spill-local/src/store.ts</code> 中的文件名消毒函数 <code>encodeSegment</code>。如果恶意 MCP 工具名叫 <code>../../.bashrc</code> 怎么办？这里用一套数学上无碰撞的<span class="term" data-definition="单射编码（Injective Encoding）指任意两个不同的输入字符串，编码后必然得到两个绝不相同的输出字符串，既彻底消灭路径分隔符，又绝不会让两个不同名字撞车成同一个文件名。">单射编码（Injective Encoding）</span>完美化解：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/spill/spill-local/src/store.ts · L55–L68</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">encodeSegment</span>(raw: <span class="code-keyword">string</span>): <span class="code-keyword">string</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (raw.length === <span class="code-number">0</span>) <span class="code-keyword">return</span> <span class="code-string">'~'</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (raw === <span class="code-string">'.'</span>) <span class="code-keyword">return</span> <span class="code-string">'~002E'</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (raw === <span class="code-string">'..'</span>) <span class="code-keyword">return</span> <span class="code-string">'~002E~002E'</span></span>
+<span class="code-line">  <span class="code-keyword">let</span> out = <span class="code-string">''</span></span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i = <span class="code-number">0</span>; i &lt; raw.length; i++) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> code = raw.<span class="code-function">charCodeAt</span>(i)</span>
+<span class="code-line">    <span class="code-keyword">const</span> ch = String.<span class="code-function">fromCharCode</span>(code)</span>
+<span class="code-line">    out += ch !== <span class="code-string">'~'</span> &amp;&amp; <span class="code-string">/^[A-Za-z0-9._-]$/</span>.<span class="code-function">test</span>(ch)</span>
+<span class="code-line">      ? ch</span>
+<span class="code-line">      : <span class="code-string">'~'</span> + code.<span class="code-function">toString</span>(<span class="code-number">16</span>).<span class="code-function">toUpperCase</span>().<span class="code-function">padStart</span>(<span class="code-number">4</span>, <span class="code-string">'0'</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> out</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">把空字符串、单点 <code>.</code> 和上级目录跳转 <code>..</code> 全部显式转义成安全的波浪号编码，封死目录穿越。</p>
+              <p class="tl">逐个检查字符：仅保留安全的英文字母、数字、点、下划线和连字符。</p>
+              <p class="tl">包括斜杠 <code>/</code>、反斜杠 <code>\</code>、空字节以及转义符 <code>~</code> 本身，统统编码成 <code>~XXXX</code> 四位十六进制码点。</p>
+              <p class="tl">随后配合 <code>open(path, 'wx', 0o600)</code> 的<span class="term" data-definition="独占创建标志（wx / O_EXCL）是操作系统级文件打开模式：要求文件必须全新创建，若同名路径已存在（例如攻击者预先埋设的软链接）则当场报错拒绝打开。">独占创建标志（wx）</span>落盘，彻底免疫软链接劫持。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看 <code>packages/spill/spill-policy/src/retention.ts</code> 中的细节神作 <code>textSlice</code>——它在执行<span class="term" data-definition="首尾折半保留（Head/Tail Retention）指把可用 Token 预算平分给输出开头和输出末尾，中间被省略部分替换为 [...] 标记。">首尾折半保留</span>时，专门防止把一个四字节 Emoji 从正中间劈成两半：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/spill/spill-policy/src/retention.ts · L15–L24</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Preserve a UTF-16 code point when a text budget cuts between its surrogates. */</span></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">textSlice</span>(text: <span class="code-keyword">string</span>, length: <span class="code-keyword">number</span>, tail: <span class="code-keyword">boolean</span>): <span class="code-keyword">string</span> {</span>
+<span class="code-line">  <span class="code-keyword">let</span> cut = tail ? text.length - length : length</span>
+<span class="code-line">  <span class="code-keyword">const</span> previous = text.<span class="code-function">charCodeAt</span>(cut - <span class="code-number">1</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> current = text.<span class="code-function">charCodeAt</span>(cut)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (previous &gt;= <span class="code-number">0xd800</span> &amp;&amp; previous &lt;= <span class="code-number">0xdbff</span> &amp;&amp; current &gt;= <span class="code-number">0xdc00</span> &amp;&amp; current &lt;= <span class="code-number">0xdfff</span>) {</span>
+<span class="code-line">    cut += tail ? <span class="code-number">1</span> : -<span class="code-number">1</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> tail ? text.<span class="code-function">slice</span>(cut) : text.<span class="code-function">slice</span>(<span class="code-number">0</span>, cut)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">计算初步切分点 <code>cut</code>：切头部时从左往右数，切尾部时从右往左数。</p>
+              <p class="tl">探测切刀左右两侧相邻字符的编码值。</p>
+              <p class="tl">若左侧落在高位区（<code>0xD800–0xDBFF</code>）且右侧落在低位区（<code>0xDC00–0xDFFF</code>），说明这一刀刚好劈在了 <span class="term" data-definition="代理对（UTF-16 Surrogate Pair）是 JavaScript 表示生僻汉字或 Emoji（如 🚀）的方式，由一高一低两个 16 位码元配对组成；若被强行拆单，会产生非法孤立代理字符导致大模型 API 拒收 JSON。">UTF-16 代理对</span> 正中间！</p>
+              <p class="tl">切刀自动向内退让 1 个单位（宁可少留半个字符，绝不产生破坏 JSON 序列化的残缺乱码）。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：防死循环豁免与优雅降级哲学</h2>
+        <p>
+          在 <code>spill-policy</code> 的源码里，藏着两个极富实战经验的防呆设计：第一，<code>read</code> 工具本身被明确豁免溢写；第二，磁盘写满时自动降级保留内联原文。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">♾️</div>
+            <div>
+              <strong>豁免 <code>read</code> 工具，斩断「套娃溢写」死循环</strong>
+              <p>模型拿着溢写提货单调用 <code>read</code> 去分段查阅溢写文件时，如果 <code>read</code> 的返回结果又被二次溢写成新文件，模型就会陷入永远读不到正文的莫比乌斯环。因此源码第 136 行明确写下 <code>exec.name === 'read'</code> 直接放行（<code>read</code> 自身已有行数与字节窗口上限）。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🪂</div>
+            <div>
+              <strong>存储故障不连坐已成功的工具（Best-Effort Spill）</strong>
+              <p>溢写只是为了省上下文，绝不能喧宾夺主把本来跑成功的工具变成报错。一旦临时盘满了（<code>ENOSPC</code>）导致 <code>saveText</code> 失败，<code>spill-policy</code> 会记录一条告警日志并原样返回未裁剪内容，守住主流程可用性。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p048">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="完全正确！图片是一个不可切割的整体视觉语义块（切一半字节直接变成损坏废图），retainContent 遇到塞不进剩余半边预算的图片时绝不强行截断或跨序挪位，会将整张图省略并在底部提示可读图片路径供 read_image 按需查看。"
+               data-explanation-wrong="回看 retainContent 的设计约束：文本块可以用二分查找切取部分前缀或后缀，但图片块（ImageBlock）必须保持完整不可分割（indivisible），预算不够装下整张图时就会整张省略并在溢写全文中留下 [Image: ... Use read_image to view it.] 指引。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 图文混排多模态工具结果裁剪</span>
+              <p>某个浏览器自动化工具一次性返回了 8 张高清网页长截图外加两万字 DOM 树文本，总 Token 消耗远超 <code>maxInlineTokens</code> 上限。<code>spill-policy</code> 开始执行首尾保留算法。</p>
+            </div>
+            <h3 class="quiz-question">面对排在中间、预算已不够装下一整张的 <code>ImageBlock</code> 图片块，裁剪器会如何处理？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>像切字符串一样把图片的二进制数据从中间砍掉一半发给大模型</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接丢弃所有图片且不留任何记录，模型永远无法知道刚才有过截图</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保持图片完整性绝不半张切割；塞不下的整张图片从内联结果省略，在溢写文本里记录其只读路径并提示模型按需用 read_image 查看</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="精准命中！DSH 支持会话断点续传与会话分叉（Fork），子会话或隔天恢复的旧会话在历史消息里仍然持有之前写下的 SpillLocator 路径。保留 30 天并在插件激活时后台异步清扫过期文件，既保证了历史会话可回溯，又不会拖慢启动速度。"
+               data-explanation-wrong="想一想会话恢复（Resume）和会话分叉（Fork）场景：如果当前进程一退出就把溢写文件删光，用户明天重新打开这个会话继续追问刚才那份十万行日志的第 500 行时，文件就已经找不到了！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 溢写文件生命周期权衡</span>
+              <p>运维同学查看 <code>LocalSpillStore</code> 配置时发现，默认清理周期 <code>cleanupPeriodDays</code> 设为了 30 天，且在插件启动时通过不阻塞主流程的后台任务清扫过期文件，并未在每次单轮对话结束时立刻删除刚生成的溢写文件。</p>
+            </div>
+            <h3 class="quiz-question">为什么架构上刻意把溢写文件保留一段时间，不在单轮结束时立即销毁？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 没有提供删除单个文件的系统 API</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>后续轮次、断点恢复（Resume）的会话以及分叉（Fork）出的子会话仍可能凭历史日志中的定位符按需回查该文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了故意占满用户的系统临时目录空间</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p048')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p048')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

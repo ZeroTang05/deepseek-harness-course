@@ -1,0 +1,363 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：标准导轨配电箱里的模块化断路器</h2>
+        <p>
+          打开你家墙上的现代配电箱，里面横着一根金属标准导轨：总开关、照明开关、空调漏电保护器与智能电表全都是同样卡扣尺寸的模块化断路器。没有任何一个开关焊死在铁箱上，想把普通开关升级成远程计量开关，咔嗒一声拆下旧模块、卡上新模块即可完工。
+        </p>
+        <p>
+          支撑整个 DeepSeek Harness 的底层框架 <span class="term" data-definition="Cordis（全插件依赖注入与事件框架）：DeepSeek Harness 的底层微内核基座，提供服务容器、声明式依赖注入、类型安全事件派发与可逆副作用管理。">Cordis（全插件运行框架）</span> 就是这样一只没有特权焊死件的标准配电箱。系统里的模型适配器、工具注册表、会话日志，甚至连负责驱动思考的 <code>AgentLoop</code> 主循环本身，全都是卡在同一根导轨上的平权<span class="term" data-definition="Plugin（插件）：Cordis 中的最小功能装载单元，可以是函数、带 apply 方法的对象或 Service 子类，挂载到共享上下文中协同工作。">Plugin（插件）</span>。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>直觉一：插件即服务实现（Plugin &amp; Service）</strong>
+              <p>每个插件要么在上下文里挂载一项具名 <span class="term" data-definition="Service（服务）：挂载在共享上下文 ctx 指定属性名下（如 ctx.tools、ctx.llm）的实例对象，向其他插件公开稳定的调用方法。">Service（服务）</span>，要么消费已有服务并挂载扩展逻辑。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>直觉二：上下文是服务仓库（Shared Context）</strong>
+              <p>所有插件围绕同一个 <code>ctx</code> 容器协作，通过稳定的键名（如 <code>ctx.llm</code>、<code>ctx.tools</code>）查找能力，彻底告别硬编码引用具体实现类。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>直觉三：用 inject 声明依赖（Declarative Dependency）</strong>
+              <p>插件只需写出自己需要哪些服务名，框架自动让它排队等候，等所有前置服务就位后立即点火启动。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>直觉四：强类型事件通信（Typed Events）</strong>
+              <p>通过 TypeScript <span class="term" data-definition="Declaration Merging（声明合并）：TypeScript 的核心类型特性，允许不同插件包各自向全局 Context 或 Events 接口补充新属性，由编译器自动合并为完整类型检查表。">声明合并（Declaration Merging）</span>扩展事件清单，按观察、洋葱拦截、并行、串行或熔断五种模式精准调度。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">5</div>
+            <div class="step-body">
+              <strong>直觉五：一切注册皆可逆副作用（Reversible Effects）</strong>
+              <p>挂载的每条提示词、每个工具和每个事件监听都绑定在插件的运行实例 <span class="term" data-definition="Fiber（插件纤程/运行实例）：Cordis 为每一次插件挂载创建的运行时生命周期管家，记录依赖状态、配置与清理函数列表。">Fiber（运行纤程）</span> 上，插件卸载时自动逆序清理归零。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">什么是真正的「无特权内核」？</strong>
+            <p>传统软件有一个高高在上的核心主程序，插件只能在边缘打补丁；而在 DeepSeek Harness 中，没有任何模块享有绕过 <code>ctx</code> 的内部后门，整台机器的任意零件都能在配置文件里被直接替换。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：平权插件如何通过五种事件模式对话？</h2>
+        <p>
+          既然配电箱里没有「中央大管家」硬编码指挥谁先跑谁后跑，平起平坐的插件们靠什么接力处理数据？答案是 Cordis 的五种事件派发模式。点击下方标签页，切换观察同一份请求在不同派发模式下的流动规则：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p003-waterfall', this)">waterfall（瀑布洋葱）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p003-emit', this)">emit / parallel（广播）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p003-serial', this)">serial / bail（顺序与短路）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p003-waterfall" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🌊 <code>waterfall</code>：洋葱中间件包裹（DSH 拦截管线主力）</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>发起方传入请求参数与终点函数</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>监听器 A 检查或改写参数，调用 <code>next()</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>监听器 B 放行调用 <code>next()</code> 抵达真实执行</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">4</div><p>返回值沿 <code>next()</code> 原路一层层传回发起方</p></div>
+              </div>
+              <p class="layer-description">典型代表：<code>agent/pre-step</code>、<code>llm/stream</code> 与 <code>tools/execute</code>。协作型监听器必须调用 <code>next()</code> 继续向下委托；只有拥有裁决权的策略插件才会在拒绝时直接返回结果实现短路。</p>
+            </div>
+
+            <div class="layer" id="layer-p003-emit" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">📡 <code>emit</code> 与 <code>parallel</code>：只通知、不篡改返回值</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">emit</span>
+                  <span class="badge-desc">同步触发：按注册顺序依次通知所有观察者，不等待异步完成，无返回值（如 <code>session/event</code> 实时广播新日志）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">parallel</span>
+                  <span class="badge-desc">并发等待：同时向所有监听器发出通知并 <code>await</code> 全部跑完，无返回值，适合多路独立准备工作并行推进。</span>
+                </div>
+              </div>
+              <p class="layer-description">观察日志、刷新界面或上报遥测统计时使用广播模式，确保旁观插件绝不会阻塞或污染主流程的业务返回值。</p>
+            </div>
+
+            <div class="layer" id="layer-p003-serial" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">⛓️ <code>serial</code> 与 <code>bail</code>：严格排队与一票否决</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">serial</span>
+                  <span class="badge-desc">串行排队（无 <code>next()</code>）：按注册顺序逐个 <code>await</code> 执行，适合必须严格一前一后落地的生命周期节点（如 <code>agent/created</code>、<code>agent/turn-stopping</code>）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">bail</span>
+                  <span class="badge-desc">首个非空即停：按顺序询问监听器，一旦某个监听器返回了有效值就立即拍板停止后续询问。</span>
+                </div>
+              </div>
+              <p class="layer-description">在 DSH 中，每个事件的派发模式都通过 JSDoc 的 <code>@mode</code> 标签写入公开契约，并由自动化门禁脚本核对声明与调用点完全一致。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p003">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">循</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">AgentLoop（主循环插件）</span>
+                <p>大家好！别看我叫主循环，我在配电箱里也是个普通插件，刚通过 <code>super(ctx, 'agentLoop')</code> 挂到导轨上，还得靠各位兄弟服务就位才能开工。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="prompt" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">词</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">SystemPrompt（提示词服务插件）</span>
+                <p>我的 <code>ctx.systemPrompt</code> 已经通电就绪！你可以直接向我注册 <code>provider</code> 和 <code>model</code> 动态变量，每步推理前找我组装完整提示词。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="guard" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">卫</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">Guard Plugin（外挂守卫插件）</span>
+                <p>我想在工具真正落地前做一次安全审计，完全不需要去改 <code>AgentLoop</code> 的源码——我直接监听 <code>tools/pre-execute</code> 瀑布流事件，审核通过就调 <code>next()</code> 放行！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p003-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：验证「连主循环都是普通插件」</h2>
+        <p>
+          我们先翻开底层框架 <code>vendor/cordis/src/registry.ts</code>，看看任何一个 Cordis 插件共享的标准身份证 <code>Plugin.Base</code>——整座大厦里上百个插件全都遵循这五个基础字段：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/registry.ts · L100–L111</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">export interface</span> <span class="code-function">Base</span>&lt;T = <span class="code-keyword">any</span>&gt; {</span>
+<span class="code-line">    <span class="code-comment">/** Display name used for fiber diagnostics and logger names. */</span></span>
+<span class="code-line">    <span class="code-property">name</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">    <span class="code-comment">/** Standard-schema validator applied to config before the plugin starts. */</span></span>
+<span class="code-line">    <span class="code-property">Config</span>?: StandardSchemaV1&lt;<span class="code-keyword">any</span>, T&gt;</span>
+<span class="code-line">    <span class="code-comment">/** Services the plugin requires; it only loads while all are available. */</span></span>
+<span class="code-line">    <span class="code-property">inject</span>?: Inject</span>
+<span class="code-line">    <span class="code-comment">/** Service name(s) the plugin provides (read by `Service` and by loaders). */</span></span>
+<span class="code-line">    <span class="code-property">provide</span>?: <span class="code-keyword">string</span> | <span class="code-keyword">string</span>[]</span>
+<span class="code-line">    <span class="code-comment">/** Service names whose intercept config the plugin declares it consumes. */</span></span>
+<span class="code-line">    <span class="code-property">intercept</span>?: Dict&lt;<span class="code-keyword">boolean</span>&gt;</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明所有插件通用的元数据接口 <code>Base</code>，泛型 <code>T</code> 代表校验通过后的配置对象类型。</p>
+              <p class="tl"><code>name</code>：插件显示名，用于运行期诊断与分类日志输出。</p>
+              <p class="tl"><code>Config</code>：配置校验模具，插件启动前框架先拿它严格检查外部传入的 YAML 参数。</p>
+              <p class="tl"><code>inject</code>：前置依赖清单，只有清单上的服务全部在线，该插件才会激活运行。</p>
+              <p class="tl"><code>provide</code>：对外承诺提供的服务名称，供其他插件按名字挂载依赖。</p>
+              <p class="tl"><code>intercept</code>：声明该插件能够感知并消费特定子作用域附加的拦截元数据。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着打开核心包 <code>packages/core/agent-loop/src/index.ts</code>，看看驱动智能体思考的 <code>AgentLoop</code> 构造函数（该类继承自 <code>Service</code> 并声明了 <code>static inject = ['agents', 'sessions', 'llm', 'tools', 'systemPrompt', 'sessionProjections']</code>）：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L315–L325</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">constructor</span>(<span class="code-property">ctx</span>: Context, <span class="code-property">config</span>: Config) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(ctx, <span class="code-string">'agentLoop'</span>)</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">config</span> = {</span>
+<span class="code-line">      <span class="code-property">agents</span>: <span class="code-function">applyLauncherIdentities</span>(config.<span class="code-property">agents</span>, ctx.<span class="code-function">get</span>(CONFIGURED_AGENT_IDENTITIES_KEY)),</span>
+<span class="code-line">      <span class="code-property">maxParallelToolCalls</span>: config.<span class="code-property">maxParallelToolCalls</span>,</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-function">validateConfiguredAgents</span>(<span class="code-keyword">this</span>.<span class="code-property">config</span>.<span class="code-property">agents</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">ownership</span> = <span class="code-keyword">new</span> <span class="code-function">FactoryOwnership</span>(ctx.<span class="code-property">fiber</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">runtime</span> = { ctx }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">标准插件构造函数：接收共享上下文 <code>ctx</code> 与经过 Schema 校验的 <code>config</code>。</p>
+              <p class="tl"><code>super(ctx, 'agentLoop')</code>：像任何普通服务一样，把自己注册到 <code>ctx.agentLoop</code> 槽位上。</p>
+              <p class="tl">合并启动器指定的会话身份与配置文件中的并发工具上限 <code>maxParallelToolCalls</code>。</p>
+              <p class="tl">在启动早期立即校验声明式智能体配置，发现重复会话 ID 当场报错阻断（Fast-Fail）。</p>
+              <p class="tl">把活跃智能体的销毁所有权绑定到当前插件自己的 <code>ctx.fiber</code> 生命周期管家上。</p>
+              <p class="tl">保存插件自身的依赖上下文引用，没有任何逾越框架规则的特权操作！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：用扩展点代替侵入式改核</h2>
+        <p>
+          在 DeepSeek Harness 的开发铁律里有一条著名黄金法则：<strong>新行为一律挂载到公开扩展点，禁止随意改动主循环</strong>。因为主循环只负责纯粹的步进调度，统计 Token 消耗、自动压缩过长上下文、拦截重复死循环工具调用等功能，全部是独立挂载在事件总线上的外围插件。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🚨</div>
+          <div class="callout-content">
+            <strong class="callout-title">Cordis 头号高频踩坑预警：瀑布流忘记调用 next()</strong>
+            <p>编写 <code>waterfall</code>（瀑布流）监听器时，如果你的目标仅仅是观察记录或微调请求参数，最后一行<strong>必须</strong> <code>return next()</code>；漏写 <code>next()</code> 会直接截断整条调用链，导致后续所有插件与核心执行逻辑全部被静默跳过！</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 动手找茬：点击下方导致工具调用链突然「哑火」的那一行代码</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            某位开发者写了一个简单的耗时打印插件，挂上之后却发现智能体的所有工具调用全都停止执行了。请点击有隐患的那一行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="插件入口函数签名完全符合 Cordis Plugin.Function 规范，继续往下看。">
+              <span class="line-num">1</span>
+              <code>export function apply(ctx: Context) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="tools/execute 确实是一个标准的 waterfall 瀑布流事件，监听名称没有写错。">
+              <span class="line-num">2</span>
+              <code>  ctx.on('tools/execute', async (exec, next) =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="记录工具开始执行的时间戳属于正常的观测逻辑，问题出在后面。">
+              <span class="line-num">3</span>
+              <code>    const startedAt = Date.now()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="打印日志本身不会阻塞管线，留意一下这个函数最终返回了什么？">
+              <span class="line-num">4</span>
+              <code>    ctx.logger('audit').info('calling tool: %s', exec.name)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="tools/execute 是 waterfall 瀑布流中间件！这里直接 return undefined 漏掉了 return await next()，等同于当场短路拦截了后续全部工具执行器。正确写法是 const res = await next(); 记录耗时后再 return res。">
+              <span class="line-num">5</span>
+              <code>    return</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合括号本身没有语法错误，往上看第 5 行的返回语句。">
+              <span class="line-num">6</span>
+              <code>  })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数结尾正常，请检查监听器内部是否正确向下游委托了执行权。">
+              <span class="line-num">7</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p003">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="在无特权内核架构下，观测与治理逻辑应封装为独立插件并订阅公开的生命周期或能力事件，主循环保持纯净稳定，且该统计能力随时可通过配置开关启停。"
+               data-explanation-wrong="回想一下配电箱标准导轨原则：直接拆改 AgentLoop 内部代码会让核心调度器背负越来越多杂糅的业务逻辑，也无法按形态灵活卸载。通过独立插件监听公开事件才是标准的 Cordis 扩展方式。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 新功能架构落位</span>
+              <p>产品经理希望新增一项「连续重复调用同一工具超过 3 次时，自动向智能体发送防死循环温和提醒」的功能。</p>
+            </div>
+            <h3 class="quiz-question">遵循 DeepSeek Harness 的全插件设计哲学，这项功能应该写在哪里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接打开 packages/core/agent-loop/src/agent.ts，在主循环代码里硬塞一个计数器 if 判断</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>编写一个独立的守卫插件（如 dsh-repeat-tool-reminder），挂载在共享上下文上监听工具与步骤事件并注入提醒</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>修改底层 vendor/cordis 框架源码，专门为重复工具写一条特殊判断规则</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="waterfall（瀑布流）赋予每个监听器洋葱式包裹与短路控制权，非常适合权限拦截、参数改写和结果包装；而 serial 仅按顺序排队等待，没有 next() 包裹能力。"
+               data-explanation-wrong="对比五种派发模式：emit 和 parallel 都不传递返回值；serial 虽按顺序等待却没有 next() 洋葱包裹机制；只有 waterfall 允许前置校验、调用 next() 拿到下游结果或直接短路返回拒绝结果。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 事件派发模式选型</span>
+              <p>你正在为新的子系统设计一个扩展事件：既需要允许「审计插件」在真实操作前后包裹计时，又需要允许「权限策略插件」在发现越权时直接拦截并返回拒绝原因（不触发下游真实操作）。</p>
+            </div>
+            <h3 class="quiz-question">这个事件应该声明并采用哪种 Cordis 派发模式？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>waterfall（瀑布流洋葱中间件模式）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>emit（同步无等待广播模式）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>parallel（并发无返回值扇出模式）</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p003')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p003')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

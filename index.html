@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeepSeek Harness 深度交互式架构教材 — 112 页全景源码与设计哲学</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <link rel="stylesheet" href="./assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="./assets/course-manifest.js" defer></script>
+  <script src="./assets/main.js" defer></script>
+  <script src="./assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="index" data-base-path=".">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <span class="tb-crumb-current">DeepSeek Harness 深度交互式架构教材 · 总门户</span>
+        </div>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 全书搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link" href="glossary.html">📖 术语与包地图</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="tb-hero">
+      <div class="tb-hero-inner animate-in">
+        <span class="tb-pill">全插件 AI 智能体运行底座（Harness）系统教材 · 共 6 卷 18 章 112 页</span>
+        <h1 style="font-family:var(--font-display);font-size:var(--text-5xl);font-weight:800;line-height:1.12;margin-top:16px">
+          DeepSeek Harness<br>深度交互式架构教材
+        </h1>
+        <p style="font-size:var(--text-lg);color:var(--color-text-secondary);max-width:760px;margin-top:16px;line-height:1.7">
+          专为久别一线编码但追求彻底掌握系统全貌的学习者与技术决策者打造。我们先用生活直觉与端到端<span class="term" data-definition="数据流（Data Flow）指一条输入消息从进入系统开始，依次经过哪些模块处理、转换、落盘并最终返回输出结果的完整传递轨迹。">数据流</span>建立全景地图，再深入真实 TypeScript 源码逐行对照拆解，最终提炼出可迁移的顶尖软件工程与<span class="term" data-definition="代理体验（Agent Experience, 简称 AX）指把 AI 大模型视为软件使用者时，如何设计清晰的工具定义、渐进式上下文与可自愈报错信息的方法论。">代理体验（AX）</span>设计理念。
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:24px">
+          <a class="btn btn-primary" style="text-decoration:none;padding:12px 24px;font-size:var(--text-base)" href="pages/p001.html">🚀 从第 001 讲开始系统学习</a>
+          <a class="btn" style="text-decoration:none;padding:12px 20px;font-size:var(--text-base)" href="pages/p093.html">🏛️ 直达第六卷：DSH 设计理念篇</a>
+          <a class="btn" style="text-decoration:none;padding:12px 20px;font-size:var(--text-base)" href="glossary.html">🗺️ 查阅核心术语与 56 包地图</a>
+        </div>
+
+        <div class="tb-hero-stats">
+          <div class="tb-stat-card">
+            <div class="tb-stat-num">6 卷 18 章</div>
+            <div class="tb-stat-label">由浅入深四阶递进教学体系</div>
+          </div>
+          <div class="tb-stat-card">
+            <div class="tb-stat-num">112 页</div>
+            <div class="tb-stat-label">110 讲正课 + 总门户 + 术语包地图</div>
+          </div>
+          <div class="tb-stat-card">
+            <div class="tb-stat-num">56 个包组</div>
+            <div class="tb-stat-label">100% 源自仓库真实源码原样对照</div>
+          </div>
+          <div class="tb-stat-card">
+            <div class="tb-stat-num" id="home-stat-done">0 / 110</div>
+            <div class="tb-stat-label">你的本地已掌握课节进度</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="module" id="home-overview" style="min-height:auto;padding-top:var(--space-12)">
+      <div class="module-content" style="max-width:1040px">
+        <h2 class="screen-heading animate-in">一分钟互动沙盘：一句话在 DeepSeek Harness 里经历了什么？</h2>
+        <p class="animate-in">点击下方「下一步」，提前鸟瞰整部教材将带你层层拆解的智能体核心数据闭环：</p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-home-1","label":"第 1 站：用户输入进入收件箱（Inbox），主循环开启新回合（turn/start）并认领消息"},
+          {"highlight":"flow-home-2","label":"第 2 站：动态拼装系统提示词分段与锁定的工具清单（ToolStep），结合会话日志推导完整历史","packet":true,"from":"home-1","to":"home-2"},
+          {"highlight":"flow-home-3","label":"第 3 站：通过统一 LLM 适配层流式请求大模型，实时向界面推送增量片段并将完整回复定格落盘","packet":true,"from":"home-2","to":"home-3"},
+          {"highlight":"flow-home-4","label":"第 4 站：若模型发起工具调用，穿过审批与超时管线，在受限沙盒或远程 SSH 世界安全执行","packet":true,"from":"home-3","to":"home-4"},
+          {"highlight":"flow-home-1","label":"第 5 站：工具结果写回只追加会话日志（Session Log），驱动下一步推理直至目标圆满完成","packet":true,"from":"home-4","to":"home-1"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-home-1">
+              <div class="flow-actor-icon">📥</div>
+              <span>收件箱与主循环<br>(core/agent-loop)</span>
+            </div>
+            <div class="flow-actor" id="flow-home-2">
+              <div class="flow-actor-icon">📜</div>
+              <span>会话账本与提示词<br>(session + prompt)</span>
+            </div>
+            <div class="flow-actor" id="flow-home-3">
+              <div class="flow-actor-icon">🧠</div>
+              <span>模型流式适配层<br>(packages/llm)</span>
+            </div>
+            <div class="flow-actor" id="flow-home-4">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>工具管线与沙盒世界<br>(tools + sandbox)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击下方「下一步」追踪单轮智能体数据流</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重新演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <h2 class="screen-heading animate-in" style="margin-top:var(--space-12)">三阶阅读路线推荐</h2>
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color:#D94F30">
+            <div class="pattern-icon" style="background:#FDEEE9">🌱</div>
+            <h4 class="pattern-title">路线 A：久别代码重拾全局（循序通关）</h4>
+            <p class="pattern-desc">按第一卷 → 第六卷顺序阅读。先用第 001–018 讲建立零代码数据流心智模型，再顺滑切入核心源码与设计哲学。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color:#2A7B9B">
+            <div class="pattern-icon" style="background:#E4F2F7">🔬</div>
+            <h4 class="pattern-title">路线 B：智能体架构师（核心机制速通）</h4>
+            <p class="pattern-desc">精读第一卷第 2–3 章、第二卷全部（Core + LLM + Session）、第三卷第 7 章（执行世界）与第六卷第 16 章（六大第一性原理）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color:#1E6B7B">
+            <div class="pattern-icon" style="background:#E3F1F4">🏛️</div>
+            <h4 class="pattern-title">路线 C：AI 辅助研发与团队规范主管</h4>
+            <p class="pattern-desc">重点研读第一卷第 1 章、第四卷（子智能体与 Goal 长程自治）以及第六卷全卷（防御式模式、AX 设计与 40+ 自动化门禁）。</p>
+          </div>
+        </div>
+
+        <h2 class="screen-heading animate-in" style="margin-top:var(--space-12)">全书六大分卷完整课表（共 110 讲）</h2>
+        <div class="tb-vol-card animate-in" style="border-top:4px solid #D94F30">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#FDEEE9;color:#D94F30">概念与数据流篇 · 第 001–018 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第一卷：概念基石与全景数据流</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#D94F30;border-color:#D94F30;text-decoration:none" href="pages/p001.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">零代码负担起步：用日常直觉与端到端数据流看懂智能体运行底座（Harness）的全貌</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDEEE9;color:#D94F30;margin-bottom:8px">第 1 章</span>
+            <h4>什么是 AI 智能体运行底座（Harness）？</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">重塑对 AI 软件工程的第一直觉：理解大模型与运行底座的分工，掌握全插件架构的五块基石。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p001.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">001</span><span>大脑与躯干：为什么光有大语言模型干不了工程活？</span></a>
+              <a href="pages/p002.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">002</span><span>初识 DeepSeek Harness：五种运行形态全景导览</span></a>
+              <a href="pages/p003.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">003</span><span>打破特权内核：全插件框架 Cordis 的五个核心直觉</span></a>
+              <a href="pages/p004.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">004</span><span>共享上下文（Context）与依赖注入：插件如何找到彼此？</span></a>
+              <a href="pages/p005.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">005</span><span>可逆副作用（Reversible Effects）：卸载插件为何不留残渣？</span></a>
+              <a href="pages/p006.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">006</span><span>积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDEEE9;color:#D94F30;margin-bottom:8px">第 2 章</span>
+            <h4>跟拍一句话的奇幻漂流：单轮对话端到端数据流</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">顺着时间线一步步追踪：当你输入一句话按下回车，数据在内部经历了哪十个关键站点。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p007.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">007</span><span>按下回车的那一毫秒：从用户输入到收件箱认领的数据起点</span></a>
+              <a href="pages/p008.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">008</span><span>上场前的全身披挂：系统提示词与工具清单的动态组装</span></a>
+              <a href="pages/p009.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">009</span><span>流式吐字的双轨制：界面实时闪烁流与落盘定格消息</span></a>
+              <a href="pages/p010.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">010</span><span>模型决定动手：工具调用如何穿过安检门执行并拿回结果</span></a>
+              <a href="pages/p011.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">011</span><span>步（Step）与轮（Turn）的呼吸律动：何时继续，何时交卷？</span></a>
+              <a href="pages/p012.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">012</span><span>急刹车与故障保护：点击停止或断网重试时数据流怎么走？</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDEEE9;color:#D94F30;margin-bottom:8px">第 3 章</span>
+            <h4>记忆的账本与三大事件神经网：数据靠什么留存和流转？</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">掌握贯穿全仓库的两大核心支柱：事件溯源会话日志（Session Log）与五模式类型化事件总线。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p013.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">013</span><span>只追加的时光机：为什么会话日志是唯一的事实来源？</span></a>
+              <a href="pages/p014.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">014</span><span>模型可见即落盘：聊天记录是如何从事件流实时推导出来的？</span></a>
+              <a href="pages/p015.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">015</span><span>三大事件域各司其职：会话事件、智能体事件与能力事件</span></a>
+              <a href="pages/p016.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">016</span><span>五种广播信号灯：Emit、Parallel、Serial、Bail 与 Waterfall</span></a>
+              <a href="pages/p017.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">017</span><span>洋葱圈拦截术：瀑布流监听器为什么必须调用 next()？</span></a>
+              <a href="pages/p018.html"><span style="font-family:var(--font-mono);color:#D94F30;font-weight:600">018</span><span>能力接缝（Capability Seam）初体验：三角色拆分如何实现无痛换芯？</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tb-vol-card animate-in" style="border-top:4px solid #2A7B9B">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#E4F2F7;color:#2A7B9B">内核源码篇 · 第 019–038 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第二卷：心脏解剖：Core 核心包与 LLM 流式引擎源码</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#2A7B9B;border-color:#2A7B9B;text-decoration:none" href="pages/p019.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">走进微内核、只追加会话账本、提示词组装器、工具管线与主循环的真实 TypeScript 实现</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E4F2F7;color:#2A7B9B;margin-bottom:8px">第 4 章</span>
+            <h4>微内核底座与会话账本源码精读</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">深入 vendor/、util/brand 与 core/session 源码，逐行读懂类型安全标识、作用域隔离与事件日志引擎。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p019.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">019</span><span>走进 vendor/cordis：服务基类与依赖注入在源码里长什么样？</span></a>
+              <a href="pages/p020.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">020</span><span>品牌化标识 Branded&lt;B&gt;：用类型系统杜绝把 SessionId 传成 AgentId</span></a>
+              <a href="pages/p021.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">021</span><span>智能体专属领地 core/scope：把能力精准圈定在单个会话内</span></a>
+              <a href="pages/p022.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">022</span><span>解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？</span></a>
+              <a href="pages/p023.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">023</span><span>历史重演引擎 deriveMessages()：从扁平事件流折叠出多轮对话</span></a>
+              <a href="pages/p024.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">024</span><span>会话分叉（Fork）与前缀落盘：在任意回合克隆平行实验分支</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E4F2F7;color:#2A7B9B;margin-bottom:8px">第 5 章</span>
+            <h4>提示词组装、工具管线与智能体主循环源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">直击 DSH 跳动的心脏：拆解 system-prompt、tools、agent 接口与 agent-loop 的每一处关键精密齿轮。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p025.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">025</span><span>活体说明书 core/system-prompt：分段组装与增量更新源码</span></a>
+              <a href="pages/p026.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">026</span><span>工具注册表与快照 ToolStep：为什么单步内绝不中途换工具？</span></a>
+              <a href="pages/p027.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">027</span><span>三段式工具管线：pre-execute、execute 与 post-execute 源码</span></a>
+              <a href="pages/p028.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">028</span><span>契约与驱动分离：core/agent 如何让 agent-loop 也成为可换插件？</span></a>
+              <a href="pages/p029.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">029</span><span>拆解 AgentLoop 生命周期：初始化回滚、创建门闩与优雅停机</span></a>
+              <a href="pages/p030.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">030</span><span>步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码</span></a>
+              <a href="pages/p031.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">031</span><span>缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？</span></a>
+              <a href="pages/p032.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">032</span><span>循环卫士 packages/guard：重复调用提醒与超时熔断器源码</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E4F2F7;color:#2A7B9B;margin-bottom:8px">第 6 章</span>
+            <h4>大模型统一适配层与持久化演进源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">深入 llm/、session/ 与 session-query/，揭开多厂商流式协议对齐、Zstd 压缩代数迁移与全文检索的秘密。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p033.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">033</span><span>统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码</span></a>
+              <a href="pages/p034.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">034</span><span>提供商适配器实战：DeepSeek 与多模型适配器如何抹平接口差异？</span></a>
+              <a href="pages/p035.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">035</span><span>内嵌流结算：assistant/message 与失败记录 assistant/attempt</span></a>
+              <a href="pages/p036.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">036</span><span>永不覆写历史的升级术：JSONL.zstd 存储与相邻代迁移链源码</span></a>
+              <a href="pages/p037.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">037</span><span>状态投影接缝 session-projection：从事件流增量折叠业务视图</span></a>
+              <a href="pages/p038.html"><span style="font-family:var(--font-mono);color:#2A7B9B;font-weight:600">038</span><span>海量会话检索 session-query：逻辑语料库、谱系树与 SQLite 全文索引</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tb-vol-card animate-in" style="border-top:4px solid #2D8B55">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#E8F5EE;color:#2D8B55">执行能力篇 · 第 039–058 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第三卷：双手与感官：工具生态、沙盒隔离与执行世界源码</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#2D8B55;border-color:#2D8B55;text-decoration:none" href="pages/p039.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">拆解进程管理、Bash、持久终端、沙盒限制、SSH 远程迁移、文件系统、LSP 与 MCP 实现</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E8F5EE;color:#2D8B55;margin-bottom:8px">第 7 章</span>
+            <h4>进程、终端、沙盒与远程执行世界源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">探索智能体伸向操作系统的双手：看子进程、Shell、伪终端、系统级沙盒与远程 SSH 如何共享同一个执行世界。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p039.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">039</span><span>子进程树管家 subprocess：为什么只杀父进程会留下僵尸孤儿？</span></a>
+              <a href="pages/p040.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">040</span><span>显式边界典范 shell：从 Request 到 Spec 的两阶段解析源码</span></a>
+              <a href="pages/p041.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">041</span><span>持久伪终端 terminal：跨轮次保留现场的交互式 PTY 是如何管理的？</span></a>
+              <a href="pages/p042.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">042</span><span>给进程戴上紧箍咒 sandbox：Seatbelt、Landlock 与 bwrap 沙盒源码</span></a>
+              <a href="pages/p043.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">043</span><span>乾坤大挪移 ssh：换一套 Provider 让全套工具瞬移到远程服务器</span></a>
+              <a href="pages/p044.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">044</span><span>工作目录的真相 working-directory：切换目录为何不破坏沙盒边界？</span></a>
+              <a href="pages/p045.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">045</span><span>编程式工具调用 ptc-runtime：让模型写代码批量编排百次工具调用</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E8F5EE;color:#2D8B55;margin-bottom:8px">第 8 章</span>
+            <h4>文件系统、代码智能与大输出治理源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">看智能体如何精准阅读与修改代码、利用语言服务器理解类型，并巧妙化解超大输出与长上下文危机。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p046.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">046</span><span>文件系统接缝 fs：读写改查工具与先读后写安全策略拦截源码</span></a>
+              <a href="pages/p047.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">047</span><span>给智能体装上 IDE 的眼睛 lsp：语言服务器标准输入输出桥接源码</span></a>
+              <a href="pages/p048.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">048</span><span>撑爆上下文的克星 spill：超长工具输出自动溢写落盘机制源码</span></a>
+              <a href="pages/p049.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">049</span><span>二进制附件仓库 attachment：图片与文件的哈希寻址存储源码</span></a>
+              <a href="pages/p050.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">050</span><span>工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码</span></a>
+              <a href="pages/p051.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">051</span><span>上下文瘦身术 compaction：逼近窗口上限时的摘要压缩与系统头重建</span></a>
+              <a href="pages/p052.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">052</span><span>动态环境感知 context：AGENTS.md 指令发现、时间与引用注入源码</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E8F5EE;color:#2D8B55;margin-bottom:8px">第 9 章</span>
+            <h4>外部世界连接器与运行时自演化源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">打通互联网、MCP 开放协议、按需技能包、图形桌面操控与智能体运行时热挂载插件能力。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p053.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">053</span><span>联网搜索与抓取 web：搜索接缝与网页正文提纯工具源码</span></a>
+              <a href="pages/p054.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">054</span><span>拥抱开放生态 mcp：外部 MCP 服务器如何动态映射为原生工具？</span></a>
+              <a href="pages/p055.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">055</span><span>按需加载秘籍 skill：渐进式技能目录与 SKILL.md 懒加载源码</span></a>
+              <a href="pages/p056.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">056</span><span>操控桌面与浏览器 computer-use 与 browser-use：独占提供者注册源码</span></a>
+              <a href="pages/p057.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">057</span><span>办公文档引擎 document 与第三方连接器 connector 源码解析</span></a>
+              <a href="pages/p058.html"><span style="font-family:var(--font-mono);color:#2D8B55;font-weight:600">058</span><span>运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tb-vol-card animate-in" style="border-top:4px solid #B8861B">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#FDF5E0;color:#B8861B">编排与安全篇 · 第 059–076 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第四卷：组织与自治：多智能体协作、长程目标与人机协同源码</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#B8861B;border-color:#B8861B;text-decoration:none" href="pages/p059.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">掌握预设配方、子智能体委派、团队看板、后台任务、长程目标续跑与安全权限审批机制</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDF5E0;color:#B8861B;margin-bottom:8px">第 10 章</span>
+            <h4>分身有术：预设配方、子智能体与团队协同源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">从单兵智能体走向专业化军团：剖析角色隔离域、父子激活树、跨智能体通信、团队任务看板与工作流。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p059.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">059</span><span>千人千面的配方单 preset：用 cordis.yml 与 isolate 造出专职专家</span></a>
+              <a href="pages/p060.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">060</span><span>子智能体接缝 subagent：委派注册表、激活树与异构后端源码</span></a>
+              <a href="pages/p061.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">061</span><span>收件箱通信与级联打断：父子智能体如何异步对话、等待与止损？</span></a>
+              <a href="pages/p062.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">062</span><span>共享作战室 team：根会话任务看板、认领锁与多智能体协作策略源码</span></a>
+              <a href="pages/p063.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">063</span><span>后台作业管家 jobs：长耗时异步任务托管与 job_* 控制工具源码</span></a>
+              <a href="pages/p064.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">064</span><span>确定性编排引擎 workflow：把多步多智能体流水线写成受控程序</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDF5E0;color:#B8861B;margin-bottom:8px">第 11 章</span>
+            <h4>长程自治、自我规划与外围数据底座源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">揭秘智能体如何列清单、做方案、跨几十轮通宵死磕大目标（Goal）、定时自唤醒并管理跨会话资产。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p065.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">065</span><span>行动清单 todo：todo_write 状态机与防遗忘过期提醒源码</span></a>
+              <a href="pages/p066.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">066</span><span>先谋后动 plan：规划协作模式的进入、权限收紧与审阅退出源码</span></a>
+              <a href="pages/p067.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">067</span><span>不达目的不罢休 goal：长程目标持久化与 turn-stopping 自动续跑源码</span></a>
+              <a href="pages/p068.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">068</span><span>定时唤醒闹钟 schedule：宿主托管的延迟跟进与周期调度源码</span></a>
+              <a href="pages/p069.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">069</span><span>非会话数据中心 storage 与工作区实体 workspace 源码解析</span></a>
+              <a href="pages/p070.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">070</span><span>可观测性神经脉络 telemetry 与匿名身份 identity 源码</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDF5E0;color:#B8861B;margin-bottom:8px">第 12 章</span>
+            <h4>信任与边界：人类交互、权限审批、凭证安全与启动全链路</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">看智能体如何礼貌提问、守住安全审批红线、保护 API 密钥不泄漏，并完整串联起系统启动过程。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p071.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">071</span><span>斜杠命令 commands 与结构化提问 ask-user：零浪费的人机对话通道</span></a>
+              <a href="pages/p072.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">072</span><span>权限审批闸门 user-approval 与权限预设 permission-presets 源码</span></a>
+              <a href="pages/p073.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">073</span><span>设置中心 settings：文件持久化用户配置、Schema 校验与热广播源码</span></a>
+              <a href="pages/p074.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">074</span><span>绝不裸奔的密钥 credentials：凭证引用隔离与人工授权流源码</span></a>
+              <a href="pages/p075.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">075</span><span>账号体系 account 与现场反馈采集 feedback 源码解析</span></a>
+              <a href="pages/p076.html"><span style="font-family:var(--font-mono);color:#B8861B;font-weight:600">076</span><span>装机启动全链路 boot：从敲下 dsh 命令到整棵插件树激活就绪</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tb-vol-card animate-in" style="border-top:4px solid #D95B43">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#FDECEA;color:#D95B43">全栈与多端篇 · 第 077–092 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第五卷：全栈桥梁：Typert 网关、插件化 Web 客户端与双语 SDK</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#D95B43;border-color:#D95B43;text-decoration:none" href="pages/p077.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">打通编译期类型图 RPC、全插槽化浏览器 UI、Electron 桌面宿主以及 TS/Python 进程外 SDK</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDECEA;color:#D95B43;margin-bottom:8px">第 13 章</span>
+            <h4>零手写胶水代码：Typert 类型图与远程 BFF 网关源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">看 DSH 如何消灭前后端接口不一致顽疾：用编译期类型图自动驱动跨网络边界校验与远程方法调用。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p077.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">077</span><span>编译期魔法 typert：把 TypeScript 类型编译成运行时可读的类型图</span></a>
+              <a href="pages/p078.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">078</span><span>远程网关 api：@Remote 服务方法如何自动完成 JSON 边界校验与暴露？</span></a>
+              <a href="pages/p079.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">079</span><span>宿主服务层 host：目录选择器、静态资源托管与认证守卫源码</span></a>
+              <a href="pages/p080.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">080</span><span>高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？</span></a>
+              <a href="pages/p081.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">081</span><span>单入口铁律 verify-application-entrypoints：严禁私开后门启动路径</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDECEA;color:#D95B43;margin-bottom:8px">第 14 章</span>
+            <h4>连 UI 都是全插件的：Web 客户端架构源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">进入浏览器端 packages/client/：看第二个 Cordis 插件世界如何用插槽、纯投影节点与严格国际化拼出完整界面。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p082.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">082</span><span>浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理</span></a>
+              <a href="pages/p083.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">083</span><span>插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？</span></a>
+              <a href="pages/p084.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">084</span><span>聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生</span></a>
+              <a href="pages/p085.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">085</span><span>实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？</span></a>
+              <a href="pages/p086.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">086</span><span>国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？</span></a>
+              <a href="pages/p087.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">087</span><span>纯浏览器沙盘 webworker-runtime：把整套底座塞进 WebWorker 运行</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#FDECEA;color:#D95B43;margin-bottom:8px">第 15 章</span>
+            <h4>桌面端封装与跨语言 SDK 生态源码</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">走出浏览器，看 DSH 如何打包为原生签名桌面应用，以及如何通过 JSON-RPC 服务 TypeScript、Python 与 IDE 生态。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p088.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">088</span><span>Electron 桌面应用 apps/desktop：内置运行时隔离与 Node IPC 握手</span></a>
+              <a href="pages/p089.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">089</span><span>进程外 TypeScript SDK：JSON-RPC 双向协议与子进程生命周期托管</span></a>
+              <a href="pages/p090.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">090</span><span>极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码</span></a>
+              <a href="pages/p091.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">091</span><span>Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术</span></a>
+              <a href="pages/p092.html"><span style="font-family:var(--font-mono);color:#D95B43;font-weight:600">092</span><span>编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tb-vol-card animate-in" style="border-top:4px solid #1E6B7B">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span class="tb-pill" style="background:#E3F1F4;color:#1E6B7B">设计哲学篇 · 第 093–110 讲</span>
+            <h2 style="font-family:var(--font-display);font-size:var(--text-2xl);margin-top:8px">第六卷：大师之道：DSH 工程设计理念、防御式模式与 AX 工程学</h2>
+          </div>
+          <a class="btn btn-primary" style="background:#1E6B7B;border-color:#1E6B7B;text-decoration:none" href="pages/p093.html">进入本卷首讲 →</a>
+        </div>
+        <p style="margin-top:8px;color:var(--color-text-secondary);font-size:var(--text-sm)">提炼六大架构第一性原理、防御式编码准则、代理体验（AX）设计与机械化质量门禁体系</p>
+        <div class="tb-ch-grid">
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E3F1F4;color:#1E6B7B;margin-bottom:8px">第 16 章</span>
+            <h4>DSH 六大架构第一性原理：为什么顶尖智能体底座这样设计？</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">跳出具体包与代码行，提炼决定大型 AI 系统生死存亡的六条顶层架构哲学与权衡取舍。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p093.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">093</span><span>哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？</span></a>
+              <a href="pages/p094.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">094</span><span>哲学二：能力接缝（Capability Seam）三元论——拆与合的黄金边界</span></a>
+              <a href="pages/p095.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">095</span><span>哲学三：单一事实来源——事件溯源与纯投影为何能根治状态混乱？</span></a>
+              <a href="pages/p096.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">096</span><span>哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错</span></a>
+              <a href="pages/p097.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">097</span><span>哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码</span></a>
+              <a href="pages/p098.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">098</span><span>哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E3F1F4;color:#1E6B7B;margin-bottom:8px">第 17 章</span>
+            <h4>防御式工程模式与 DSH 核心编码准则精讲</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">结合真实反例与找茬挑战，逐条吃透 DSH 从数百次代码审查中淬炼出的硬核防御式模式。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p099.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">099</span><span>事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</span></a>
+              <a href="pages/p100.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">100</span><span>无回调公共接口（准则 G.2）与精确契约表达规范</span></a>
+              <a href="pages/p101.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">101</span><span>并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案</span></a>
+              <a href="pages/p102.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">102</span><span>远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性</span></a>
+              <a href="pages/p103.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">103</span><span>源码平面与产物平面隔离：百包大型 Monorepo 如何零构建秒跑测试？</span></a>
+              <a href="pages/p104.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">104</span><span>堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁</span></a>
+            </div>
+          </div>
+          <div class="tb-ch-card">
+            <span class="tb-pill" style="background:#E3F1F4;color:#1E6B7B;margin-bottom:8px">第 18 章</span>
+            <h4>面向 AI 时代的工程学：代理体验（AX）、机械化门禁与实战总演练</h4>
+            <p style="font-size:var(--text-xs);color:var(--color-text-secondary)">站在人与 AI 共同维护超大型代码库的时代前沿，掌握 AX 设计、确定性快照回放与全套架构落地实战。</p>
+            <div class="tb-ch-links">
+              <a href="pages/p105.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">105</span><span>什么是代理体验（AX）？给大模型写的工具说明书（准则 P.1）怎么写？</span></a>
+              <a href="pages/p106.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">106</span><span>可自愈报错与渐进式上下文设计：如何让 AI 犯错后一步自己改对？</span></a>
+              <a href="pages/p107.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">107</span><span>凡立规则必配门禁（准则 G.3）：解剖 scripts/ 下 40+ 个自动化守护神</span></a>
+              <a href="pages/p108.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">108</span><span>无密钥确定性回放测试（Keyless Snapshot Replay）：驯服随机的 AI 测试</span></a>
+              <a href="pages/p109.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">109</span><span>架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈</span></a>
+              <a href="pages/p110.html"><span style="font-family:var(--font-mono);color:#1E6B7B;font-weight:600">110</span><span>全书大贯通毕业实战：从零设计并接入一个完整的 DSH 能力插件</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 028 讲：契约与驱动分离：core/agent 如何让 agent-loop 也成为可换插件？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p028" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 028 讲 · 契约与驱动分离：core/agent 如何让 agent-loop 也成为可换插件？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/agent/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+        </div>
+        <span class="module-number">028</span>
+        <h1 class="module-title">契约与驱动分离：core/agent 如何让 agent-loop 也成为可换插件？</h1>
+        <p class="module-subtitle">为什么所有周边插件只依赖 ctx.agents 而不准直接引用 AgentLoop？读懂核心解耦边界</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>汽车方向盘踏板标准接口与舱盖下可更换的汽油或电动引擎</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：汽车方向盘标准接口与舱盖下可更换的引擎</h2>
+        <p>
+          浏览 <code>packages/core/</code> 目录时，很多人会产生一个好奇的疑问：为什么既有一个 <code>core/agent</code> 包，旁边又单独拆出一个 <code>core/agent-loop</code> 包？把它们合并成一个大包岂不省事？
+        </p>
+        <p>
+          不妨想想你驾驶的一台现代汽车：方向盘、电门踏板、档位杆、仪表盘与一键启动按钮构成了一套永恒不变的<strong>驾驶舱标准契约（<code>core/agent</code>）</strong>；至于前机舱盖底下装的是涡轮增压燃油机还是双电机纯电动力总成，则是<strong>可插拔的驱动引擎（<code>core/agent-loop</code>）</strong>。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，Web 界面、ACP 自动化协议、子智能体编排、定时任务等三十多个外围包全部只认准 <code>ctx.agents</code> 这套标准驾驶舱契约。这种让高层协议定义接口、让底层引擎反过来去实现并挂载插件的设计，正是软件架构中最经典的<span class="term" data-definition="依赖倒置（Dependency Inversion）指核心消费方只依赖稳定抽象契约（dsh-agent），具体驱动实现（dsh-agent-loop）在运行期注入工厂插槽，从而消除上层业务对重型循环实现的编译期耦合。">依赖倒置（Dependency Inversion）</span>与<span class="term" data-definition="工厂委托模式（Factory Delegation）指注册表自身不直接 new 具体实现类，通过 setFactory() 接收外部驱动插件注册的创建器，将 create() 和 resume() 请求转发给当前激活的引擎工厂。">工厂委托模式（Factory Delegation）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎛️</div>
+            <h4 class="pattern-title">驾驶舱契约（core/agent）</h4>
+            <p class="pattern-desc">定义轻量稳定的 <code>Agent</code> 句柄、收件箱 <code>Inbox</code>、模型选择 <code>Model</code>、活跃注册表 <code>ctx.agents</code> 以及跨异步调用链的发起者身份追踪。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔥</div>
+            <h4 class="pattern-title">动力引擎（core/agent-loop）</h4>
+            <p class="pattern-desc">承载复杂的 <code>ReactLoopAgent</code> 主循环、流式块拼接、崩溃断尾修复与批次工具调度，启动时调用 <code>ctx.agents.setFactory(this)</code> 挂入插槽。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🗝️</div>
+            <h4 class="pattern-title"><span class="term" data-definition="所有权句柄（AgentHandle）是 create() 或 resume() 仅返回给创建者本人的专属控制凭证，内含 agent 引用与唯一的 dispose() 销毁函数；旁观者通过 get(id) 只能拿到不含销毁权的裸 Agent。">专属钥匙（AgentHandle）</span></h4>
+            <p class="pattern-desc">创建者独享带 <code>dispose()</code> 熄火钥匙的 <code>AgentHandle</code>；普通旁观插件查询注册表只拿到裸 <code>Agent</code>，杜绝越权销毁他人智能体。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">全插件底座的终极自洽：连主循环自己都是普通插件</strong>
+            <p>正因为所有周边包只导入 <code>@deepseek-ai/dsh-agent</code>，你在单元测试、离线评测或未来新型状态机实验中，完全可以卸载默认的 <code>dsh-agent-loop</code> 并换上自定义驱动器，整个生态的三十多个工具与界面插件无需改动一行代码即可照常运转！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、架构解耦与数据流：看 <code>ctx.agents.create()</code> 幕后的接力</h2>
+        <p>
+          点击下方解耦架构图中的各个模块，观察周边消费插件、<code>AgentRegistry</code> 中枢与 <code>AgentLoop</code> 引擎三者之间的清晰依赖边界：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">上层：周边业务消费插件（仅依赖 @deepseek-ai/dsh-agent）</div>
+            <div class="arch-component active" data-desc="subagent（子智能体插件）：调用 ctx.agents.create({ sessionId, setup }) 派生局部受限的子智能体，并在子任务结束时凭手里的 AgentHandle.dispose() 精准回收它。">
+              <span class="arch-icon">🤖</span>
+              <span>dsh-subagent</span>
+            </div>
+            <div class="arch-component" data-desc="acp / host（协议桥与宿主界面）：通过 ctx.agents.get(id) 订阅状态事件、向 agent.inbox 投递用户消息或调用 agent.cancel() 中止当前回合，全程零耦合主循环内部类。">
+              <span class="arch-icon">🖥️</span>
+              <span>dsh-host / dsh-acp</span>
+            </div>
+            <div class="arch-component" data-desc="workspace（工作区归档门禁）：在隐藏会话前向 AgentRegistry 注册的归档准入器询问该会话是否仍有运行中的回合，统一拦截活跃会话误归档。">
+              <span class="arch-icon">🗂️</span>
+              <span>dsh-workspace</span>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">中枢：契约与注册表服务（ctx.agents — AgentRegistry）</div>
+            <div class="arch-component" data-desc="FactorySlot（引擎插槽）：保存唯一激活的 AgentFactory 实例，并在每次转发 create/resume 时将调用方自己的 Cordis 上下文（ownerCtx）透传过去绑定生命周期。">
+              <span class="arch-icon">🔌</span>
+              <span>FactorySlot 插槽</span>
+            </div>
+            <div class="arch-component" data-desc="enter() 与 announce() 两阶段发布原语：允许工厂先在幕后完成未公开的 setup 插件装配，再原子登记入表并串行广播 agent/created 事件。">
+              <span class="arch-icon">📢</span>
+              <span>两阶段发布表</span>
+            </div>
+            <div class="arch-component" data-desc="AsyncLocalStorage 发起者因果链：提供 withInitiator / currentInitiator，让同进程深层日志、追踪与网络层知道当前操作是由哪个父智能体触发的（仅作因果归因，不替代显式权限校验）。">
+              <span class="arch-icon">🧵</span>
+              <span>发起者因果追踪</span>
+            </div>
+          </div>
+
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">底层：可替换驱动实现（@deepseek-ai/dsh-agent-loop）</div>
+            <div class="arch-component" data-desc="AgentLoop 服务实现 AgentFactory 接口，在 Service.init 阶段调用 ctx.agents.setFactory(this) 注入自身，负责真正的 Session 准备、崩溃修复、ReactLoopAgent 构造与优雅停机排空。">
+              <span class="arch-icon">⚙️</span>
+              <span>AgentLoop 驱动插件</span>
+            </div>
+          </div>
+
+          <div class="arch-description">subagent（子智能体插件）：调用 ctx.agents.create({ sessionId, setup }) 派生局部受限的子智能体，并在子任务结束时凭手里的 AgentHandle.dispose() 精准回收它。</div>
+        </div>
+
+        <p>
+          当上层的 <code>subagent</code> 插件执行一行 <code>await ctx.agents.create(options)</code> 时，控制权如何在保持<span class="term" data-definition="调用方上下文追踪（Caller Context Tracing）通过 Cordis 的 getTraceable(ownerCtx, target) 重新绑定代理接收者，使工厂创建出的智能体生命周期归属于发起调用的插件协程，调用方插件卸载时其创建的子智能体也会自动随之安全回收。">调用方上下文追踪（Caller Context Tracing）</span>的同时完成<span class="term" data-definition="两阶段发布（Enter &amp; Announce）将智能体上线拆分为 enter（登记占位但不公开广播）与 announce（串行派发 agent/created 通知），确保所有局部 setup 配置在对外可见前 100% 就绪，且中途失败可无痕回滚。">两阶段发布（Enter &amp; Announce）</span>？点击「下一步」逐步追踪：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p028-caller","label":"1. 消费插件（如 subagent）在自己的作用域上下文上调用 ctx.agents.create(options)"},
+          {"highlight":"flow-p028-registry","label":"2. AgentRegistry 捕获调用方的 ownerCtx，取出已挂载的工厂并通过 getTraceable 绑定生命周期归属","packet":true,"from":"p028-caller","to":"p028-registry"},
+          {"highlight":"flow-p028-loop","label":"3. AgentLoop.createAgent 创建底层 Session，开辟独立的 agentCtx，并在未公开状态下执行 setup 回调","packet":true,"from":"p028-registry","to":"p028-loop"},
+          {"highlight":"flow-p028-registry","label":"4. setup 与同步 commit 全部通过后，回调 ctx.agents.enter(agent) 查重入表，再调 announce 广播 agent/created","packet":true,"from":"p028-loop","to":"p028-registry"},
+          {"highlight":"flow-p028-caller","label":"5. 启动收件箱驱动循环，将携带专属 dispose() 钥匙的 AgentHandle 交还给调用方插件！","packet":true,"from":"p028-registry","to":"p028-caller"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p028-caller">
+              <div class="flow-actor-icon">🧩</div>
+              <span>调用方插件<br>(ownerCtx)</span>
+            </div>
+            <div class="flow-actor" id="flow-p028-registry">
+              <div class="flow-actor-icon">🏛️</div>
+              <span>注册表契约层<br>(AgentRegistry)</span>
+            </div>
+            <div class="flow-actor" id="flow-p028-loop">
+              <div class="flow-actor-icon">🚀</div>
+              <span>循环引擎工厂<br>(AgentLoop)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察跨包工厂委托与所有权绑定流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看插槽转发与引擎挂载如何精准咬合</h2>
+        <p>
+          先打开 <code>packages/core/agent/src/index.ts</code>，阅读 <code>AgentRegistry.create()</code> 的 11 行核心源码——注意它是如何把「谁发起的创建（<code>ownerCtx</code>）」与「引擎自己依赖哪些服务」完美兼顾的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent/src/index.ts · L421–L431</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">create</span>(options: CreateAgentOptions): Promise&lt;AgentHandle&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> ownerCtx = <span class="code-keyword">this</span>.ctx</span>
+<span class="code-line">    <span class="code-comment">// Re-trace a Service-backed factory through the accessing context</span></span>
+<span class="code-line">    <span class="code-comment">// explicitly. This preserves AgentLoop's dependency origin while binding</span></span>
+<span class="code-line">    <span class="code-comment">// its effects to ownerCtx; plain factories receive ownerCtx as an explicit</span></span>
+<span class="code-line">    <span class="code-comment">// capability and need no Cordis tracker magic.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> { target } = <span class="code-keyword">this</span>.<span class="code-function">requireFactory</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> receiver = <span class="code-function">getTraceable</span>(ownerCtx, target)</span>
+<span class="code-line">    <span class="code-comment">// oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver</span></span>
+<span class="code-line">    <span class="code-keyword">return</span> Reflect.<span class="code-function">apply</span>(target.createAgent, receiver, [ownerCtx, options])</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">公开工厂入口 <code>create</code>，任何业务插件只需拿自己的 <code>ctx.agents.create(...)</code> 即可调用。</p>
+              <p class="tl">由于 Cordis 服务访问会自动携带调用方的上下文代理，这里的 <code>this.ctx</code> 正是发起创建的那个消费插件的上下文 <code>ownerCtx</code>！</p>
+              <p class="tl"><code>requireFactory()</code> 检查插槽：若当前配置忘了加载 <code>agent-loop</code> 插件，立即报出清晰错误 <code>no agent factory registered</code>。</p>
+              <p class="tl"><code>getTraceable(ownerCtx, target)</code> 为工厂实例绑上调用方上下文视图，确保后续注册的副作用挂在调用方名下。</p>
+              <p class="tl">通过 <code>Reflect.apply</code> 调用引擎的 <code>createAgent(ownerCtx, options)</code>：当调用方插件日后卸载时，它创建的这台智能体就会自动跟着优雅停机回收！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再翻到另一头的 <code>packages/core/agent-loop/src/index.ts</code>，看 <code>AgentLoop</code> 插件启动时如何把自己插进 <code>ctx.agents</code> 的工厂插槽，并顺手注册全局提示词变量：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L327–L336</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">protected async</span> [Service.init](): Promise&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> ctx = <span class="code-keyword">this</span>.runtime.ctx</span>
+<span class="code-line">    <span class="code-keyword">const</span> ownership = <span class="code-keyword">this</span>.ownership</span>
+<span class="code-line">    <span class="code-comment">// Agent projections remain readable until teardown finishes.</span></span>
+<span class="code-line">    ctx.<span class="code-function">effect</span>(() =&gt; () =&gt; ownership.<span class="code-function">dispose</span>(), <span class="code-string">'agentLoop.transactions()'</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.modelProjectionHandle = <span class="code-keyword">await</span> ctx.sessionProjections.<span class="code-function">register</span>(modelSelectionProjectionDefinition)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.inboxProjectionHandle = <span class="code-keyword">await</span> ctx.sessionProjections.<span class="code-function">register</span>(inboxProjectionDefinition)</span>
+<span class="code-line">    ctx.<span class="code-function">effect</span>(() =&gt; ctx.agents.<span class="code-function">setFactory</span>(<span class="code-keyword">this</span>), <span class="code-string">'agentLoop.setFactory()'</span>)</span>
+<span class="code-line">    ctx.systemPrompt.<span class="code-function">variable</span>(<span class="code-string">'provider'</span>, context =&gt; context.modelSelection?.provider ?? context.agent?.options.provider)</span>
+<span class="code-line">    ctx.systemPrompt.<span class="code-function">variable</span>(<span class="code-string">'model'</span>, context =&gt; context.modelSelection?.model ?? context.agent?.options.model)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">Cordis 服务的异步初始化钩子 <code>[Service.init]()</code>，在插件挂载时自动执行。</p>
+              <p class="tl">先注册第一个清理效果 <code>ownership.dispose()</code>：栈式后进先出，确保引擎卸载时最后才等全部活跃智能体排空完毕，期间下方的会话投影依然可读。</p>
+              <p class="tl">注册 <code>modelSelection</code> 与 <code>inbox</code> 两个会话投影，让持久化的模型切换和收件箱队列随时可从账本恢复。</p>
+              <p class="tl"><strong>核心握手</strong>：<code>ctx.effect(() =&gt; ctx.agents.setFactory(this))</code>！把当前 <code>AgentLoop</code> 实例插进 <code>ctx.agents</code> 的工厂槽；卸载时自动拔出插头清空槽位。</p>
+              <p class="tl">顺手向第 025 讲学过的 <code>ctx.systemPrompt</code> 注册 <code>{{provider}}</code> 和 <code>{{model}}</code> 动态变量，打通本章三大核心子系统的闭环联动！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：最小权能原则与因果归因边界</h2>
+        <p>
+          把 <code>core/agent</code> 与 <code>core/agent-loop</code> 拆开，除了带来架构上的热插拔自由，还在安全边界上树起了两道教科书级的工程护栏：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔐</div>
+            <div>
+              <strong>对象权能安全（Object-Capability Security）：看得到不等于能销毁</strong>
+              <p>任何插件调 <code>ctx.agents.list()</code> 或 <code>get(id)</code> 都能观察活跃智能体的状态并监听事件，但返回的 <code>Agent</code> 接口上根本没有 <code>dispose()</code> 方法！销毁权只封装在创建者手里的 <code>AgentHandle</code> 和底层引擎的 <code>FactoryOwnership</code> 中，从类型根源上消灭了第三方插件误杀主智能体的可能。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🪡</div>
+            <div>
+              <strong><span class="term" data-definition="发起者因果链（Initiator Attribution）利用 Node.js 的 AsyncLocalStorage 在同一进程的异步调用链中传递当前驱动的父智能体标识，专供日志染色、链路追踪与指标归因使用。">发起者因果链（Initiator Attribution）</span>绝不充当隐式权限后门</strong>
+              <p><code>ctx.agents.currentInitiator()</code> 用 <code>AsyncLocalStorage</code> 记录异步调用链源头，方便日志记录「这次请求是哪个父智能体触发的」；但源码注释严正声明它仅用于同进程因果归因，涉及工作区隔离、审批与持久化的真实权限一律要求显式传入目标 <code>agent</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">setup 回调黄金铁律：只做装配，绝不提前发车（Setup Composes, Never Drives）</strong>
+            <p>在 <code>create({ setup })</code> 的回调执行期间，智能体尚处于未公开登记状态（<code>agent/created</code> 还未广播）。此时 <code>setup</code> 只能向 <code>agentCtx</code> 注册局部工具、提示词段落或限制规则，绝对禁止在 <code>setup</code> 内部提前往收件箱塞消息驱动回合运转，必须等 <code>create()</code> 返回正式句柄后再发车！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p028">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="p028-q1-b"
+               data-explanation-right="遵循依赖倒置与全插件解耦边界：周边插件只应依赖 @deepseek-ai/dsh-agent 契约包，通过注入 agents 服务调用 ctx.agents.create()，这样既能获得正确的 ownerCtx 生命周期绑定，又不会将业务插件锁死在具体的循环实现包上！"
+               data-explanation-wrong="直接导入 @deepseek-ai/dsh-agent-loop 内部类会打破核心契约与驱动分离的架构边界，还会绕过 AgentRegistry 的 ownerCtx 追踪与两阶段发布保护；所有外围插件都应只依赖 @deepseek-ai/dsh-agent 并调用 ctx.agents.create()。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 编写定时唤醒子任务的插件依赖选择</span>
+              <p>你正在开发一个新的后台巡检插件 <code>@deepseek-ai/dsh-nightly-audit</code>，需要在每天凌晨动态创建一个临时智能体跑完代码健康度检查，跑完后立即销毁回收该智能体。</p>
+            </div>
+            <h3 class="quiz-question">在声明该插件的 <code>package.json</code> 依赖与代码实现时，唯一符合 DSH 架构规范的做法是？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p028-q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接依赖 <code>@deepseek-ai/dsh-agent-loop</code>，在代码里手动 <code>new ReactLoopAgent(...)</code> 启动循环</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p028-q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只依赖 <code>@deepseek-ai/dsh-agent</code>，注入 <code>agents</code> 服务并调用 <code>const handle = await ctx.agents.create(...)</code>，任务完成后调用 <code>await handle.dispose()</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p028-q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>通过 <code>ctx.agents.get(id)</code> 随便找一个正在运行的别人的智能体，强行调用它的销毁方法</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="p028-q2-c"
+               data-explanation-right="共享懒加载后台定时器若在首个触发它的智能体上下文中直接启动，AsyncLocalStorage 会让定时器后续的所有回调都错误继承第一个智能体的身份！使用 ctx.agents.withoutInitiator() 包裹初始化，即可干净地切断发起者继承链。"
+               data-explanation-wrong="回看 AgentRegistry.withoutInitiator 的源码契约：如果不切断 AsyncLocalStorage 继承链，共享后台轮询器会把后续所有公共维护日志和追踪全都算在碰巧第一个触发初始化的智能体头上；应当使用 ctx.agents.withoutInitiator() 清理因果归因边界。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 共享连接池的因果归因污染治理</span>
+              <p>你维护的一个全局插件内部有一个懒加载的「共享心跳检测定时器」：哪个智能体第一次调用该插件，插件就会顺手启动这个全局共用的 <code>setInterval</code>。结果上线后查看日志发现，后续半小时所有公共心跳日志的发起者全都被打上了「1 号智能体」的标签，哪怕 1 号智能体早就结束了任务。</p>
+            </div>
+            <h3 class="quiz-question">利用 <code>ctx.agents</code> 提供的边界工具，应该如何干净地修复这个归因串味问题？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p028-q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次发心跳前先把全系统的 <code>AgentRegistry</code> 服务卸载再重装一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p028-q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>彻底删除所有日志输出，不再记录任何后台运行状态</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p028-q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在创建懒加载共享定时器时，用 <code>ctx.agents.withoutInitiator(() =&gt; { ... })</code> 包裹初始化逻辑，隐藏外层碰巧传入的智能体发起者上下文</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p028')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p028')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 028 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p027.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 027 讲</span>
+        <span class="tb-pager-title">三段式工具管线：pre-execute、execute 与 post-execute 源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p029.html">
+        <span class="tb-pager-dir">下一讲 · 第 029 讲 →</span>
+        <span class="tb-pager-title">拆解 AgentLoop 生命周期：初始化回滚、创建门闩与优雅停机</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 028 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

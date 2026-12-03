@@ -1,0 +1,370 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：给盲降飞行员设计的座舱仪表盘</h2>
+        <p>
+          想象一位飞行员正驾驶客机穿过浓雾盲降——舷窗外白茫茫一片，他唯一能依赖的就是面前的座舱仪表盘。每个旋钮的防呆凸起、每一圈刻度的安全量程，都直接决定了飞机能否平稳对准跑道。
+        </p>
+        <p>
+          大语言模型在执行任务时同样处于浓雾座舱里，它看不见你的屏幕与源码实现，只能阅读工具说明书来决定下一步动作。这套专门面向智能体打磨信息可发现性与调用准确率的工程学科，就叫 <span class="term" data-definition="代理体验（Agent Experience，简称 AX）：与人类用户体验（UX）、开发者体验（DX）并列的第三维工程指标，衡量大模型发现工具、理解约束、传对参数并高效消耗上下文的顺畅程度。">代理体验（AX）</span>。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，工具的 <span class="term" data-definition="Tool Schema（工具结构说明书）：以结构化 JSON 格式发送给大模型的工具契约，包含工具名（name）、行为描述（description）以及各参数的类型与约束（parameters）。">Tool Schema（工具结构说明书）</span> 就是大模型的交互界面。<span class="term" data-definition="准则 P.1（Core Guideline P.1）：DeepSeek Harness 提示词核心准则第一条，规定单一工具的用法与约束直接写进该工具的 Schema 描述中，与工具生命周期严格绑定。">准则 P.1</span> 立下了第一条铁律：单一工具的使用规则直接写在它自己的 Schema 描述与参数说明上。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">✂️</div>
+            <h4 class="pattern-title">剔除显而易见的废话</h4>
+            <p class="pattern-desc">删掉诸如「文件不存在会读取失败」这类常识说明；模型从工具返回结果中自然能获知常规物理限制，省下宝贵的上下文窗口。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎯</div>
+            <h4 class="pattern-title">聚焦外在行为与产出</h4>
+            <p class="pattern-desc">直白陈述工具做什么、返回什么数据结构，隐藏内部流式阈值、缓冲池实现或结果文本里自带的格式标记。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎛️</div>
+            <h4 class="pattern-title">刻度贴在对应旋钮上</h4>
+            <p class="pattern-desc">默认值、取值范围、字段配对规则全部挂在对应参数的 <code>description</code> 上，随部署配置动态变化的值也紧贴该参数生成。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📏</div>
+            <h4 class="pattern-title">每条事实只说一次</h4>
+            <p class="pattern-desc">杜绝在系统提示词、工具总描述和参数说明三处重复抄写同一句话，每次修改前后实测首轮提示词 <span class="term" data-definition="Token（词元）：大模型计费与上下文容量的最小文本切分单位；每轮对话都会重复携带工具 Schema，精简十几个冗余词元在长会话中能累积省下数万词元。">Token（词元）</span> 变化。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">准则 P.1 的例外边界：什么时候才写进系统提示词？</strong>
+            <p>只有涉及<strong>两个及以上工具的协作分工</strong>（例如「优先用 <code>read</code> 读文件，禁止调 <code>bash</code> 跑 <code>cat</code>」，或「修改文件前先读取文件」），以及跨多次调用的全局习惯，才归属到系统提示词分段中管理。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一份工具说明书如何装入上下文并安全退场？</h2>
+        <p>
+          如果在系统提示词里硬编码一段静态文字介绍某个工具，一旦子智能体或安全策略通过 <code>ctx.tools.restrict()</code> 禁用了该工具，这段静态文字就会变成误导模型的「幽灵旋钮」。点击下方三个标签页，查看 DSH 如何按职责分层安放每一句说明：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p105-schema', this)">1. 工具自身契约层</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p105-guidance', this)">2. 跨工具协作指引层</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p105-retire', this)">3. 动态裁剪退场层</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p105-schema" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">tool.description</span>
+                  <span class="badge-desc">一句话讲清核心动作与输出：例如读取 UTF-8 文本文件并返回带行号的内容，或者查询语言服务器获取 1-based UTF-16 坐标引用。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">parameters.offset</span>
+                  <span class="badge-desc">把起始行从 1 开始计数、默认值为 1 的刻度说明直接刻在 <code>offset</code> 旋钮旁，模型填参时一眼即见。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">parameters.limit</span>
+                  <span class="badge-desc">读取部署期注入的 <code>caps.limit</code>（如 2000 行）动态拼入参数说明，消除硬编码常量与实际配置脱节的风险。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p105-guidance" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">guidance.order</span>
+                  <span class="badge-desc">在系统提示词装配序列中申请固定槽位（如 <code>TOOL_READ</code>、<code>TOOL_EDIT</code>），确保多轮对话的提示词前缀顺序恒定。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">guidance.text</span>
+                  <span class="badge-desc">专门承载跨工具路由规则：例如明确规定查看文本文件调用 <code>read</code>，禁止绕道终端执行 <code>cat</code>、<code>sed</code>、<code>head</code>。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p105-retire" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item">
+                  <span class="badge-code">ctx.tools.restrict()</span>
+                  <span class="badge-desc">当规划模式或只读子智能体收窄可见工具集时，被排除工具的 Schema 会自动从请求头移除，展示、查找与执行三处同步对齐。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">guidance.retirement</span>
+                  <span class="badge-desc">会话中途卸载某工具时，向模型发出简短的退场声明（如「The edit tool is no longer available」），既保持前文缓存前缀稳定，又明确解除旧规约束。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">👆 切换上方标签，对比单工具契约、跨工具指引与退场声明各自的精确归属。</p>
+        </div>
+
+        <p>
+          点击下方「下一步」，跟拍一个工具从插件注册、投影组装到中途受限裁剪的完整生命周期数据流：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p105-plugin","label":"1. 插件启动：applyReadTool 读取部署配置 caps.limit，调用 defineTool 将工具描述、参数刻度与跨工具 guidance 打包为一股注册副作用"},
+          {"highlight":"flow-p105-reg","label":"2. 统一登记：ctx.tools.register 同时接管工具定义与配对的系统提示词指引，共享同一个生命周期句柄","packet":true,"from":"p105-plugin","to":"p105-reg"},
+          {"highlight":"flow-p105-proj","label":"3. 按需投影：发起模型请求前，projectToolSchema 根据当前可见工具集提取纯净的 JSON Schema 与活跃指引段","packet":true,"from":"p105-reg","to":"p105-proj"},
+          {"highlight":"flow-p105-llm","label":"4. 精准送达：大模型拿到的仪表盘上只有当前真正能按动的工具旋钮与严丝合缝的量程说明，零幽灵指令残留","packet":true,"from":"p105-proj","to":"p105-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p105-plugin">
+              <div class="flow-actor-icon">🧩</div>
+              <span>工具插件<br>(dsh-tool-fs)</span>
+            </div>
+            <div class="flow-actor" id="flow-p105-reg">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>工具注册表<br>(ctx.tools)</span>
+            </div>
+            <div class="flow-actor" id="flow-p105-proj">
+              <div class="flow-actor-icon">🔍</div>
+              <span>Schema 投影器<br>(projectToolSchema)</span>
+            </div>
+            <div class="flow-actor" id="flow-p105-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大语言模型<br>(Model Request)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪工具说明书如何随工具同生共死</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读 <code>read</code> 与 <code>edit</code> 的教科书级定义</h2>
+        <p>
+          打开文件系统工具包 <code>packages/fs/tool-fs/src/read.ts</code>，短短 14 行代码把准则 P.1 的正文要求与跨工具例外演绎得淋漓尽致：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/tool-fs/src/read.ts · L68–L81</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">applyReadTool</span>(ctx: Context, caps: ReadToolCaps): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.tools.<span class="code-function">register</span>(<span class="code-function">defineTool</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: <span class="code-string">'read'</span>,</span>
+<span class="code-line">    <span class="code-property">guidance</span>: {</span>
+<span class="code-line">      <span class="code-property">order</span>: <span class="code-string">'TOOL_READ'</span>,</span>
+<span class="code-line">      <span class="code-property">text</span>: <span class="code-string">'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Use offset and limit to read a line range or continue a large file.'</span>,</span>
+<span class="code-line">      <span class="code-property">retirement</span>: <span class="code-string">'The read tool is no longer available. Its guidance no longer applies.'</span>,</span>
+<span class="code-line">    },</span>
+<span class="code-line">    <span class="code-property">description</span>: <span class="code-string">'Read a UTF-8 text file and return line-numbered content.'</span>,</span>
+<span class="code-line">    <span class="code-property">parameters</span>: {</span>
+<span class="code-line">      <span class="code-property">file_path</span>: { <span class="code-property">type</span>: <span class="code-string">'string'</span>, <span class="code-property">required</span>: <span class="code-keyword">true</span>, <span class="code-property">description</span>: <span class="code-string">'Path to read, resolved by the filesystem backend.'</span> },</span>
+<span class="code-line">      <span class="code-property">offset</span>: { <span class="code-property">type</span>: <span class="code-string">'number'</span>, <span class="code-property">description</span>: <span class="code-string">'1-based first line to return. Defaults to 1.'</span> },</span>
+<span class="code-line">      <span class="code-property">limit</span>: { <span class="code-property">type</span>: <span class="code-string">'number'</span>, <span class="code-property">description</span>: <span class="code-string">`Maximum number of lines to return. Defaults to ${caps.limit}.`</span> },</span>
+<span class="code-line">    },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收插件上下文 <code>ctx</code> 与解析好默认值的部署容量配置 <code>caps</code>。</p>
+              <p class="tl">通过类型化辅助函数 <code>defineTool</code> 创建定义并注册到 <code>ctx.tools</code>，卸载插件时自动注销。</p>
+              <p class="tl">工具唯一名称为 <code>'read'</code>，简洁直观。</p>
+              <p class="tl"><code>guidance</code> 专门声明绑定在该工具生命周期上的系统提示词跨工具规则。</p>
+              <p class="tl">指定提示词排序锚点 <code>'TOOL_READ'</code>，保证拼装顺序确定不变。</p>
+              <p class="tl">跨工具分工规则（符合准则 P.1 例外）：明确要求查看文本文件使用 <code>read</code>，禁止调用 <code>cat</code>、<code>sed</code> 等终端命令。</p>
+              <p class="tl">退场声明 <code>retirement</code>：一旦会话中途撤下 <code>read</code>，用这句话告知模型旧指引已失效。</p>
+              <p class="tl">结束 <code>guidance</code> 配置块，与工具本体同生共死。</p>
+              <p class="tl"><code>description</code> 严格遵守准则 P.1：只用十个英文词讲清「读 UTF-8 文件并返回带行号内容」，零内部实现废话。</p>
+              <p class="tl">开始定义结构化输入参数字典 <code>parameters</code>。</p>
+              <p class="tl">必填参数 <code>file_path</code>：点明路径由当前挂载的文件系统后端解析（兼容本地磁盘与远程 SSH）。</p>
+              <p class="tl">可选参数 <code>offset</code>：将「从 1 开始计数」和「默认值为 1」直接贴在参数自身说明上。</p>
+              <p class="tl">可选参数 <code>limit</code>：将随配置变化的默认上限 <code>${caps.limit}</code> 动态注入参数说明，配置改多少模型就看到多少。</p>
+              <p class="tl">结束参数声明块，每个旋钮自带完整防呆刻度。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看同目录下的 <code>edit.ts</code>，其中一行参数说明藏着极其精妙的<span class="term" data-definition="流式生成顺序优化（Streaming Field Ordering）：引导模型在生成 JSON 参数字符串时先输出短小的目标路径字段，后输出大段代码文本，使界面卡片能在流式阶段第一时间展示正在修改哪个文件。">流式生成顺序优化</span>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/tool-fs/src/edit.ts · L76–L90</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">applyEditTool</span>(ctx: Context, sandbox: FsSandboxController): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.tools.<span class="code-function">register</span>(<span class="code-function">defineTool</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: <span class="code-string">'edit'</span>,</span>
+<span class="code-line">    <span class="code-property">guidance</span>: {</span>
+<span class="code-line">      <span class="code-property">order</span>: <span class="code-string">'TOOL_EDIT'</span>,</span>
+<span class="code-line">      <span class="code-property">text</span>: <span class="code-string">'Read a file before editing it unless you just created or edited it in this session.'</span>,</span>
+<span class="code-line">      <span class="code-property">retirement</span>: <span class="code-string">'The edit tool is no longer available. Its guidance no longer applies.'</span>,</span>
+<span class="code-line">    },</span>
+<span class="code-line">    <span class="code-property">description</span>: <span class="code-string">'Edit an existing UTF-8 text file by replacing literal text.'</span>,</span>
+<span class="code-line">    <span class="code-property">parameters</span>: {</span>
+<span class="code-line">      <span class="code-property">file_path</span>: {</span>
+<span class="code-line">        <span class="code-property">type</span>: <span class="code-string">'string'</span>, <span class="code-property">required</span>: <span class="code-keyword">true</span>,</span>
+<span class="code-line">        <span class="code-property">description</span>: <span class="code-string">'Path to edit, resolved by the filesystem backend. '</span></span>
+<span class="code-line">          + <span class="code-string">'Provide `file_path` before `old_string` and `new_string` in the arguments.'</span>,</span>
+<span class="code-line">      },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注册 <code>edit</code> 工具，同时传入沙盒提权控制器以按需暴露提权字段。</p>
+              <p class="tl">调用 <code>ctx.tools.register(defineTool(...))</code> 挂载受作用域管理的效果。</p>
+              <p class="tl">工具名称定为 <code>'edit'</code>。</p>
+              <p class="tl">声明与 <code>read</code>/<code>write</code> 协同工作的系统提示词指引。</p>
+              <p class="tl">绑定固定排序锚点 <code>'TOOL_EDIT'</code>。</p>
+              <p class="tl">跨工具先后顺序铁律：修改文件前必须先读取它（本会话刚创建或刚改过的除外）。</p>
+              <p class="tl">工具被禁用时的退场说明，防止只读模式下模型被残留规则困扰。</p>
+              <p class="tl">闭合 <code>guidance</code> 对象。</p>
+              <p class="tl"><code>description</code> 点明「通过字面量文本替换修改已有 UTF-8 文件」，精准区分正则替换与新建文件。</p>
+              <p class="tl">打开 <code>parameters</code> 参数表。</p>
+              <p class="tl">声明目标文件路径参数 <code>file_path</code>。</p>
+              <p class="tl">标记为必填字符串类型。</p>
+              <p class="tl">前半句说明路径由文件系统后端解析。</p>
+              <p class="tl">后半句是点睛之笔：要求模型在 JSON 参数中先把 <code>file_path</code> 写在最前面，让流式 UI 在模型吐出几百行代码前就能立刻亮出目标文件名！</p>
+              <p class="tl">闭合 <code>file_path</code> 参数定义。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：上下文经济学与前缀缓存保护</h2>
+        <p>
+          把工具说明书写干净，直接关系到真金白银的推理延迟与计费成本。现代大模型服务商普遍提供 <span class="term" data-definition="KV Cache（键值前缀缓存）：大模型推理服务端对连续请求中完全相同的开头提示词与工具列表做计算结果缓存，命中缓存的部分能降低约 80%–90% 的延迟与输入成本。">KV Cache（键值前缀缓存）</span>：只要系统提示词与工具 Schema 保持字节级稳定且精炼，后续几十轮工具循环都能瞬间命中高速缓存。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔍</div>
+            <div>
+              <strong>渐进式上下文披露（Progressive Disclosure）</strong>
+              <p>先在工具 Schema 里暴露核心用途与关键安全约束；庞大的领域操作手册放进按需加载的 <code>Skill（技能包）</code>，等模型确认需要时再调用读取，避免首轮就把几万字手册全塞进上下文。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚖️</div>
+            <div>
+              <strong>用总工作量检验精简效果（Evaluate Total Work）</strong>
+              <p>在 <code>agent-experience</code> 技能规范中有一条黄金校准线：省下 50 个提示词 Token 若导致模型猜错参数多调两次工具，总消耗反而暴增十倍；好设计追求零歧义下的一次命中。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构评审捉虫：揪出违反准则 P.1 的那一行代码</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            一位同事为语言服务器工具 <code>lsp</code> 编写了如下挂载代码。请点击下方代码中<strong>导致工具被裁剪后仍残留静态单工具说明</strong>的问题行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数签名本身符合 Cordis 插件规范，继续往下看注册逻辑。">
+              <span class="line-num">1</span>
+              <code>export function apply(ctx: Context): void {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="准则 P.1 明确禁止将仅针对单一工具的坐标与返回值说明拆进独立的静态 ctx.systemPrompt.section！当某一步通过工具过滤排除了 lsp 时，这段静态提示词仍会发给模型造成干扰；应当直接合并进下方 lspTool 的 description 字段中。">
+              <span class="line-num">2</span>
+              <code>  ctx.systemPrompt.section({ name: 'tool:lsp', order: 50, text: 'line and character are 1-based UTF-16.' })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="调用 ctx.tools.register 注册工具是标准做法，问题出在上面拆出去的独立提示词段。">
+              <span class="line-num">3</span>
+              <code>  ctx.tools.register({ ...lspTool, description: 'Query a language server for code navigation.' })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这只是函数闭合花括号，再看看第 2 行与第 3 行的职责拆分。">
+              <span class="line-num">4</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p105">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="单工具参数默认值与上限跟随具体参数配置，直接写在 max_results 参数自身的 description 中最紧凑且随工具动态进退；跨两个工具（search 与 lsp）的选择策略没有任何单一工具能独占，归入系统提示词分段最合理。"
+               data-explanation-wrong="回想准则 P.1 及其例外条款：只属于某一个参数的上限和默认值应当直接挂在该参数的 description 上；涉及两个及以上工具如何配合选型的规则才放进系统提示词分段。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 提示词与 Schema 归属决策</span>
+              <p>你正在为代码搜索插件补充两条说明：① <code>search</code> 工具的 <code>max_results</code> 参数默认返回 <code>caps.maxResults</code> 条记录，最大不超过 200；② 普通文本查找优先使用 <code>search</code>，遇到同名符号歧义时改用 <code>lsp</code> 精确跳转。</p>
+            </div>
+            <h3 class="quiz-question">遵循准则 P.1 与 <code>agent-experience</code> 规范，这两条说明分别应该写在哪里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两条全部写进一个全局静态 <code>systemPrompt.section</code>，并在工具描述里再抄一遍加深印象</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第 ① 条动态写入 <code>search</code> 工具 <code>max_results</code> 参数的 <code>description</code>；第 ② 条作为跨工具协作规则放入系统提示词指引段</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第 ① 条隐藏不告诉模型，等模型每次传错后再报错；第 ② 条只写在 <code>lsp</code> 的参数说明里</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="省略模型从常规调用结果即可得知的常识废话与内部缓冲区细节，把篇幅留给有界窗口（offset/limit）、明确截断标记以及继续翻页的检索方式，既节约首轮上下文又保证零歧义调用。"
+               data-explanation-wrong="再对照 agent-experience 的工具定义准则：内部 Node.js 流缓冲区实现与常识性磁盘报错提示都会白白浪费每轮请求的上下文词元；清晰交代输入参数刻度与有界分页读取方式才是高价值 AX 设计。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 工具说明书瘦身重构</span>
+              <p>团队新写了一个日志查询工具 <code>read_job_log</code>，初版 <code>description</code> 长达 300 词，里面详细写了「底层采用 64KB Node.js RingBuffer 环形队列实现，如果传入不存在的 job_id 会读取失败，如果网络断开也会失败」。</p>
+            </div>
+            <h3 class="quiz-question">你在 Code Review 中应当给出怎样的修改意见？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保留全部 300 词内部实现细节，并把环形队列源码注释也贴进工具描述里</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把所有参数描述全部删光，只留一个光秃秃的工具名字让模型盲猜参数格式</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>删掉 RingBuffer 内部实现机制与显而易见的失败常识，精炼陈述工具功能、返回结构及游标分页参数的默认刻度，并对比修改前后的首轮提示词词元消耗</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p105')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p105')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

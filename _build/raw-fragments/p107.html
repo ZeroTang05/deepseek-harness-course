@@ -1,0 +1,351 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：全自动罐头生产线上的激光克重仪与剔除臂</h2>
+        <p>
+          走进一座日产百万罐食品的现代化工厂，车间墙上贴满「请工人仔细拧紧瓶盖」的口号标语管用吗？夜班疲惫时总会漏掉几罐。真正守护零事故底线的，是架设在传送带上的激光克重仪、金属探测仪与气密性剔除机械臂——哪怕差 0.5 克，机械臂也会在毫秒间将残次罐精准拨出流水线。
+        </p>
+        <p>
+          在多人与多智能体高速协作的大型代码库里，写在文档里的口头约定三天就会被人遗忘。为此，DeepSeek Harness 在核心准则中立下了硬核的 <span class="term" data-definition="准则 G.3（Core Guideline G.3）：规定任何无需人类主观判断即可由脚本识别违例的新规则（如语法形式、导入约束、配置结构），必须在立规矩的同一个变更中同步添加自动化门禁脚本。">准则 G.3</span>：凡立可机械检查之规则，必同步配齐自动化 <span class="term" data-definition="架构门禁（Quality Gate）：运行在本地预检与持续集成流水线中的静态检查或契约校验脚本，一旦发现违反架构不变量的代码立即以非零退出码阻断合入。">架构门禁（Gate）</span>！
+        </p>
+        <p>
+          打开仓库根目录的 <code>scripts/</code> 文件夹，你会看到 40 多个以 <code>verify-*</code> 命名的自动化守护神，由总调度器 <code>scripts/run-gates.ts</code> 按 <span class="term" data-definition="DAG（Directed Acyclic Graph，有向无环依赖图）：通过声明前置依赖（needs）与结算顺序（after），让互不依赖的门禁并发跑满多核 CPU，同时严格保证先生成构建产物再跑消费端检查。">DAG（有向无环依赖图）</span> 并发编排执行。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">⚡</div>
+            <h4 class="pattern-title">同提交立规即生效</h4>
+            <p class="pattern-desc">新增规则时，同一次提交必须包含门禁脚本、<code>run-gates.ts</code> 注册项以及规则文档 <code>Enforcement</code> 章节的门禁具名引用。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔩</div>
+            <h4 class="pattern-title">单向收缩的基线棘轮</h4>
+            <p class="pattern-desc">老代码里已有历史违例怎么办？通过 <span class="term" data-definition="基线棘轮（Baseline Ratchet）：基于 scripts/baseline-inventory.ts 记录历史存量违例的语法指纹；任何新增违例立刻报错，历史违例被修复后若不删减清单也会报错，保证技术债单向归零。">基线棘轮（Baseline Ratchet）</span> 冻结存量清单，新代码零容忍，旧债修一处锁死一处。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧹</div>
+            <h4 class="pattern-title">零僵尸包分类审计</h4>
+            <p class="pattern-desc"><code>verify-product-use</code> 扫描全仓所有工作区包：非实验包要么被默认产品形态实际挂载，要么在 <span class="term" data-definition="产品包分类策略（Product Package Policy）：scripts/product-package-policy.ts 中维护的显式角色账本，记录可选插件、SDK、测试底座或构建工具为何保留在实验目录之外。">产品包策略表</span> 中写明法定角色。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">门禁自身的自证铁律：先见红，再转绿</strong>
+            <p>DSH 要求每一次新增或修改门禁检查路径，都必须亲手构造一个违例样本验证门禁确实能精准拦截报错，绝不允许合入一扇永远亮绿灯的「假安检门」。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：巡礼 40+ 守护神矩阵与基线棘轮运转流程</h2>
+        <p>
+          <code>scripts/run-gates.ts</code> 将全仓门禁划分为清晰的职责编队，并内置受控并发池（对需要完整构建 TypeScript 语法树的文档与卫生聚合模式限制最多 8 个并发 Worker，防止撑爆本机内存）。点击下方任意门禁模块，查看它守卫的具体架构红线：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">第一防线：语法安全与防御红线门禁（Static &amp; Hygiene Gates）</div>
+            <div class="arch-component" data-desc="verify-no-unknown-casts：扫描全仓 AST，拦截任何未记录在基线清单中的新增 as unknown / <unknown> 类型逃生强转。">
+              <span class="arch-icon">🚫</span>
+              <span>no-unknown-casts</span>
+            </div>
+            <div class="arch-component" data-desc="verify-empty-catch：检查所有第一方 try/catch 语句，强制空 catch 对应的 try 只有单条语句、绑定名具名描述预期失败且附带安全理由注释。">
+              <span class="arch-icon">🪤</span>
+              <span>empty-catch</span>
+            </div>
+            <div class="arch-component" data-desc="verify-client-ui-i18n：拦截客户端界面组件中硬编码的英文或中文文案，强制所有用户可见文本走类型化多语言字典。">
+              <span class="arch-icon">🌍</span>
+              <span>client-ui-i18n</span>
+            </div>
+            <div class="arch-component" data-desc="verify-plugin-entry-exports & verify-no-top-level-await：确保插件入口导出符合 Cordis 加载协议，杜绝模块顶层 await 阻塞加载图。">
+              <span class="arch-icon">🔌</span>
+              <span>plugin-entry-exports</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">第二防线：包拓扑、配置闭包与单一启动入口门禁（Topology &amp; Closure Gates）</div>
+            <div class="arch-component" data-desc="verify-runtime-closure & verify-cordis-config：校验所有官方 Profile 与 cordis.yml 引用的裸插件名均已在对应解析器的 dependencies 中声明，保证运行时零缺包。">
+              <span class="arch-icon">🔗</span>
+              <span>runtime-closure</span>
+            </div>
+            <div class="arch-component" data-desc="verify-product-use & verify-default-product-isolation：依据 scripts/product-package-policy.ts 核查每个非实验包的真实产品用途，并禁止默认形态意外混入实验包。">
+              <span class="arch-icon">📦</span>
+              <span>product-use</span>
+            </div>
+            <div class="arch-component" data-desc="verify-application-entrypoints：守护「万车同钥匙」原则，拦截任何绕过统一 dsh 启动器私自暴露 Node 应用可执行入口的行为。">
+              <span class="arch-icon">🔑</span>
+              <span>application-entrypoints</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">第三防线：活文档、类型等价与字数预算门禁（Doc-Sync Gates）</div>
+            <div class="arch-component" data-desc="doc-typecheck & verify-type-equiv：真实编译 Markdown 文档中的 TypeScript 代码块，并校验文档摘录的公开类型声明与源码一字不差。">
+              <span class="arch-icon">📘</span>
+              <span>doc-typecheck</span>
+            </div>
+            <div class="arch-component" data-desc="verify-doc-budgets & verify-export-jsdoc：按字数上限清单防住核心文档膨胀成大泥球，并强制所有公开导出函数写清 @param 与 @returns 契约。">
+              <span class="arch-icon">📐</span>
+              <span>doc-budgets &amp; jsdoc</span>
+            </div>
+            <div class="arch-component" data-desc="verify-package-readme-model-experience：核查每个包的 README 是否按标准结构披露了对大模型可见的提示词文本、Token 影响与 KV Cache 前缀影响。">
+              <span class="arch-icon">🧠</span>
+              <span>readme-model-experience</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意守护神卡片，查看它在 CI 与本地预检中拦截的具体架构腐化问题</div>
+        </div>
+
+        <p>
+          当团队想在拥有几十万行存量代码的仓库里推行一条全新的语法禁令时，怎样做到「今天立刻上线拦截新人犯错，又不逼着全员停工三天改老代码」？点击「下一步」看基线棘轮如何运转：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p107-rule","label":"1. 立规与盘点：作者编写准则文档与 AST 扫描门禁，将老代码中仅存的 12 处旧违例按文件与语法指纹写入 baseline.json"},
+          {"highlight":"flow-p107-gate","label":"2. 接入调度器：在 scripts/run-gates.ts 的 sharedHygieneGates 中挂载该门禁，同一秒对全仓新提交生效","packet":true,"from":"p107-rule","to":"p107-gate"},
+          {"highlight":"flow-p107-block","label":"3. 拦截新违例：某次提交新写了一处违例（第 13 处不在清单内），或试图往 baseline.json 偷加条目，门禁与评审立即红灯阻断","packet":true,"from":"p107-gate","to":"p107-block"},
+          {"highlight":"flow-p107-shrink","label":"4. 单向收紧：后续重构顺手修掉了 2 处老违例，门禁检测到死条目强制运行 --prune 将清单缩减为 10 处，直至彻底清零！","packet":true,"from":"p107-block","to":"p107-shrink"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p107-rule">
+              <div class="flow-actor-icon">📜</div>
+              <span>新准则与指纹库<br>(baseline.json)</span>
+            </div>
+            <div class="flow-actor" id="flow-p107-gate">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>并发门禁调度器<br>(run-gates.ts)</span>
+            </div>
+            <div class="flow-actor" id="flow-p107-block">
+              <div class="flow-actor-icon">🛑</div>
+              <span>增量违例剔除臂<br>(Zero New Debt)</span>
+            </div>
+            <div class="flow-actor" id="flow-p107-shrink">
+              <div class="flow-actor-icon">📉</div>
+              <span>棘轮单向收缩<br>(--prune)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察准则 G.3 如何用基线棘轮驯服庞大代码库</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：直击 <code>run-gates.ts</code> 与产品包分类账本</h2>
+        <p>
+          打开 <code>scripts/run-gates.ts</code> 的 <code>sharedHygieneGates</code> 函数，一排排耳熟能详的架构铁律在这里全被具象化为可并行执行的子进程门禁节点：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/run-gates.ts · L451–L463</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'client-ui-i18n'</span>, <span class="code-string">'verify-client-ui-i18n'</span>, { <span class="code-property">label</span>: <span class="code-string">'client UI i18n'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'client-route-resolution'</span>, <span class="code-string">'verify-client-route-resolution'</span>, { <span class="code-property">label</span>: <span class="code-string">'client route resolution'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'no-bare-dispatcher'</span>, <span class="code-string">'verify-no-bare-dispatcher'</span>, { <span class="code-property">label</span>: <span class="code-string">'proxy-aware dispatchers'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'plugin-record-callers'</span>, <span class="code-string">'verify-plugin-record-callers'</span>, { <span class="code-property">label</span>: <span class="code-string">'plugin record callers'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'no-unknown-casts'</span>, <span class="code-string">'verify-no-unknown-casts'</span>, { <span class="code-property">label</span>: <span class="code-string">'no new unknown casts'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'empty-catch'</span>, <span class="code-string">'verify-empty-catch'</span>, { <span class="code-property">label</span>: <span class="code-string">'no new silent catches'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'css-selectors'</span>, <span class="code-string">'verify-css-selectors'</span>, { <span class="code-property">label</span>: <span class="code-string">'bucketed CSS selectors'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'theme-attributes'</span>, <span class="code-string">'verify-theme-attributes'</span>, { <span class="code-property">label</span>: <span class="code-string">'no theme attributes in feature plugins'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'cordis-root'</span>, <span class="code-string">'verify-cordis-root'</span>, { <span class="code-property">label</span>: <span class="code-string">'no new Cordis root reads'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'no-top-level-await'</span>, <span class="code-string">'verify-no-top-level-await'</span>, { <span class="code-property">label</span>: <span class="code-string">'no module-scope await'</span> }),</span>
+<span class="code-line">    <span class="code-function">pnpmScript</span>(<span class="code-string">'plugin-entry-exports'</span>, <span class="code-string">'verify-plugin-entry-exports'</span>, { <span class="code-property">label</span>: <span class="code-string">'plugin entry exports'</span> }),</span>
+<span class="code-line">  ]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">守护前端多语言红线：禁止 UI 组件里写死未国际化的裸文本。</p>
+              <p class="tl">守护前端路由解析一致性，防止页面跳转死链。</p>
+              <p class="tl">强制网络请求接入代理感知的分发器，避免企业内网代理环境下连接失效。</p>
+              <p class="tl">核查插件配置记录的调用方合法性。</p>
+              <p class="tl">守护类型安全：搭配基线清单拦截一切新增 <code>as unknown</code> 强转。</p>
+              <p class="tl">守护异常可见性：严查没有理由注释或多语句混装的静默空 <code>catch</code>。</p>
+              <p class="tl">守护样式隔离：强制插件 CSS 选择器按规范分桶，避免全局样式污染。</p>
+              <p class="tl">禁止业务功能插件越权直接篡改底层主题属性。</p>
+              <p class="tl">拦截插件绕过自身作用域偷读 Cordis 根容器上下文的违规耦合。</p>
+              <p class="tl">禁止模块顶层 <code>await</code>，确保插件图加载时序确定可控。</p>
+              <p class="tl">核查所有插件包入口的 ESM 导出结构合法无误。</p>
+              <p class="tl">结束卫生门禁数组列表（全部在纯 <span class="term" data-definition="源码平面（Source Plane）：通过 tsconfig paths 直接解析各包的 src/*.ts 源码执行静态检查与单测，在尚未运行 build 的干净工作树上也能瞬间跑通。">源码平面</span> 上高速运行）。</p>
+              <p class="tl">闭合 <code>sharedHygieneGates</code> 工厂函数，被本地 <code>pnpm run hygiene</code> 与 CI 主干道共同复用。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>scripts/product-package-policy.ts</code>：大型 Monorepo（多包单仓）最怕有人新建了一个包，后来业务下线却忘了删，变成永远跟着编译发版的「孤儿包」。看看这 10 行类型定义如何彻底堵死这个漏洞：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/product-package-policy.ts · L3–L12</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Product role that does not require a default runtime mount. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">ProductPackageCategory</span> = <span class="code-string">'optional'</span> | <span class="code-string">'sdk'</span> | <span class="code-string">'build'</span> | <span class="code-string">'test'</span> | <span class="code-string">'web-distribution'</span> | <span class="code-string">'declarations'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** One explicitly maintained package role and its reason. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">ProductPackagePolicy</span> {</span>
+<span class="code-line">  <span class="code-comment">/** Why this package remains outside the experimental group. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">reason</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** The supported product role checked against its directory. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">category</span>: ProductPackageCategory</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释定调：列出无需默认挂载进基础运行时、却依然属于正式产品体系的合法包角色。</p>
+              <p class="tl">闭合联合类型枚举全部 6 种法定例外身份：可选集成包、客户端 SDK、构建期生成器、测试支架、Web 发行内核与纯类型声明包。</p>
+              <p class="tl">空行分隔类型与接口。</p>
+              <p class="tl">注释说明：每一条豁免登记都必须同时交代身份与理由。</p>
+              <p class="tl">声明 <code>ProductPackagePolicy</code> 策略条目接口。</p>
+              <p class="tl">要求写明该包保留在 <code>packages/experimental/</code> 实验区之外的确切原因。</p>
+              <p class="tl">只读字符串 <code>reason</code>（如「需要用户显式配置 SSH 连接参数后按需启用」）。</p>
+              <p class="tl">注释点明关键机制：<code>verify-product-use</code> 门禁会拿 <code>category</code> 与该包实际所在的文件夹路径做交叉核验！</p>
+              <p class="tl">绑定上面定义的六选一严格角色类别 <code>category</code>。</p>
+              <p class="tl">闭合接口；任何既未被官方 Profile 引用、又未在此登记的包都会在门禁阶段当场报错。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：给 AI 编程套上永不疲倦的确定性反馈环</h2>
+        <p>
+          为什么在 AI 协同开发时代，机械化门禁的价值翻了十倍？因为每开启一个新会话，智能体面对的都是一张白纸；但只要仓库拥有毫秒级报错的静态门禁，智能体在本地提交前按 <code>dsh-pre-push-checks</code> 跑一遍最小相关门禁，就能在人类评审介入前把 99% 的越界代码自己修干净。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🎯</div>
+          <div class="callout-content">
+            <strong class="callout-title">动手演练：把架构隐患交给对应的自动化守护神</strong>
+            <p>将上方的门禁胶囊拖放到下方对应的违规场景框内，点击「核对匹配」体验 DSH 的防御矩阵：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p107">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="product-use">verify-product-use</div>
+            <div class="dnd-chip" draggable="true" data-answer="doc-typecheck">doc-typecheck</div>
+            <div class="dnd-chip" draggable="true" data-answer="client-ui-i18n">verify-client-ui-i18n</div>
+            <div class="dnd-chip" draggable="true" data-answer="cordis-config">verify-cordis-config</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="cordis-config">
+              <div class="dnd-zone-label">隐患 A：在 <code>cordis.yml</code> 配置文件里写了一个新插件名，却忘了把它加进所属包的 <code>package.json</code> 依赖声明里</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="product-use">
+              <div class="dnd-zone-label">隐患 B：在正式 <code>packages/</code> 目录下新建了一个辅助包，既没挂进任何官方 Profile，也没在策略表登记用途</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="doc-typecheck">
+              <div class="dnd-zone-label">隐患 C：重构了核心服务的方法签名，却忘了同步更新架构文档 Markdown 代码块里的旧调用示例</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="client-ui-i18n">
+              <div class="dnd-zone-label">隐患 D：前端开发图省事，直接在按钮组件里硬编码了英文字符串 <code>"Save Settings"</code> 未走语言字典</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p107')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p107')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p107">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="准则 G.3 配合 scripts/baseline-inventory.ts 正是为了解决这一矛盾：在立规的同一个 PR 中上线门禁并精确登记存量 18 处历史指纹，新代码违规立即阻断，存量代码后续修完一处就通过 --prune 收缩一处，清单只减不增。"
+               data-explanation-wrong="回想准则 G.3 的核心机制：只靠人工评审记忆力必然会导致违例卷土重来，而推迟门禁上线则会让等待期间继续长出新违例。利用基线清单冻结存量指纹、对增量零容忍并单向收缩才是标准解法。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 存量代码库落地新规</span>
+              <p>团队决定立下一条新规则：「业务包禁止直接导入某底层私有辅助函数」，这一语法特征完全可以用脚本自动扫描出来。但一扫描发现，老代码里有 18 个历史文件已经这么写了，本周来不及一次性重构完。</p>
+            </div>
+            <h3 class="quiz-question">遵循准则 G.3，你应当在本次提交中如何推进这条规则落地？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先只写进文档让评审员肉眼盯着，等半年后有空把 18 个文件改完再写门禁脚本</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在同一个 PR 中写好规则文档、基于基线工具建立这 18 处存量违例清单、将门禁注册进 <code>run-gates.ts</code> 立即拦截第 19 处新违例，后续每修一处同步缩减清单</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>写好门禁脚本但在 <code>run-gates.ts</code> 里加上 <code>allowFailure: true</code> 让它报错也永远绿灯放行</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="dsh-pre-push-checks 与 AGENTS.md 明确要求根据改动面挑选最小覆盖门禁（例如纯文档改动跑 doc-sync / test:docs，聚焦单包改动跑对应单测、typecheck 与相关 verify 脚本），把全平台穷举矩阵留给 CI 并发集群完成。"
+               data-explanation-wrong="查看 AGENTS.md 的本地检查原则：不要机械地在每次小改动后重复跑遍耗时极长的全仓全套套件与 Windows 模拟器；精准挑选覆盖本次变更面的最小门禁组合既快速反馈又节省本机算力。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 本地门禁执行策略</span>
+              <p>你只修改了 <code>docs/core-guidelines/</code> 下的一篇双语设计准则文档及其内部示例代码块，未触碰任何运行时包代码。准备推送分支前，你需要运行本地校验。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的门禁分层理念，最高效且完备的本地验证方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>什么都不跑直接推送到远程分支碰运气</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次改一行错别字都在本机串行重跑全量覆盖率分片、性能基准与 Wine Windows 兼容测试</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>精准匹配改动面，运行文档专属聚合门禁 <code>pnpm run doc-sync</code> 与 <code>git diff --check</code>，一次验证双语配对、链接有效性、字数预算与代码块编译</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p107')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p107')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

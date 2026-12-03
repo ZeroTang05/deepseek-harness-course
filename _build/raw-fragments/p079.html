@@ -1,0 +1,309 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：写字楼一层的门禁前台、访客登记处与收发室</h2>
+        <p>
+          如果把智能体主循环和 BFF 业务控制器比作写字楼楼上的核心研发区，那么浏览器或桌面壳刚敲响大楼正门时，谁来核对工牌、谁来递上访客宣传册、谁来帮忙收发本地文件夹？这就是宿主服务层 <code>packages/host/*</code> 的使命。
+        </p>
+        <p>
+          它就像<strong>写字楼一层的门禁前台、访客登记处与智能收发室</strong>——本身不插手楼上的 AI 推理业务，却把大楼与操作系统、网络端口、浏览器窗口之间的每一寸物理交界守得滴水不漏。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🚪</div>
+            <h4 class="pattern-title">门禁闸机与导引台（<code>webserver</code>）</h4>
+            <p class="pattern-desc">统一管理 HTTP/HTTPS 路由与 <span class="term" data-definition="协议升级（HTTP Upgrade）是浏览器从普通 HTTP 请求平滑切换为持久双向 WebSocket 连接的标准握手步骤。">WebSocket 协议升级</span>，严禁绑定全网通配地址 <code>0.0.0.0</code>，并按当前访客身份向首页动态注入启动配置。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪪</div>
+            <h4 class="pattern-title">双制式访客登记处（<code>authentication-*</code>）</h4>
+            <p class="pattern-desc">网页模式通过一次性启动令牌换取安全 <span class="term" data-definition="Cookie 是服务器种在浏览器里的身份凭证小纸条；配合 HttpOnly 与签名机制可防止网页脚本窃取或伪造会话身份。">Cookie 凭证</span>并严防长连接并发冲突；桌面客户端模式则走进程间专属可信通道。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🗂️</div>
+            <h4 class="pattern-title">双形态收发室（<code>directory-picker</code>）</h4>
+            <p class="pattern-desc">人在本机屏幕前就唤起操作系统原生选目录弹窗（<code>native</code>）；人从远端网页连入则无缝切换为网页内逐级目录浏览器（<code>browse</code>）。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔒</div>
+          <div class="callout-content">
+            <strong class="callout-title">宁可启动即崩，绝不静默降级（Fail-Loud Security）</strong>
+            <p>看看 <code>webserver</code> 的安全铁律：配置了 <code>0.0.0.0</code> 通配地址，加载阶段当场报错拒绝暴露全网网卡；配置了 HTTPS 证书但私钥不匹配，直接终止初始化，绝不悄悄退回明文 HTTP！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互与数据流：从敲下 <code>dsh web</code> 到安全进入工作区</h2>
+        <p>
+          点击下方架构图中的各个宿主模块卡片，查看一楼大厅各岗位是如何在互不耦合的前提下协同运作的：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">一、网络接入与静态呈现区（Network &amp; Assets）</div>
+            <div class="arch-component active" data-desc="WebServer（核心门禁网关）：只允许绑定明确的本机回环地址（如 127.0.0.1 / ::1）或指定网卡具体 IP；默认所有路由要求鉴权（auth: required），并提供 webserver/index-inject 事件让各插件向 HTML 首页注入与当前 Peer 绑定的启动参数。">
+              <span class="arch-icon">🌐</span>
+              <strong>webserver</strong>
+            </div>
+            <div class="arch-component" data-desc="frontend-static &amp; plugin-inventory（静态资源与插件清单）：负责托管打包好的前端页面资源，并向浏览器提供当前已激活的客户端插件包清单，让 Web 外壳按单动态装载前端插件。">
+              <span class="arch-icon">📦</span>
+              <strong>frontend-static / inventory</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">二、可插拔认证守卫区（Pluggable Authentication）</div>
+            <div class="arch-component" data-desc="authentication-token（令牌守卫）：生成带签名令牌的入口 URL（dsh web 启动打印的链接），拦截首页 ?token=... 种下持久化签名 Cookie，同时监管 /api/remote.mux 升级，同一 API Peer 重复建连立即返回 409 Conflict。">
+              <span class="arch-icon">🔑</span>
+              <strong>authentication-token</strong>
+            </div>
+            <div class="arch-component" data-desc="authentication-desktop（桌面守卫）：专为 Electron 桌面版打造，无需用户复制粘贴 URL 令牌，直接基于受控的本地桌面宿主握手机制签发 owner 身份。">
+              <span class="arch-icon">🖥️</span>
+              <strong>authentication-desktop</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">三、工作区目录选择能力缝隙（Directory Picker Seam）</div>
+            <div class="arch-component" data-desc="directory-picker（抽象服务定义）：用判别联合类型暴露 capability().kind，解耦『怎么交互』与『谁来提供』；未知 kind 默认让前端隐藏选目录按钮，保障向前兼容。">
+              <span class="arch-icon">🧭</span>
+              <strong>directory-picker (抽象层)</strong>
+            </div>
+            <div class="arch-component" data-desc="auto / native / browse（三大实现提供者）：auto 自动探测当前是否具备本机图形桌面能力，具备则挂载 native（调用 macOS/Windows/Linux 原生对话框），远程服务器或自动化测试覆盖层则挂载 browse（提供安全绝对路径列目录与建文件夹原语）。">
+              <span class="arch-icon">📂</span>
+              <strong>native / browse / auto</strong>
+            </div>
+          </div>
+          <div class="arch-description">WebServer（核心门禁网关）：只允许绑定明确的本机回环地址（如 127.0.0.1 / ::1）或指定网卡具体 IP；默认所有路由要求鉴权（auth: required），并提供 webserver/index-inject 事件让各插件向 HTML 首页注入与当前 Peer 绑定的启动参数。</div>
+        </div>
+
+        <p>
+          再通过下方数据流动画，跟拍一次你点击终端里的 <code>http://127.0.0.1:xxxx/?token=...</code> 启动链接时的完整验关过程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p079-cli","label":"1. WebServer 启动监听本机回环地址，发出 webserver/entry-url 事件；authentication-token 附上签名令牌生成完整启动链接"},
+          {"highlight":"flow-p079-auth","label":"2. 浏览器首次访问 /?token=...，authentication-token 在 webserver/request 瀑布流拦截验签，种下安全 Cookie 并重定向","packet":true,"from":"p079-cli","to":"p079-auth"},
+          {"highlight":"flow-p079-web","label":"3. 浏览器携带 Cookie 请求纯净首页 /，webserver/authorize 认出合法 owner PeerScope 予以放行","packet":true,"from":"p079-auth","to":"p079-web"},
+          {"highlight":"flow-p079-inject","label":"4. 渲染首页时触发 webserver/index-inject，插件清单与连接配置按当前 Peer 实时注入页面启动表","packet":true,"from":"p079-web","to":"p079-inject"},
+          {"highlight":"flow-p079-picker","label":"5. 用户点击新建会话选目录，前端读取 capability().kind 自动弹出本机原生窗口或网页目录树！","packet":true,"from":"p079-inject","to":"p079-picker"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p079-cli">
+              <div class="flow-actor-icon">🚀</div>
+              <span>启动入口链接<br>(WebEntryUrl)</span>
+            </div>
+            <div class="flow-actor" id="flow-p079-auth">
+              <div class="flow-actor-icon">🔑</div>
+              <span>令牌核验换证<br>(BrowserAuth)</span>
+            </div>
+            <div class="flow-actor" id="flow-p079-web">
+              <div class="flow-actor-icon">🚪</div>
+              <span>路由鉴权闸机<br>(WebServer)</span>
+            </div>
+            <div class="flow-actor" id="flow-p079-inject">
+              <div class="flow-actor-icon">💉</div>
+              <span>首页动态注入<br>(IndexInjection)</span>
+            </div>
+            <div class="flow-actor" id="flow-p079-picker">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>目录选择后端<br>(DirectoryPicker)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察门禁换证与页面装配流水线</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：令牌鉴权注册与跨形态能力缝隙定义</h2>
+        <p>
+          先阅读 <code>packages/host/authentication-token/src/index.ts</code>，看令牌插件如何用寥寥 8 行代码把浏览器会话与独立 API 客户端同时接入统一鉴权中心：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/host/authentication-token/src/index.ts · L35–L42</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  ctx.<span class="code-property">connection</span>.<span class="code-property">authentication</span>.<span class="code-function">register</span>({</span>
+<span class="code-line">    <span class="code-function">authenticate</span>(request) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> secure = ctx.<span class="code-function">get</span>(<span class="code-string">'webServer'</span>)?.<span class="code-property">protocol</span> === <span class="code-string">'https:'</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (auth.<span class="code-function">isAuthenticated</span>(request, secure)) <span class="code-keyword">return</span> peer</span>
+<span class="code-line">      <span class="code-keyword">const</span> id = auth.<span class="code-function">authenticateApi</span>(request, secure)</span>
+<span class="code-line">      <span class="code-keyword">return</span> id === <span class="code-keyword">undefined</span> ? <span class="code-keyword">undefined</span> : apiPeers.<span class="code-function">get</span>(id)</span>
+<span class="code-line">    },</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">向连接层的认证注册表挂载当前宿主的身份鉴别器（返回值会自动纳入插件卸载清理）。</p>
+              <p class="tl">每当 HTTP 请求或 WebSocket 握手到达需要鉴权的路由时，都会同步调用 <code>authenticate(request)</code>。</p>
+              <p class="tl">动态探知当前 <code>webServer</code> 是否跑在加密 <code>https:</code> 上（HTTPS 下强制校验更严格的 <code>__Host-</code> 安全前缀 Cookie）。</p>
+              <p class="tl">若携带有效的浏览器会话 Cookie，直接返回共享的主人连接身份 <code>peer</code>。</p>
+              <p class="tl">否则继续尝试校验独立程序客户端通过 <code>CONNECT_PATH</code> 换取的 API 专属凭证。</p>
+              <p class="tl">凭证有效则从存活字典 <code>apiPeers</code> 中取出对应的独立 <span class="term" data-definition="PeerScope（对端会话域）代表一个已通过鉴权的连接客户端实例，绑定了该客户端的身份权限（Principal）与断线取消信号。"><code>PeerScope</code></span>；全部未命中则返回 <code>undefined</code> 交由门禁拒绝。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/host/directory-picker/src/index.ts</code>，体会 DSH 如何为「交互形态截然不同」的能力设计抽象<span class="term" data-definition="能力缝隙（Capability Seam）由服务接口定义（Definition）、具体后端提供者（Provider）与调用消费方（Consumer）三者组成，支持通过配置无感替换底层实现。">能力缝隙（Capability Seam）</span>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/host/directory-picker/src/index.ts · L103–L113</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export abstract class</span> <span class="code-function">DirectoryPicker</span> <span class="code-keyword">extends</span> Service {</span>
+<span class="code-line">  <span class="code-keyword">constructor</span>(ctx: Context) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(ctx, <span class="code-string">'directoryPicker'</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * The backend's interaction capability.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns the discriminated capability consumers switch on.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">capability</span>(): DirectoryPickerCapability</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义抽象基类 <code>DirectoryPicker</code>，继承自 Cordis 的 <code>Service</code>。</p>
+              <p class="tl">构造器将自身注册到上下文的唯一槽位 <code>ctx.directoryPicker</code>（同时加载两个实现类会自动抛错防冲突）。</p>
+              <p class="tl">核心设计巧思：没有强行把「弹系统原生框」和「列网页目录」揉成一个四不像的方法！</p>
+              <p class="tl">通过抽象方法 <code>capability()</code> 返回带 <code>kind</code> 标签的<span class="term" data-definition="判别联合类型（Discriminated Union）是每个分支都带有固定字面量标签（如 kind: 'native' 或 kind: 'browse'）的联合类型，分支判断后自动收窄可用方法。">判别联合类型（Discriminated Union）</span>，让消费方顺畅分支处理。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战挑战：当交互形态不同时，暴露判别能力</h2>
+        <p>
+          很多系统做跨端适配时喜欢硬造「假统一接口」——结果远程 Linux 服务器没装图形界面，一调选目录就在后台卡死弹窗。DSH 在 <code>directory-picker</code> 中展示了高超的接口建模功力：<strong>实现机制相同时统一方法签名，交互形态不同时暴露判别能力（Discriminated Capability）</strong>。
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 揪出安全隐患：下面这段自定义的远程目录读取实现哪一行违反了宿主安全契约？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">提示：回想 <code>DirectoryPickerBrowseCapability.list</code> 对网络传入路径的严格限制，点击有隐患的那一行代码！</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行只是正常定义异步列目录方法签名，继续往下看路径处理逻辑！">
+              <span class="line-num">1</span>
+              <code>async list(wirePath?: string, signal?: AbortSignal): Promise&lt;DirectoryListing&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="未传路径时默认回退到宿主用户主目录 homedir() 是完全符合契约的设计。">
+              <span class="line-num">2</span>
+              <code>  const raw = wirePath ?? os.homedir()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓到真凶！来自网络的 wirePath 一旦传入相对路径（如 '../secret' 或 Windows 盘符相对路径 'C:foo'），用 path.resolve(process.cwd(), raw) 会偷偷相对于宿主进程当前工作目录解析！真实源码强制要求传入路径必须是完全限定的绝对路径（fully qualified），否则直接抛 directory-unreadable 拒绝。">
+              <span class="line-num">3</span>
+              <code>  const target = path.resolve(process.cwd(), raw)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="将 signal 传给目录扫描以支持断线及时中止是非常规范的做法。">
+              <span class="line-num">4</span>
+              <code>  return scanDirectoryLevel(target, signal)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数闭合括号没有问题，重点检查第 3 行如何解析外部传入的路径字符串！">
+              <span class="line-num">5</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p079">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="本机自动化浏览器脚本无法直接点击 macOS 或 Windows 操作系统级的原生文件选择对话框；通过叠加 pin-browse-picker.overlay.yml 将 directoryPicker 提供者切换为网页内 browse 模式，自动化工具就能直接在 DOM 页面里点击选择目录了！"
+               data-explanation-wrong="操作系统原生文件夹对话框属于浏览器网页 DOM 之外的系统窗口，网页自动化工具无法直接操作它；切换 directory-picker 能力缝隙到网页内 browse 提供者正是为此准备的标准解法。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 自动化测试与远程运维</span>
+              <p>你在带有图形桌面的 MacBook 上编写网页端自动化交互测试（或录制功能演示 GIF）。默认启动 <code>dsh web</code> 时，<code>directory-picker-auto</code> 探测到本机有桌面，自动选用了 <code>native</code> 原生系统弹窗，导致浏览器自动化脚本点不到系统原生窗口里的按钮。</p>
+            </div>
+            <h3 class="quiz-question">利用本讲学到的能力缝隙架构，最优雅的解决办法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>修改前端业务源码，把选目录按钮删掉改成硬编码路径</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>拔掉 MacBook 显示器假装自己是无头服务器</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>启动时通过 <code>--patch</code> 叠加配置覆盖层，将 <code>ctx.directoryPicker</code> 提供者指定为网页内浏览模式（<code>browse</code>）</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="WebServer 源码明确拒绝全零通配地址（0.0.0.0 / ::），防止本地开发工具在公共 Wi-Fi 或局域网下无意间把整个工作区端口暴露在所有网卡上；如需局域网或容器访问，必须显式填写具体接口的 IP 字面量并配合 TLS 与令牌鉴权。"
+               data-explanation-wrong="检查 WebServer 的 Config 契约与 isWildcardAddress 检查：0.0.0.0 会一次性监听机器上的所有网络接口，在公共网络下极易造成未预期的端口暴露，因此加载阶段就会被明确拦截报错。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 宿主网络暴露排障</span>
+              <p>同事想在云主机容器里把 <code>dsh web</code> 跑起来，顺手在配置文件里把 <code>webServer.host</code> 改成了 <code>"0.0.0.0"</code>，结果一启动进程当场报错退出。</p>
+            </div>
+            <h3 class="quiz-question"><code>dsh-host-webserver</code> 为什么在加载阶段直接拦截 <code>0.0.0.0</code>？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止意外将智能体控制面一次性暴露在所有网卡上；跨网监听必须显式指定具体网卡 IP 字面量（如容器 Pod IP）并做好鉴权与 TLS 防护</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 底层的 <code>node:http</code> 模块不支持解析带零的 IPv4 字符串</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>WebServer 只能运行在 macOS 系统上，不支持 Linux 容器网络</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p079')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p079')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

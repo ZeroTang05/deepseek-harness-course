@@ -1,0 +1,302 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：自助洗衣房里带完工短信提醒的滚筒洗衣机群</h2>
+        <p>
+          假设你抱着两大筐冬衣走进现代自助洗衣房，标准洗烘流程足足需要 45 分钟。你绝不会蹲在玻璃门前死盯滚筒转完每一圈——你把衣服塞进 3 号机按下启动键，揣好印着编号的小票，转身去隔壁咖啡馆改方案；等机器脱水烘干结束，「叮」的一声完工短信发到手机上，你再凭小票回来取走干净衣服。
+        </p>
+        <p>
+          在软件研发中，全量编译、端到端集成测试或大规模工作流往往耗时数分钟。DeepSeek Harness 的后台作业子系统（<code>dsh-jobs</code>、<code>dsh-jobs-local</code> 与 <code>dsh-tool-jobs</code>）就是这间智能自助洗衣房：接管长耗时异步任务、用定长环形窗口缓存实时输出，并在完工瞬间主动发信唤醒智能体。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎟️</div>
+            <h4 class="pattern-title">先验准入与属主绑定（Owner Fencing）</h4>
+            <p class="pattern-desc">每台作业登记明确的所属会话 <span class="term" data-definition="Owner Fencing（属主隔离围栏）：将后台作业访问与控制权限严格限制在创建它的真实会话（SessionId）名下，防止跨会话越权偷看或误杀他人作业。">owner（属主围栏）</span>（单属主默认最多并发 10 台），且要求该作用域必须装有取衣控制器；属主会话销毁时自动联动停机回收。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⭕</div>
+            <h4 class="pattern-title">定长环形观察窗（OutputRing）</h4>
+            <p class="pattern-desc">每个作业自带内存级 <span class="term" data-definition="OutputRing（有界环形输出缓冲）：按绝对 UTF-8 字节偏移量追加文本块、超出容量上限自动淘汰最老头部块并标记缺口（lossy / gapBefore）的内存结构。">OutputRing（环形输出缓冲）</span>，运行期默认保留最新 256KB，就算子进程狂吐 1GB 日志也绝不撑爆内存。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔔</div>
+            <h4 class="pattern-title">智能完工唤醒（Wakeup &amp; Inline）</h4>
+            <p class="pattern-desc">完工输出若在 <span class="term" data-definition="inlineOutputBytes（内联输出字节上限）：当后台作业全部输出不超过该阈值（默认 2048 字节）时，系统直接将输出附在完工通知里一步送达，免去模型再调一次读取工具。">inlineOutputBytes</span>（默认 2048 字节）以内，直接随通知信内联送达；超出则发精简提醒，引导模型按需调用 <code>job_output</code> 读取。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎛️</div>
+            <h4 class="pattern-title">三键式操控面板（job_* Tools）</h4>
+            <p class="pattern-desc">模型手握 <code>job_list</code>（查在途清单）、<code>job_output</code>（增量拉取最新日志或有界等待）与 <code>job_kill</code>（随时叫停无用作业）三枚标准按钮。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一条后台编译命令从投币启动到短信唤醒的全旅程</h2>
+        <p>
+          后台作业同样采用清晰的能力接缝三层架构：像 <code>bash</code>（开启后台模式）与 <code>workflow</code>（开启 <code>run_in_background</code>）都是<strong>作业生产者</strong>，<code>LocalJobRegistry</code> 是<strong>内存托管中心</strong>，而 <code>tool-jobs</code> 则是<strong>控制器与通知邮差</strong>。点击下方架构部件了解它们如何衔接：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">作业生产者层（Producers · 提交 JobSpec 启动异步工作）</div>
+            <div class="arch-component" data-desc="Shell 后台命令：将长耗时构建、测试子进程的只读输出流封装为 JobOutputSource，提交给 ctx.jobs.start 托管。">
+              <span class="arch-icon">💻</span>
+              <span>Shell 后台子进程</span>
+            </div>
+            <div class="arch-component" data-desc="后台 Workflow：通过 JobHandle.append 流式播报阶段进度，完工时将脚本最终返回值放入 JobOutcome.result。">
+              <span class="arch-icon">🔀</span>
+              <span>Workflow 后台编排</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">本地托管中心（@deepseek-ai/dsh-jobs-local · 状态、抽水泵与环形缓冲）</div>
+            <div class="arch-component" data-desc="Pump 抽水泵：以默认 150ms 节拍自动轮询拉取子进程增量字节送入环形缓冲，并在结算前执行最后一次彻底排空。">
+              <span class="arch-icon">⛽</span>
+              <span>Pump 定时抽水泵</span>
+            </div>
+            <div class="arch-component" data-desc="OutputRing 与双游标：维护模型专属消费游标 modelCursor（增量推进）与面向前端 UI 的非消费读取 readAt（互不干扰）。">
+              <span class="arch-icon">⭕</span>
+              <span>OutputRing &amp; 双游标</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">模型控制与通知投递层（@deepseek-ai/dsh-tool-jobs）</div>
+            <div class="arch-component" data-desc="attachController：挂载时向注册表登记当前作用域具备作业控制能力；未装控制器的预设严禁生产者盲目创建无人认领的后台作业。">
+              <span class="arch-icon">🔌</span>
+              <span>Controller 准入登记</span>
+            </div>
+            <div class="arch-component" data-desc="deliverSettlement：监听当前作用域内的作业结算事件，去重已等待或模型主动杀死的作业，自动向忙碌或空闲属主投递完工通知。">
+              <span class="arch-icon">📬</span>
+              <span>完工通知与防自激</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意模块，查看它在后台作业托管闭环中的精确分工</div>
+        </div>
+
+        <p>
+          点击下方动画的「下一步」，追踪一个后台测试任务如何边跑边攒日志、并在结束时精准唤醒智能体：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p063-prod","label":"1. 生产者调用 ctx.jobs.start(spec)，预检确认属主在线且当前作用域已挂载 tool-jobs 控制器"},
+          {"highlight":"flow-p063-ring","label":"2. 登记持久化事件 job/registered，后台 Pump 每 150ms 把子进程新输出灌入 OutputRing 并维护绝对字节偏移","packet":true,"from":"p063-prod","to":"p063-ring"},
+          {"highlight":"flow-p063-settle","label":"3. 子进程退出并释放资源后触发 done，注册表做最后一次排空抽水，记入 job/settled 并广播 settled 事件","packet":true,"from":"p063-ring","to":"p063-settle"},
+          {"highlight":"flow-p063-wake","label":"4. deliverSettlement 检查输出体积决定是否内联结果；见属主正处于 idle 空闲态，调用 owner.followup 主动开启新轮次汇报完工！","packet":true,"from":"p063-settle","to":"p063-wake"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p063-prod">
+              <div class="flow-actor-icon">🚀</div>
+              <span>启动预检<br>(jobs.start)</span>
+            </div>
+            <div class="flow-actor" id="flow-p063-ring">
+              <div class="flow-actor-icon">⭕</div>
+              <span>抽水与环形窗<br>(Pump &amp; Ring)</span>
+            </div>
+            <div class="flow-actor" id="flow-p063-settle">
+              <div class="flow-actor-icon">🏁</div>
+              <span>终态结算落盘<br>(job/settled)</span>
+            </div>
+            <div class="flow-actor" id="flow-p063-wake">
+              <div class="flow-actor-icon">⏰</div>
+              <span>智能唤醒投递<br>(followup / inject)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察后台任务从启动抽水到完工唤醒的流转</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：永不乱序的绝对偏移环形缓冲与防自激唤醒器</h2>
+        <p>
+          普通数组做日志截断时，如果简单删掉第 0 项，后面所有元素的下标都会往前挪，导致正在增量读取的客户端游标彻底错乱。打开 <code>packages/jobs/jobs-local/src/ring.ts</code>，看看 <code>OutputRing.append</code> 如何用单调递增的绝对字节坐标 <span class="term" data-definition="Absolute Byte Offset（绝对字节偏移量）：从作业启动第 0 字节起只增不减的全局累计字节位置；即便早期旧数据块从内存淘汰，后续块的起始坐标依然纹丝不动。">Absolute Byte Offset</span> 完美化解这一难题：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/jobs/jobs-local/src/ring.ts · L55–L69</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">append</span>(<span class="code-property">text</span>: <span class="code-keyword">string</span>, <span class="code-property">options</span>: JobAppendOptions | <span class="code-keyword">undefined</span>, <span class="code-property">cap</span>: <span class="code-keyword">number</span>): <span class="code-keyword">boolean</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (text.<span class="code-property">length</span> === <span class="code-number">0</span>) <span class="code-keyword">return false</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> bytes = Buffer.<span class="code-function">byteLength</span>(text, <span class="code-string">'utf8'</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">chunks</span>.<span class="code-function">push</span>({</span>
+<span class="code-line">      <span class="code-property">at</span>: <span class="code-keyword">this</span>.<span class="code-property">total</span>,</span>
+<span class="code-line">      text,</span>
+<span class="code-line">      bytes,</span>
+<span class="code-line">      ...options?.<span class="code-property">channel</span> !== <span class="code-keyword">undefined</span> ? { <span class="code-property">channel</span>: options.<span class="code-property">channel</span> } : {},</span>
+<span class="code-line">      ...options?.<span class="code-property">gapBefore</span> !== <span class="code-keyword">undefined</span> ? { <span class="code-property">gapBefore</span>: options.<span class="code-property">gapBefore</span> } : {},</span>
+<span class="code-line">    })</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">total</span> += bytes</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">retainedBytes</span> += bytes</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">trim</span>(cap)</span>
+<span class="code-line">    <span class="code-keyword">return true</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收新到达的文本片段、可选流通道（如 <code>stdout</code> / <code>stderr</code>）与当前内存字节上限 <code>cap</code>。</p>
+              <p class="tl">空字符串直接返回 <code>false</code>，不产生无意义的空事件惊动外部观察者。</p>
+              <p class="tl">按真实 UTF-8 字节长度精准计量（中文字符占 3 字节，避免按字符数估算导致内存越界）。</p>
+              <p class="tl">压入新数据块，关键点在于 <code>at: this.total</code>——用历史总累计字节数给这块数据打上终身不变的绝对位置钢印。</p>
+              <p class="tl">按需附带流通道名与上游丢失标记 <code>gapBefore</code>。</p>
+              <p class="tl">同步累加历史总字节数 <code>this.total</code> 与当前内存驻留字节数 <code>this.retainedBytes</code>。</p>
+              <p class="tl">立即调用 <code>this.trim(cap)</code>：一旦超出上限就从头部逐块弹出老数据（哪怕单块超大也会按 UTF-8 字符边界安全截尾绝不切碎半个汉字），随后更新最早存活偏移量 <code>earliest</code>！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          当后台任务终于跑完时，<code>tool-jobs</code> 怎样决定是主动拉起一轮新对话，还是静静放进下一步收件箱？如果模型写出了「每次被唤醒又启动一个新后台任务」的无限自激链条怎么办？打开 <code>packages/jobs/tool-jobs/src/index.ts</code>，精读第 400–413 行：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/jobs/tool-jobs/src/index.ts · L400–L413</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (delivery === <span class="code-string">'wakeup'</span> &amp;&amp; owner.<span class="code-property">status</span> === <span class="code-string">'idle'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (wakeBudget === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">        owner.<span class="code-function">followup</span>(message)</span>
+<span class="code-line">        <span class="code-keyword">return</span></span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">const</span> spent = spentWakes.<span class="code-function">get</span>(owner) ?? <span class="code-number">0</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (spent &lt; wakeBudget) {</span>
+<span class="code-line">        spentWakes.<span class="code-function">set</span>(owner, spent + <span class="code-number">1</span>)</span>
+<span class="code-line">        owner.<span class="code-function">followup</span>(message)</span>
+<span class="code-line">        <span class="code-keyword">return</span></span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">    owner.<span class="code-function">inject</span>(message)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">判断投递模式为默认的 <code>'wakeup'</code>，且属主智能体此刻正处于 <code>'idle'</code>（空闲休眠）状态。</p>
+              <p class="tl">若部署未设连续唤醒预算上限 <code>wakeBudget</code>，直接调用 <span class="term" data-definition="followup（追问唤醒）：向空闲智能体投递新消息并立即触发新一轮 AgentLoop 推理。">owner.followup(message)</span> 开启新轮次。</p>
+              <p class="tl">若配置了 <code>maxConsecutiveWakes</code>（连续自激轮次上限），查询自上次人类真实输入以来已消耗的唤醒次数 <code>spent</code>。</p>
+              <p class="tl">只要尚未触顶，便将消耗计数加一，照常调用 <code>owner.followup(message)</code> 唤醒属主。</p>
+              <p class="tl">一旦属主当前正在忙碌（<code>status === 'running'</code>），或者连续唤醒次数已触及防失控预算上限，统一落到底部调用 <span class="term" data-definition="inject（静默注入）：将消息放入收件箱等待下一次步骤或下一次人类发言时一并带入，本身不单独开启新轮次。">owner.inject(message)</span>——忙时在下一步顺带合并读取（多个同时完工的作业只花一步），超预算时安静等待人类下一次开口重置额度！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：反重复通知与双阶内存瘦身</h2>
+        <p>
+          细读 <code>jobs-local</code> 与 <code>tool-jobs</code> 的配合，你会发现处处体现着对<strong>大模型上下文卫生（Context Hygiene）</strong>的极致克制：系统绝不向模型塞入任何一句多余的废话。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔕</div>
+            <div>
+              <strong>三重智能免打扰去重</strong>
+              <p>① 模型自己调用 <code>job_kill</code> 杀掉的作业不发完工通知（工具返回值已知晓）；② 模型正在用 <code>job_output({ wait: true })</code> 阻塞等待并当场拿走结果的作业（标记为 <code>awaited: true</code>）不重复发通知；③ 通知还在收件箱排队尚未落盘时，若模型先一步调 <code>job_output</code> 读走了结果，系统会自动撤回那条冗余通知！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📉</div>
+            <div>
+              <strong>两阶段环形缓冲瘦身（256KB → 16KB）</strong>
+              <p>作业运行期保留 <code>retainBytes</code>（256KB）供随时排障；结算时先完整保留模型游标尚未读取的尾部，等模型完成首次终态读取后立即裁剪至 <code>settledRetainBytes</code>（16KB），兼顾零丢数与长会话低内存占用。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p063">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="OutputRing 严格按上限（默认 256KB）淘汰早期头部数据块以保护宿主内存，同时保持绝对偏移量单调递增；当读取游标落后于最早存活位置 earliest 时，返回 lossy: true 明确告知前段已裁剪，并附带底层子进程保留的磁盘完整溢出文件路径 spillPaths 供按需查阅。"
+               data-explanation-wrong="回看 OutputRing.readFrom 与 TrackedJob.spillPaths 源码：环形缓冲超过 256KB 会自动裁剪旧头部并将 lossy 置为 true，绝不会无上限暴涨内存，同时通过 spillPaths 提供完整流文件兜底。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 海量日志下的内存与游标行为</span>
+              <p>智能体在后台启动了一个全量构建任务，构建过程持续了 8 分钟并打印了 20MB 的编译日志，期间智能体一直在忙着修改文档，一次也没有调用过 <code>job_output</code>。现在构建结束，智能体首次调用 <code>job_output</code> 读取输出。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>LocalJobRegistry</code> 与 <code>OutputRing</code> 会呈现出什么行为？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>宿主内存里原封不动缓存了全部 20MB 字符串，并一次性塞爆大模型的上下文窗口</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>写满 256KB 后直接把构建子进程强行杀死报错</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>内存始终稳定在环形上限内，返回末尾最新日志块、标记 <code>lossy: true</code> 说明前段字节已被淘汰，并在数据源保有完整溢出文件时附带 <code>spillPaths</code> 路径供定点检索</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="当配置了 maxConsecutiveWakes（例如 3）时，连续 3 次由后台作业完工自动拉起空闲轮次后，第 4 次完工通知会自动降级为 owner.inject(message) 静默排队，从而可靠斩断无人值守下的无限自激死循环；一旦人类用户再次发送真实消息，计数器 spentWakes 立即清零恢复。"
+               data-explanation-wrong="回看刚才精读的 tool-jobs 第 270-275 行与第 405-412 行源码：maxConsecutiveWakes 专门用于防范唤醒轮次又启动新后台任务的自激链，超限后降级为 inject 等待下一次人类真实输入重置预算。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 防范无人值守自激循环</span>
+              <p>你在生产环境中发现某个智能体写出了一个坏习惯：每次后台监控作业一结束把它唤醒，它就在新轮次里顺手再启动下一个 30 秒后台作业然后休眠，在用户离开电脑后连续自动跑了上百轮。你希望在配置层给它加一道温和的刹车阀。</p>
+            </div>
+            <h3 class="quiz-question">在 <code>dsh-tool-jobs</code> 上应该调整哪个配置项，它的精确效果是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 <code>inlineOutputBytes</code> 设为 9999999</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>设置正整数 <code>maxConsecutiveWakes</code>（如 <code>5</code>）：连续自动唤醒达到 5 轮后，后续完工通知自动转为静默注入收件箱，直到用户本人发话才重置唤醒额度</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把抽水轮询间隔 <code>pumpPollMs</code> 改成 1 毫秒</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p063')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p063')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

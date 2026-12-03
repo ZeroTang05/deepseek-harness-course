@@ -1,0 +1,321 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：艺术品金库按指纹编码存画，账本上只流转防伪提画凭证</h2>
+        <p>
+          想象一家顶级拍卖行：如果每次记账都把整幅两米高的油画原件钉进纸质账本里，不到三天账本就会厚得翻不动；而如果只在账本上写一句「画放在前台桌角」，保洁阿姨一收拾桌子就会让凭证彻底失效。最可靠的办法，是先对油画做真伪鉴定并算出独一无二的指纹编码，锁进恒温防篡改金库，再把印着指纹号与尺寸的防伪提画单写进账本。
+        </p>
+        <p>
+          多模态智能体每天要吞吐大量屏幕截图、设计稿与 PDF 文档。DeepSeek Harness 的 <code>dsh-attachment</code> 子系统正是那座按指纹存画的<span class="term" data-definition="内容寻址存储（Content-Addressed Storage, 简称 CAS）指文件的存储位置由其二进制内容的加密哈希值直接决定：内容一模一样的文件在库里永远只存一份，哪怕改动一个比特也会变成截然不同的新地址。">内容寻址存储（CAS）</span>金库，确保会话日志（<code>Session Log</code>）永远保持轻盈、快速且跨机器可重放。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧾</div>
+            <h4 class="pattern-title">账本零裸字节铁律</h4>
+            <p class="pattern-desc">会话事件里绝不存放臃肿的 Base64 字符串、浏览器临时 <code>blob:</code> 链接或本机临时路径，统一只存几百字节的不可变引用凭证。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🖼️</div>
+            <h4 class="pattern-title">图片验真与归一化</h4>
+            <p class="pattern-desc">入库前完整解码像素验明正身（防假冒格式与超大像素炸弹），自动扶正 <span class="term" data-definition="EXIF 方向归一化（EXIF Orientation Normalization）指手机竖拍照片常把旋转角度写在文件头元数据里，入库时直接把像素摆正并限制长边不超过 2048 像素，避免不同模型把图片横着看错。">EXIF 旋转方向</span> 并按需派生各模型专属尺寸缓存。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📎</div>
+            <h4 class="pattern-title">通用文件原样封存</h4>
+            <p class="pattern-desc">PDF、表格与压缩包一字不改按字节流计算 <span class="term" data-definition="SHA-256 摘要（SHA-256 Digest）是一种密码学单向指纹算法，能将任意大小的字节数据浓缩成固定的 64 位十六进制字符串（如 sha256:9f86d0...），用于去重和防篡改校验。">SHA-256 摘要</span> 落盘，同时用安全别名保留可读的原文件名。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔐</div>
+          <div class="callout-content">
+            <strong class="callout-title">持久化铁律：先锁进金库，再登记账本（Persist-Before-Event）</strong>
+            <p>无论是用户上传的图片还是模型生成的图表，都必须先在 <code>&lt;DSH_HOME&gt;/attachments/v1</code> 下完成字节落盘与目录刷盘，拿到确凿的 <code>ImageAttachmentRef</code> 或 <code>FileAttachmentRef</code> 之后，才允许把消息事件追加进会话日志——彻底杜绝断电崩溃后账本里出现「空头支票」。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一张手机截图从上传到入账的四道安检</h2>
+        <p>
+          当用户在网页端粘贴一张截图点击发送时，<code>ctx.attachments.admitPromptContent()</code> 会在消息诞生前接管全部二进制载荷。点击下方「下一步」，跟拍这张截图如何一步步蜕变为防伪凭证：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p049-client","label":"1. 浏览器端提交携带 Base64 图像字节与声明类型 image/png 的原始提示词请求"},
+          {"highlight":"flow-p049-admit","label":"2. 准入守卫校验单条消息不超 20 张图 / 200MiB，完整解码像素核对真实格式，扶正方向并缩放到长边 <= 2048px","packet":true,"from":"p049-client","to":"p049-admit"},
+          {"highlight":"flow-p049-stage","label":"3. 暂存器在 tmp/ 目录以 0600 独占模式写入归一化字节，边写边算 SHA-256 并执行文件级 fsync 刷盘","packet":true,"from":"p049-admit","to":"p049-stage"},
+          {"highlight":"flow-p049-vault","label":"4. 通过原子硬链接发布到 objects/前2位哈希/完整哈希，删除暂存名、设为 0400 只读并逐级 fsync 父目录","packet":true,"from":"p049-stage","to":"p049-vault"},
+          {"highlight":"flow-p049-session","label":"5. 原消息里的庞大 Base64 被替换为轻巧的 ImageAttachmentRef（含宽高与 sha256 ID），正式写入会话账本！","packet":true,"from":"p049-vault","to":"p049-session"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p049-client">
+              <div class="flow-actor-icon">💻</div>
+              <span>前端上传载荷<br>(Prompt Upload)</span>
+            </div>
+            <div class="flow-actor" id="flow-p049-admit">
+              <div class="flow-actor-icon">🔬</div>
+              <span>解码与归一化<br>(prepareImageFile)</span>
+            </div>
+            <div class="flow-actor" id="flow-p049-stage">
+              <div class="flow-actor-icon">🧪</div>
+              <span>临时区刷盘<br>(tmp/ + fsync)</span>
+            </div>
+            <div class="flow-actor" id="flow-p049-vault">
+              <div class="flow-actor-icon">🏦</div>
+              <span>只读哈希金库<br>(objects/0400)</span>
+            </div>
+            <div class="flow-actor" id="flow-p049-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话事件日志<br>(Session Log)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察多模态附件入库全流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          如果遇到「挂羊头卖狗肉」的伪造文件后缀，或者连续上传两份内容相同但名字不同的报告，金库内部如何应对？点开下方群聊剧场一探究竟：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p049">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="inspector" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">检</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">inspectMetadata（准入安检员）</span>
+                <p>报告！刚收到一张声称是 <code>image/png</code> 的图片，我解码魔数一看其实是 JPEG 字节流！当场抛出 <code>IMAGE_TYPE_MISMATCH</code> 拒之门外，绝不让脏数据混进金库。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="keeper" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">库</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">file-store（通用文件保管员）</span>
+                <p>这边收到两份十兆的 PDF：一份叫 <code>Q1财报.pdf</code>，另一份叫 <code>备份.pdf</code>，算出 SHA-256 指纹一模一样！我在 <code>file-objects/</code> 只存一份真身，再用<span class="term" data-definition="硬链接（Hard Link）是文件系统让多个目录文件名共同指向同一份底层磁盘数据块（inode）的机制，不额外占用一分钱磁盘空间，且访问任意一个名字都像操作真实文件一样自然。">硬链接（Hard Link）</span>给两个文件名各自挂上入口，省下一半空间还保留了真实文件名。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="syncer" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">锁</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">publishStagedObject（持久化锁匠）</span>
+                <p>链接挂好后，我先把临时文件名 <code>unlink</code> 删掉，再把目标文件 <code>chmod</code> 锁死为 <code>0400</code> 纯只读，最后做完<span class="term" data-definition="目录刷盘同步（Directory fsync）指在类 Unix 系统中打开父目录句柄调用 sync()，强制把新建的文件名目录项从内核缓存刷入物理硬盘，防止机器突然断电后文件神秘消失。">目录刷盘同步（Directory fsync）</span>才通知账本落笔！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p049-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读准入后消息结构与哈希双路径发布</h2>
+        <p>
+          先看 <code>packages/attachment/attachment/src/types.ts</code> 中的 <code>AdmittedPromptContentPart</code>——准入完成后，所有沉重的二进制字节全部退居幕后，消息体里只剩下纯粹的引用凭证：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/attachment/attachment/src/types.ts · L120–L124</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Host-admitted prompt content with every attachment represented by its durable reference. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">AdmittedPromptContentPart</span> =</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">type</span>: <span class="code-string">'text'</span>; <span class="code-keyword">readonly</span> <span class="code-property">text</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">type</span>: <span class="code-string">'image'</span>; <span class="code-keyword">readonly</span> <span class="code-property">attachment</span>: ImageAttachmentRef }</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">type</span>: <span class="code-string">'file'</span>; <span class="code-keyword">readonly</span> <span class="code-property">attachment</span>: FileAttachmentRef }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">类型级安全分水岭：未准入前带 <code>data: string</code>（Base64），准入后变成此类型，编译期直接禁止未入库字节溜进会话核心。</p>
+              <p class="tl"><code>'image'</code> 分支持有 <code>ImageAttachmentRef</code>（自带已核实的真实宽高，前端渲染历史记录时无需加载原图就能预留准确高度，彻底告别页面跳动）。</p>
+              <p class="tl"><code>'file'</code> 分支持有 <code>FileAttachmentRef</code>（记录 <code>sha256:...</code> 标识、清洗后的文件名与精确字节长度）。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/attachment/attachment-local/src/file-store.ts</code>，精读通用文件入库函数 <code>saveFileVerbatim</code> 如何用 15 行代码同时实现「全局内容去重」与「保留人类可读文件名」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/attachment/attachment-local/src/file-store.ts · L93–L107</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">saveFileVerbatim</span>(</span>
+<span class="code-line">  root: <span class="code-keyword">string</span>,</span>
+<span class="code-line">  input: SaveFileAttachment,</span>
+<span class="code-line">): Promise&lt;FileAttachmentRef&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> sha256 = <span class="code-function">createHash</span>(<span class="code-string">'sha256'</span>).<span class="code-function">update</span>(input.data).<span class="code-function">digest</span>(<span class="code-string">'hex'</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> ref: FileAttachmentRef = {</span>
+<span class="code-line">    <span class="code-property">attachmentId</span>: <span class="code-function">brandString</span>&lt;AttachmentId&gt;(<span class="code-string">`sha256:${sha256}`</span>),</span>
+<span class="code-line">    <span class="code-property">name</span>: <span class="code-function">fileLeafName</span>(input.name),</span>
+<span class="code-line">    <span class="code-property">bytes</span>: input.data.byteLength,</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">const</span> objectPath = <span class="code-function">storedFileObjectPath</span>(root, sha256)</span>
+<span class="code-line">  <span class="code-keyword">await</span> <span class="code-function">publishImmutableObject</span>(root, objectPath, input.data, sha256)</span>
+<span class="code-line">  <span class="code-keyword">await</span> <span class="code-function">publishImmutableAlias</span>(root, objectPath, <span class="code-function">storedFilePath</span>(root, ref), sha256)</span>
+<span class="code-line">  <span class="code-keyword">return</span> ref</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">对原始二进制数组计算 64 位十六进制 SHA-256 指纹。</p>
+              <p class="tl">组装返回凭证 <code>ref</code>：其中 <code>fileLeafName</code> 会同时剥离正斜杠 <code>/</code> 和反斜杠 <code>\</code>（防止 Windows 客户端上传时把 <code>C:\Users\张三\...</code> 隐私路径泄漏进 Linux 服务器日志），并避开 <code>CON</code>/<code>NUL</code> 等 Windows 保留设备名。</p>
+              <p class="tl">第一步 <code>publishImmutableObject</code>：把唯一真身写入 <code>file-objects/前2位哈希/完整哈希</code>（用前两位分桶避免单目录塞进几万个文件拖慢文件系统）。</p>
+              <p class="tl">第二步 <code>publishImmutableAlias</code>：在 <code>files/前2位哈希/完整哈希/真实文件名</code> 处创建一个指向真身的只读硬链接，让模型工具看到末尾带真实后缀名的自然路径！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：跨平台存储魔鬼细节与读路径防放大</h2>
+        <p>
+          读懂 <code>attachment-local</code>，你会学到三招可以直接搬进任何企业级系统的存储绝技：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚡</div>
+            <div>
+              <strong>入库重度解码验真，读取轻量探头校验（Verify-on-Read Without Decode）</strong>
+              <p>入库时已经完整解码验证过像素；回放历史消息读取图片时，<code>readImageFile</code> 只重算一遍 SHA-256 指纹并用轻量文件头探针核对宽高，绝不重复全量解码像素，防止翻看长历史时触发 CPU 峰值放大。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🪟</div>
+            <div>
+              <strong>跨平台硬链接顺序：先删临时名，后锁 <code>0400</code> 只读</strong>
+              <p>在 Windows NTFS 文件系统上，只读属性由同一个文件的所有硬链接共享；一旦先设为 <code>0400</code> 只读，连 <code>tmp/</code> 里的临时暂存名都会被拒绝删除！源码严格保证先 <code>unlink(staged.path)</code> 再 <code>chmod(target, 0o400)</code>，一套逻辑通吃 macOS、Linux 与 Windows。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 架构师找茬挑战：找出下方附件文件名提取函数中的跨平台隐私泄漏漏洞</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">
+            假设服务端运行在 Linux 容器中，一位使用 Windows 电脑的客户上传了桌面文件 <code>C:\Users\Alice\SecretProject\report.pdf</code>。请点击下方会导致客户本机隐私目录名原样泄漏进会话日志的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="导入 Node 标准库 path 模块本身没有语法错误，问题出在下面怎么跨平台调用它！">
+              <span class="line-num">1</span>
+              <code>import path from 'node:path'</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="判空兜底返回默认名 'file' 是完全合理的。">
+              <span class="line-num">2</span>
+              <code>export function sanitizeUploadName(raw?: string): string {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行只是处理未传文件名的情况，再往下看第 4 行！">
+              <span class="line-num">3</span>
+              <code>  if (!raw) return 'file'</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="火眼金睛！在 Linux（POSIX）宿主机上，path.basename() 只把正斜杠 / 当作路径分隔符，反斜杠 \ 被当成普通文件名字符！结果整串 'C:\Users\Alice\SecretProject\report.pdf' 会原封不动存进会话日志。因此 DSH 源码专门同时查找 / 和 \ 的最大下标来剥离客户端路径！">
+              <span class="line-num">4</span>
+              <code>  return path.basename(raw).slice(0, 255)</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p049">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="完全正确！当并发或重复写入在 link() 时遇到 EEXIST（目标哈希路径已存在），publishStagedObject 绝不盲信磁盘上已有的同名文件完好无损，会立刻重算现有文件的真实 SHA-256 指纹进行核对，失配即抛 ATTACHMENT_CORRUPT，防止静默复用半截损坏数据。"
+               data-explanation-wrong="回看 publishStagedObject 源码：遇到 EEXIST 时，它会调用 await digestFile(target) !== staged.sha256 重新验证磁盘上已有文件的真实哈希值，确保即便磁盘曾被外部意外篡改也能当场揪出。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 去重碰撞与防静默损坏</span>
+              <p>用户第二次上传了一张与上周完全相同的架构图，<code>publishStagedObject</code> 在尝试将临时文件硬链接到 <code>objects/a3/a3f9...</code> 时收到了操作系统的 <code>EEXIST</code>（目标文件已存在）错误码。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>attachment-local</code> 会执行什么动作来确保万无一失？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把本次上传当成系统崩溃报错，禁止用户在任何会话里二次发送同一张图</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>读取磁盘上已存在的目标文件重算 SHA-256 校验完整性；校验一致则安全复用并清理临时文件，不一致则抛 ATTACHMENT_CORRUPT</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>强行删除只读旧文件并用随机数字后缀无限复制新副本</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="答在点子上了！不同大模型供应商对图片长宽与体积限制各不相同。金库底层保存一份与供应商无关的高质量归一化母本（ImageAttachmentRef），请求某具体模型时再通过 readImageRequest() 按需派生并缓存带 ImageVariantId 的模型专属版本，切换模型时母本毫发无损！"
+               data-explanation-wrong="想一想多模型切换场景：如果入库时就按 A 模型的严苛小尺寸把原图压糊存死，切到高分辨率 B 模型时就再也看不清小字了。因此 DSH 坚持「存一份供应商中立母本 + 按路由派生缓存请求变体（RequestImageAttachment）」。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多模型路由下的图像规格适配</span>
+              <p>同一个会话里，用户先用支持 2048px 高清视觉的模型 A 分析了一张电路图，下一轮又切换到单图上限更严格（例如最大 1024px、1MB）的模型 B 继续追问同一张电路图。</p>
+            </div>
+            <h3 class="quiz-question"><code>dsh-attachment</code> 如何优雅支撑跨模型的不同图片尺寸与体积限制？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>入库时保存供应商中立的归一化母本，发请求时通过 readImageRequest 按目标模型的尺寸与字节上限确定性派生并缓存变体（ImageVariantId）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次切换模型都弹窗要求用户自己在修图软件里重新裁剪后再上传一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接覆盖修改金库里原有的只读哈希文件，把母本永久缩成最小尺寸</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p049')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p049')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

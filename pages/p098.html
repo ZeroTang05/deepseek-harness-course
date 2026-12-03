@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 098 讲：哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p098" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 098 讲 · 哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 16 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/cookbook/reviewing-persistence-type-changes.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/session-format-status.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/session/session-format-catalog/src</span>
+        </div>
+        <span class="module-number">098</span>
+        <h1 class="module-title">哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级</h1>
+        <p class="module-subtitle">既不背负向下兼容历史死代码的包袱，又绝不弄丢用户任何一个旧版本会话文件——看 DSH 如何兼得鱼与熊掌</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>城市地铁扩建新线换乘站，保留老站历史风貌同时用单向扶梯无缝接入高铁网</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：城市地铁扩建新线换乘站——保留老站风貌同时用单向扶梯无缝接入高铁网</h2>
+        <p>
+          几乎所有快速迭代的软件都会撞上一道残酷的两难选择题：想大刀阔斧重构接口，怕把用户电脑里攒了半年的历史会话存档读崩；想保住旧存档，业务代码里又塞满了 <code>if (v === 1) ... else if (v === 2)</code> 的兼容分支，三年下来整个仓库沦为历史死代码博物馆。
+        </p>
+        <p>
+          DeepSeek Harness 用「<strong>代码激进演进 + 存档只增不改</strong>」的双轨设计，同时拿下了清爽源码与零数据丢失：它就像城市扩建最新一代高铁网——百年老地铁站原砖原瓦永久保留（绝不拆毁覆盖旧文件），每两代站台之间架设一段独立的单向换乘扶梯，而高铁主干线上的所有列车（业务插件）永远只跑最新一代标准轨距！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏛️</div>
+            <h4 class="pattern-title">不可变世代文件（Immutable Generations）</h4>
+            <p class="pattern-desc">采用<span class="term" data-definition="不可变世代文件（Immutable Generation Files）指每个会话格式版本对应独立命名的落盘文件（如 session.jsonl、session.v1.jsonl），一旦提交落盘就永不重命名、覆盖或删除。">不可变世代文件</span>机制：已落盘的旧版文件<strong>永远不重命名、不覆盖、不删除</strong>；写入升级时直接在旁边新建更高版本号的继任文件。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪜</div>
+            <h4 class="pattern-title">静态相邻迁移链（Adjacent Migrations）</h4>
+            <p class="pattern-desc">每个迁移包只专心负责一步转换（如 <code>v2 → v3</code>、<code>v3 → v4</code>）；业务层消费者<strong>永远只认识最新逻辑格式</strong>，核心代码里零历史兼容死分支。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚡</div>
+            <h4 class="pattern-title">预稳定同步升级（Pre-Stable APIs）</h4>
+            <p class="pattern-desc">面对<span class="term" data-definition="预稳定 API（Pre-Stable API）指尚未冻结版本号的内部与公开代码接口；重构时直接一次性同步更新全仓所有消费者，拒绝保留过时的兼容包装层。">预稳定 API</span>，修改时直接全仓一次性同步更新所有调用方，不留半吊子过渡桥接层，并同步沉淀人类可读的<span class="term" data-definition="升级指南（Upgrade Guide，位于 docs/upgrade-guide/）指当改动破坏了 CLI、配置键名、持久化格式或 SDK 等外部可感知接口时，必须随 PR 一起编写的用户迁移指南。">升级指南（Upgrade Guide）</span>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💎</div>
+          <div class="callout-content">
+            <strong class="callout-title">对用户数据的庄严承诺：预发布版同样神圣不可丢弃</strong>
+            <p><code>docs/session-format-status.md</code> 明确写下铁律：哪怕是带 <code>alpha</code>、<code>beta</code> 或 <code>rc</code> 标签的预发布产品版本，只要正式对外发布过，它写下的会话格式就立即受到完整的持久化迁移保护，绝不把真实用户的历史对话当试验品丢弃。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：打开一份半年前的 v1 旧存档时，底层发生了什么？</h2>
+        <p>
+          假设当前安装的 DSH 最新会话格式是 <code>v4</code>，而你的会话目录里躺着一份早期版本留下的 <code>session.v1.jsonl</code>。点击「下一步」，观察「只读浏览」与「继续追问写入」是如何优雅配合的：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p098-dir","label":"1. JSONL 存储后端扫描会话目录，自动挑出当前编号最高的主干世代文件 session.v1.jsonl"},
+          {"highlight":"flow-p098-chain","label":"2. 载入静态格式目录（Catalog），在内存中依次串联执行 v1→v2、v2→v3、v3→v4 三段相邻纯迁移扶梯","packet":true,"from":"p098-dir","to":"p098-chain"},
+          {"highlight":"flow-p098-val","label":"3. 迁移产物通过 validateInstalledCurrentSessionArtifact 严格全量校验；若是只读打开，直接把纯净 v4 事件交给业务层，磁盘零写入！","packet":true,"from":"p098-chain","to":"p098-val"},
+          {"highlight":"flow-p098-pub","label":"4. 若是继续聊天的写入打开（Write Open），先在原文件旁独占编码并校验发布全新的 session.v4.jsonl，老 v1 文件毫发无损保留！","packet":true,"from":"p098-val","to":"p098-pub"},
+          {"highlight":"flow-p098-app","label":"5. 上层 AgentLoop 与 UI 全程只看到热腾腾的标准 v4 事件，一行旧版兼容 if/else 都不用写！","packet":true,"from":"p098-pub","to":"p098-app"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p098-dir">
+              <div class="flow-actor-icon">📂</div>
+              <span>旧世代存档<br>(session.v1.jsonl)</span>
+            </div>
+            <div class="flow-actor" id="flow-p098-chain">
+              <div class="flow-actor-icon">🪜</div>
+              <span>相邻迁移扶梯链<br>(v1→v2→v3→v4)</span>
+            </div>
+            <div class="flow-actor" id="flow-p098-val">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>当前版本终检<br>(Validate v4)</span>
+            </div>
+            <div class="flow-actor" id="flow-p098-pub">
+              <div class="flow-actor-icon">✨</div>
+              <span>并排发布新世代<br>(session.v4.jsonl)</span>
+            </div>
+            <div class="flow-actor" id="flow-p098-app">
+              <div class="flow-actor-icon">🚄</div>
+              <span>零包袱业务层<br>(Current Readers)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍不可变世代文件的无损升级之旅</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          那如果今天有人手滑改了一个持久化事件字段，忘了考虑旧数据兼容性怎么办？点开下方群聊，看<span class="term" data-definition="持久化类型确认门禁（Persistence-Type Acknowledgement Gate，即 verify-persistence-changes）指自动对所有落盘事件类型计算结构指纹，一旦发现字段变动就强制要求开发者提交双语兼容性分析与验证记录的自动化卡点。">持久化确认门禁</span>如何当场拦截：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p098">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="dev" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">研</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">功能开发者</span>
+                <p>我刚刚把钩子审计事件里的一个字段从必填改成了可选（<code>decision?: string</code>），本地单测全绿，准备直接推分支提 PR 啦！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gate" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">门</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">verify-persistence-changes（持久化指纹门禁）</span>
+                <p>红灯拦截！检测到持久化事件类型结构指纹发生变化，且标记为 <code>requiresCompatibilityReview</code>，未附带确认记录前禁止通过 <code>doc-sync</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="arch" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">架</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">首席架构师</span>
+                <p>别慌！先评估新旧双向读取安全性：已有旧记录仍然合法、缺失该字段不会引发危险误判时，无需盲目升大版本号；用 <code>persistence-changes --record</code> 提交中英双语的兼容性说明与实跑测试证据，显式签署 <code>--decision same-version</code> 即可过关！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="dev" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">研</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">功能开发者</span>
+                <p>太踏实了！每一笔持久化字段的改动都有结构化指纹存档和双语兼容性证词，再也不怕谁半夜悄悄改坏用户存档格式了。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p098-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：静态相邻迁移目录与当前格式终检关口</h2>
+        <p>
+          打开 <code>packages/session/session-format-catalog/src/historical.ts</code>，看各代<span class="term" data-definition="编解码器（Codec，Coder/Decoder 缩写）指负责特定单个版本（如 V2 或 V3）字节格式解析与序列化的独立模块，与相邻迁移器配对组成完整的历史还原链。">编解码器（Codec）</span>与<span class="term" data-definition="相邻迁移器（Adjacent Migration）指严格只负责将 vN 数据无损转换为 vN+1 数据的纯转换步骤；跨多代升级通过按序函数组合自动完成，无需编写 N×N 网格迁移代码。">相邻迁移器</span>是如何像乐高积木一样静态拼装成链的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-format-catalog/src/historical.ts · L10–L21</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export const</span> historicalSessionFormatCatalog = <span class="code-function">createSessionFormatCatalog</span>({</span>
+<span class="code-line">  <span class="code-property">currentVersion</span>: <span class="code-number">3</span>,</span>
+<span class="code-line">  <span class="code-property">codecs</span>: [releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, releasedV2SessionFormatCodec, releasedV3SessionFormatCodec],</span>
+<span class="code-line">  <span class="code-property">currentEncoder</span>: releasedV3SessionFormatCodec,</span>
+<span class="code-line">  <span class="code-property">migrations</span>: [sessionFormatV0ToV1, sessionFormatV1ToV2, sessionFormatV2ToV3],</span>
+<span class="code-line">  <span class="code-property">restoreCurrent</span>: artifact =&gt; <span class="code-function">restoreReleasedV3Artifact</span>(artifact, RELEASED_V3_EVENT_TYPES),</span>
+<span class="code-line">  <span class="code-property">restoreTransformedCurrent</span>: artifact =&gt; <span class="code-function">restoreReleasedV3Artifact</span>(artifact, RELEASED_V3_EVENT_TYPES),</span>
+<span class="code-line">  <span class="code-property">restoreCurrentHeader</span>(header) {</span>
+<span class="code-line">    <span class="code-function">assertReleasedV3Header</span>(header)</span>
+<span class="code-line">    <span class="code-keyword">return</span> header</span>
+<span class="code-line">  },</span>
+<span class="code-line">})</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">直接静态导入每一代已冻结的 Codec 与迁移包，完全不依赖运行时挂载了哪些业务插件，保证离线工具也能独立读取历史存档。</p>
+              <p class="tl"><code>codecs</code> 数组按世代登记物理格式解码器，读到哪一代文件就精准匹配哪一代解码器。</p>
+              <p class="tl"><code>migrations</code> 数组清晰排开单步阶梯：<code>V0→V1</code>、<code>V1→V2</code>、<code>V2→V3</code>（在主目录 <code>generated.ts</code> 中继续接上 <code>V3→V4</code>），每多出一个新版本只需在队尾追加一步，老迁移代码永不翻修！</p>
+              <p class="tl"><code>restoreCurrent</code> 与 <code>restoreCurrentHeader</code> 在链条终点按目标版本的冻结词汇表做语义还原与头部断言。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          当历史存档顺着扶梯升到最新一代后，再看同目录下的 <code>current.ts</code> 如何执行最后一道铁面无私的入关终检：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-format-catalog/src/current.ts · L36–L49</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">validateInstalledCurrentSessionArtifact</span>(artifact: SessionFormatArtifact): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (artifact.header.version !== SESSION_FORMAT_VERSION) {</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(</span>
+<span class="code-line">      <span class="code-string">`installed Session format is v${SESSION_FORMAT_VERSION}, got v${artifact.header.version}`</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-function">validateSessionLog</span>(</span>
+<span class="code-line">    artifact.header <span class="code-keyword">as unknown as</span> SessionHeader,</span>
+<span class="code-line">    artifact.events <span class="code-keyword">as</span> SessionEvent[],</span>
+<span class="code-line">    <span class="code-function">SessionLogOffset</span>(artifact.inheritedEventCount),</span>
+<span class="code-line">    <span class="code-string">'detached'</span>,</span>
+<span class="code-line">    currentSessionMessageProjections,</span>
+<span class="code-line">  )</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">唯一写权威常量 <code>SESSION_FORMAT_VERSION</code> 坐镇关口：如果经过迁移或读取后版本号对不上（例如旧软件试图强行打开未来高版本存档），当场抛错拒绝，绝不硬读损坏用户数据！</p>
+              <p class="tl">随后调用当前已安装核心包的 <code>validateSessionLog</code>，一次性核验会话头、事件信封、消息投影、分叉切割点等全部不变量。</p>
+              <p class="tl">只要跨过第 49 行这扇门，全仓库上百个业务插件拿到的就 100% 是最新、最干净的当前版本事件流！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、全章总收官与实战检验：六大第一性原理合璧</h2>
+        <p>
+          恭喜你学完第 16 章全部六讲！回看这六条法则——<strong>全插件对称可替换、能力接缝三元拆合、事件溯源唯一母钟、显式规格快速失败、严守物理边界信任内部类型、只增不改前向迁移</strong>——它们共同构成了顶尖智能体工程抵御熵增的钢铁脊梁。
+        </p>
+
+        <div class="dnd-container animate-in" id="dnd-p098">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 演进策略对号入座：将四种变更场景拖入 DSH 对应的标准工程动作中</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="write-open">并排独占生成 session.v4.jsonl，保留老 v1 原文件不动</div>
+            <div class="dnd-chip" draggable="true" data-answer="breaking-api">全仓一次性同步更新所有调用方，并编写 Upgrade Guide 升级指南</div>
+            <div class="dnd-chip" draggable="true" data-answer="same-ver">评估双向读取安全后，运行 persistence-changes 签署 same-version 记录</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="same-ver">
+              <div class="dnd-zone-label">📝 场景 1：给某个落盘事件新增一个向下安全兼容的可选元数据字段</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="write-open">
+              <div class="dnd-zone-label">💾 场景 2：以写入模式（Write Open）恢复一个旧版 <code>v1</code> 会话继续对话</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="breaking-api">
+              <div class="dnd-zone-label">🔧 场景 3：修改了一项对外可感知的 CLI 参数或预稳定 SDK 接口签名</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4)">
+            <button type="button" class="quiz-check-btn" style="margin-top:0" onclick="checkDnD('dnd-p098')">核对匹配</button>
+            <button type="button" class="quiz-reset-btn" style="margin-top:0" onclick="resetDnD('dnd-p098')">重置</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p098">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="不可变世代原则严禁覆盖或删除已提交的旧版本会话文件！保留旧文件意味着即使迁移写入中途断电，原始历史数据依然 100% 完好无损；新版本通过独占发布并排的 session.vN.jsonl 继任文件接力。"
+               data-explanation-wrong="直接在原地覆写或迁移完立刻 unlink 删掉用户的原始 v1 文件是极高危动作：一旦新版本编码存在隐藏缺陷或中途崩溃，用户几个月的珍贵工作记录将永久灰飞烟灭，再无抢救可能。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 守护用户历史存档底线</span>
+              <p>有位新加入的存储开发同学觉得会话文件夹里同时留着旧的 <code>session.v1.jsonl</code> 和新的 <code>session.v4.jsonl</code> 看着碍眼，提议在迁移成功后顺手执行 <code>fs.unlink(oldFilePath)</code> 把老文件直接删掉，或者直接在老文件原路径覆盖写入。</p>
+            </div>
+            <h3 class="quiz-question">为什么 DSH 架构规范坚决禁止这种「原地覆盖或删旧文件」的操作？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 语言没有删除本地文件的 API</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了故意占满用户的硬盘空间</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>已提交的世代文件保持绝对不可变（只增不改、永不覆写删除），确保断电崩溃或紧急排障时原始历史事实零损毁，且只读浏览完全不触碰磁盘</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="得益于存储打开入口处的静态相邻迁移链，所有历史世代在进入内存时已统一转换为最新逻辑格式；因此新开发的统计插件只需面向当前的最新 SessionEvent 结构编写，保持零历史包袱！"
+               data-explanation-wrong="如果每个新写的插件都要自己去兼容 v0、v1、v2、v3 四套历史字段名，整个全插件架构很快就会被成百上千处重复的版本判断拖垮——这正是相邻迁移链替所有上层消费者屏蔽掉的脏活。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 编写新业务插件时的认知减负</span>
+              <p>你要编写一个新的会话导出分析插件，去统计用户历史会话中的工具调用耗时。你知道仓库历史上经历过 <code>v0</code> 到 <code>v4</code> 五代持久化格式演进。</p>
+            </div>
+            <h3 class="quiz-question">在你的新插件业务代码里，需要写几个版本的兼容解析逻辑？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>必须写齐 <code>v0</code>、<code>v1</code>、<code>v2</code>、<code>v3</code>、<code>v4</code> 五套 <code>if/else</code> 解析分支</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只需针对当前唯一最新的逻辑格式编写一套干净代码；旧存档在打开时已由底层相邻迁移链自动升维并校验为当前格式</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>遇到 <code>v4</code> 以前的旧会话直接弹窗报错拒绝统计</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p098')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p098')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 098 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p097.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 097 讲</span>
+        <span class="tb-pager-title">哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p099.html">
+        <span class="tb-pager-dir">下一讲 · 第 099 讲 →</span>
+        <span class="tb-pager-title">事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 16 章 · 第 098 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

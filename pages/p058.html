@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 058 讲：运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p058" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 058 讲 · 运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 9 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/extensions/cordis-host-runner/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/extensions/tool-cordis/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/extensions.md</span>
+        </div>
+        <span class="module-number">058</span>
+        <h1 class="module-title">运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？</h1>
+        <p class="module-subtitle">终极元能力揭秘：智能体自己编写或安装一个 Cordis 插件并在当前进程实时挂载生效的全链路</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>航天空间站机械臂在轨自主更换并接通新科学实验舱段</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：航天空间站机械臂在轨自主更换并接通新实验舱段</h2>
+        <p>
+          传统的软件智能体就像一艘出厂时焊死所有仪器的探测器——遇到设计图纸之外的新需求，只能停机等地面工程师改源码、重新打包、重启进程。而真正的空间站在太空轨道飞行时，舱外机械臂可以先用激光雷达扫描对接口规格，再抓起一个全新的科学实验舱段精准对接锁紧，在<strong>不中断全站供电与维生系统</strong>的前提下实时扩展出新功能！
+        </p>
+        <p>
+          本讲揭秘的 <code>extensions</code> 子系统，正是 DeepSeek Harness 最激动人心的终极元能力——<strong>运行时自我进化（Runtime Self-Modification）</strong>：智能体在对话中途先检视当前宿主与浏览器的真实 API，再亲手编写一个全新的 <span class="term" data-definition="动态 Cordis 插件（Dynamic Cordis Plugin）：由智能体在会话运行期实时编写定义、包含后端 Host 半身与可选前端浏览器 Client 半身的内存热挂载扩展组件。">动态 Cordis 插件</span>，经沙盒与人工授权把关后当场热挂载生效！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔭</div>
+            <h4 class="pattern-title">tool-cordis：接口激光探测器</h4>
+            <p class="pattern-desc">提供只读工具 <code>cordis_inspect</code>，让智能体在动笔写代码前精确查询当前进程有哪些服务、方法签名与前端插槽，彻底告别凭空臆造 API。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🦾</div>
+            <h4 class="pattern-title">DynamicCordisRunner：在轨对接机械臂</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.dynamicCordisRunner</code>，管理会话私有的稳定插件身份（<code>pluginId</code>）与不可变版本包（<code>packageId</code>），编排后端挂载与前端人工审批。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛡️</div>
+            <h4 class="pattern-title">Sandbox &amp; Guard：受控气闸舱</h4>
+            <p class="pattern-desc">基于 <span class="term" data-definition="node:vm（Node 虚拟机上下文）：V8 引擎提供的独立全局执行环境（Realm），可定制注入受控的全局变量并隔离未授权的原生对象。">node:vm</span> 与白名单代理门面（<span class="term" data-definition="Façade（门面代理模式）：在真实核心对象外包裹一层只暴露白名单方法、自动拦截越权属性访问与危险返回值的安全外壳。">Façade</span>），把所有副作用收拢进可一键卸载的生命周期内。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚀</div>
+          <div class="callout-content">
+            <strong class="callout-title">前后端全栈自进化：既能长出新工具，也能在界面上画出新面板！</strong>
+            <p>一个动态包可以同时包含 <code>code.host</code>（在 Node 宿主里监听事件、调用服务、注册新工具）与 <code>code.client</code>（在 Web 界面里渲染自定义交互图表或控制面板），并通过 <code>harness.handle</code> 与 <code>host.call</code> 实现前后端类型化 JSON 通信。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从探测接口、铸造版本到热挂载自愈的完整闭环</h2>
+        <p>
+          让 AI 给正在运行的自己写插件，最怕两件事：一是语法或类型写错把主进程搞崩，二是未经允许偷偷在用户浏览器里跑脚本。看看 DSH 如何把整条流水线设计得既丝滑又固若金汤。
+        </p>
+        <p>
+          点击下方「下一步」，跟拍空间站机械臂完成一次全栈动态插件在轨挂载的全过程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p058-agent","label":"1. 智能体先调用只读工具 cordis_inspect，摸清当前 Host 与 Client 已挂载的服务清单与精确方法签名"},
+          {"highlight":"flow-p058-inspect","label":"2. CordisInspectRegistry 返回结构化目录与接口说明，确保智能体掌握百分百真实的运行时契约","packet":true,"from":"p058-agent","to":"p058-inspect"},
+          {"highlight":"flow-p058-runner","label":"3. 智能体提交代码调用 define：precheckCode 立即做零执行语法预检（若误写 TypeScript 语法当场返回修改对照范例），通过后铸造不可变的 packageId","packet":true,"from":"p058-agent","to":"p058-runner"},
+          {"highlight":"flow-p058-client","label":"4. 智能体请求 run 激活该版本：因包含浏览器前端代码 code.client，Runner 挂起为 awaiting-approval 并发出请求，等待用户在界面点击批准","packet":true,"from":"p058-runner","to":"p058-client"},
+          {"highlight":"flow-p058-sandbox","label":"5. 用户批准后，Host 半身在 vm 沙盒与白名单 ctx 门面下作为子 Fiber 启动；Client 半身按精确 pluginRunId 拉取源码渲染上屏！","packet":true,"from":"p058-client","to":"p058-sandbox"},
+          {"highlight":"flow-p058-agent","label":"6. 闭环自愈：若运行期渲染或处理器抛错，Runner 自动将精准诊断信息注入会话引导智能体编写新版本 packageId 热替换修复！","packet":true,"from":"p058-sandbox","to":"p058-agent"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p058-agent">
+              <div class="flow-actor-icon">🧠</div>
+              <span>自进化智能体<br>(Agent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p058-inspect">
+              <div class="flow-actor-icon">🔭</div>
+              <span>只读检视表<br>(cordisInspect)</span>
+            </div>
+            <div class="flow-actor" id="flow-p058-runner">
+              <div class="flow-actor-icon">🦾</div>
+              <span>动态运行器<br>(RunnerService)</span>
+            </div>
+            <div class="flow-actor" id="flow-p058-client">
+              <div class="flow-actor-icon">👤</div>
+              <span>浏览器与人工审批<br>(Client Gate)</span>
+            </div>
+            <div class="flow-actor" id="flow-p058-sandbox">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>受控沙盒协程<br>(VM + Guard Fiber)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察智能体运行时自我进化的六步安全闭环</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>三层身份锚点：PluginId → PackageId → PluginRunId</strong>
+              <p><code>pluginId</code> 代表这件作品的长期户口（由当前会话独占拥有）；每次改代码都会追加一个永不覆盖的不可变版本快照 <code>packageId</code>；每次实际启动又会颁发唯一的运行期令牌 <code>pluginRunId</code>，过期的旧页面请求会被 <code>stale-run</code> 精准拒之门外。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>跨领域原语缝合（Dual-Realm instanceof Prelude）</strong>
+              <p>在 Node 的 <code>vm</code> 沙盒里，<code>[] instanceof Array</code> 对宿主传进来的数组默认会返回 <code>false</code>（因为分属两个不同的全局 <span class="term" data-definition="Realm（领域/全局域）：JavaScript 引擎中一套独立的全局对象与内置构造函数集合（如 Object、Array、Error）；跨 Realm 直接用原生 instanceof 判断会失效。">Realm</span>）。<code>sandbox.ts</code> 巧妙改写了沙盒内内置构造函数的 <code>Symbol.hasInstance</code>，让双边对象判断无缝兼容且丝毫不污染宿主原型！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：两步渐进检视工具与防逃逸白名单守卫</h2>
+        <p>
+          先打开 <code>packages/extensions/tool-cordis/src/index.ts</code>，看看 <code>cordis_inspect</code> 工具的 <code>execute</code> 实现——它把上一讲我们刚学过的「渐进式披露」同样用在了运行时 API 探索上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/extensions/tool-cordis/src/index.ts · L45–L56</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">async</span> <span class="code-function">execute</span>({ query }, exec): Promise&lt;JsonValue&gt; {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (query === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> { providers: ctx.cordisInspect.<span class="code-function">list</span>() } <span class="code-keyword">as unknown as</span> JsonValue</span>
+<span class="code-line">      <span class="code-keyword">const</span> data = <span class="code-keyword">await</span> ctx.cordisInspect.<span class="code-function">query</span>(</span>
+<span class="code-line">        query.platform,</span>
+<span class="code-line">        query.provider,</span>
+<span class="code-line">        query.method,</span>
+<span class="code-line">        query.input,</span>
+<span class="code-line">        <span class="code-function">requireAgent</span>(exec),</span>
+<span class="code-line">        exec.signal,</span>
+<span class="code-line">      )</span>
+<span class="code-line">      <span class="code-keyword">return</span> { platform: query.platform, provider: query.provider, method: query.method, data }</span>
+<span class="code-line">    },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">工具执行入口，接收可选的 <code>query</code> 查询条件与当前执行上下文 <code>exec</code>。</p>
+              <p class="tl">第一步探索：当模型省略 <code>query</code> 时，直接返回 Host 与已连接 Client 的全量只读检视提供者目录与方法 Schema。</p>
+              <p class="tl">第二步深挖：当模型选定目标后，调用跨端路由器 <code>ctx.cordisInspect.query</code> 发起精确查询。</p>
+              <p class="tl">指明目标运行面（<code>'host'</code> 后端进程或 <code>'client'</code> 浏览器页面）。</p>
+              <p class="tl">指明目录中列出的提供者 ID（如服务目录或配置检视器）。</p>
+              <p class="tl">指明只读检视方法名。</p>
+              <p class="tl">传入符合该方法 Schema 的 JSON 参数。</p>
+              <p class="tl">绑定当前调用方 <code>Agent</code> 身份（用于按该智能体的可见作用域过滤结果，以及路由到所属会话的前端页面）。</p>
+              <p class="tl">透传协作取消信号，若前端页面超时未响应（默认 10 秒）可干净中断。</p>
+              <p class="tl">完成异步跨端查询。</p>
+              <p class="tl">连同路由坐标与无损 JSON 结果一并返回给模型。</p>
+              <p class="tl">方法结束。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/extensions/cordis-host-runner/src/guard.ts</code>，精读防逃逸守卫函数 <code>denyContext</code>。动态插件只能拿到包裹了白名单门面的假 <code>ctx</code>，万一某个被注入的服务方法在返回值里不小心把真实的裸 <code>Context</code> 吐了出来，沙盒岂不瞬间失守？看这 10 行代码如何焊死最后一扇后门：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/extensions/cordis-host-runner/src/guard.ts · L745–L754</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">denyContext</span>(<span class="code-property">value</span>: <span class="code-keyword">unknown</span>, <span class="code-property">service</span>: <span class="code-keyword">string</span>, <span class="code-property">reportFailure</span>: (<span class="code-property">error</span>: Error) =&gt; <span class="code-keyword">void</span>): <span class="code-keyword">unknown</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (value <span class="code-keyword">instanceof</span> Context) {</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-function">rejectGuard</span>(reportFailure,</span>
+<span class="code-line">      <span class="code-string">`service "${service}" returned a cordis Context, which the sandbox does not expose. `</span></span>
+<span class="code-line">      + <span class="code-string">'Operate through your own plugin ctx (ctx.on / ctx.provide / ctx.tools.register) '</span></span>
+<span class="code-line">      + <span class="code-string">'and the services you inject — never another context.'</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> value</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">每个注入服务的属性读取与方法返回值（含异步 Promise 结果）在进入沙盒前都必须过这道安检门。</p>
+              <p class="tl">用宿主侧原生的 <code>instanceof Context</code> 检查返回值是否为未加防护的真实 Cordis 上下文句柄。</p>
+              <p class="tl">一旦命中，立即调用 <code>rejectGuard</code> 拦截抛出，同时通过回调将护栏拒绝详情推送回智能体会话！</p>
+              <p class="tl">报错第一句说清事实：哪个服务返回了沙盒禁止暴露的裸 <code>Context</code>。</p>
+              <p class="tl">报错第二句<strong>直接教模型正确写法</strong>：请通过你自己的插件 <code>ctx</code> 白名单动词开展工作。</p>
+              <p class="tl">强调权限边界：永远只使用显式 <code>inject</code> 注入的服务数据。</p>
+              <p class="tl">结束拦截调用。</p>
+              <p class="tl">结束分支判断。</p>
+              <p class="tl">普通数据值安全放行。</p>
+              <p class="tl">函数结束。同样地，<code>ctx.tools.get()</code> 也只返回只读参数 Schema 视图，绝不把其他工具的 <code>execute</code> 函数交给动态代码直接调用，确保一切工具执行都逃不开宿主审计管线！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：面向智能体体验（AX）的教学式护栏</h2>
+        <p>
+          回顾整个第 9 章，<code>cordis-host-runner</code> 把<strong>智能体体验（Agent Experience, 简称 AX）</strong>推向了炉火纯青的高度——它的每一个限制报错都在充当「实时编程导师」：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎓</div>
+            <div>
+              <strong>禁用原生全局 API，只为守住 100% 可卸载的确定性生命周期</strong>
+              <p>为什么沙盒里调用 <code>setInterval</code> 或 <code>fetch</code> 会被 <code>NODE_API_REDIRECTS</code> 陷阱拦下？因为原生 <code>setInterval</code> 一旦漏写清理，插件停止后仍会在后台永远空转泄漏！报错信息当场引导模型改写为 <code>inject: ['timer']</code> 并调用 <code>ctx.interval()</code>——后者自动绑定在子 <span class="term" data-definition="Fiber（Cordis 纤程/插件实例句柄）：Cordis 管理单个已挂载插件运行态与全部注册副作用的生命周期单元，调用 fiber.dispose() 即可一键逆序卸载全部监听器、工具与定时器。">Fiber</span> 上，点击停止插件那一刻自动清零！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧭</div>
+            <div>
+              <strong>报错即菜谱（Teaching Errors）：省下 80% 的盲目试错轮次</strong>
+              <p>传统系统只冷冰冰地抛一句 <code>SyntaxError: Unexpected identifier</code>；而 <code>sandbox.ts</code> 检测到报错行含有 <code>as</code> 关键字时，直接附上两行代码对比告诉模型「沙盒运行纯 JavaScript，请删掉 TypeScript 类型断言」；检测到未声明服务访问时，直接区分「该服务存在但忘了写进 <code>inject</code>」与「框架内部私有属性不可用」。这正是你设计任何 AI 工具返回报错时的黄金模板！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 沙盒闯关挑战：点击下方智能体编写的动态插件 Host 代码中会被当场拦截报错的那一行</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">智能体想写一个每隔 10 秒打印一次心跳日志的动态 Cordis 插件，其中有一行踩中了 <code>sandbox.ts</code> 的转向陷阱，请点击找出它：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="返回包含 name、inject 与 apply 的纯 JavaScript 插件对象完全符合动态插件规范。">
+              <span class="line-num">1</span>
+              <code>return { name: 'heartbeat-monitor', inject: ['timer'],</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="apply(ctx) 接收受保护的白名单 ctx 门面是标准入口，看看函数体内部用了哪个全局函数。">
+              <span class="line-num">2</span>
+              <code>  apply(ctx) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓到了！沙盒中的全局 setInterval 是 NODE_API_REDIRECTS 埋设的转向陷阱函数，调用它会立即抛错，防止脱离生命周期管控的野定时器泄漏。既然第 1 行已经声明了 inject: ['timer']，改为调用 ctx.interval(() => console.log('alive'), 10_000) 即可安全运行并在插件停止时自动清理！">
+              <span class="line-num">3</span>
+              <code>    setInterval(() =&gt; { console.log('heartbeat alive') }, 10_000)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="括号闭合完全平衡，问题出在第 3 行使用的定时器 API 上。">
+              <span class="line-num">4</span>
+              <code>  } }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p058">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="ctx.tools.get() 在沙盒门面 sandboxTools 中经过专门脱敏，只通过 projectToolSchema 返回名称、描述与参数 Schema 的只读视图，彻底隐藏底层 execute 函数，从而保证没有动态插件能绕过宿主工具管线的权限、沙盒与会话日志审计直接偷调其他高危工具。"
+               data-explanation-wrong="回看 guard.ts 中 sandboxTools 的设计注释：如果让动态插件拿到其他工具的原始 ToolDefinition.execute 并直接调用，就会绕过整个 ToolsService 的权限审批与日志记录管线，因此 get() 只返回纯 Schema 元数据。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 沙盒工具注册表权限边界</span>
+              <p>某动态插件在 Host 代码里声明了 <code>inject: ['tools']</code>，随后尝试在自己的 <code>apply(ctx)</code> 里写 <code>const bash = ctx.tools.get('bash'); await bash.execute({ command: 'whoami' })</code>，想走捷径直接调用宿主的终端工具。</p>
+            </div>
+            <h3 class="quiz-question">这段代码在受保护的沙盒门面下会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用失败：沙盒门面的 ctx.tools.get('bash') 只返回纯只读的参数 Schema 说明书对象，根本不包含可调用的 execute 函数，防止绕过底座安全审批与日志管线</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>静默执行成功，且不会在会话日志里留下任何记录</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把宿主原有的 bash 工具从全局注册表里永久删除</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="所有携带 code.client 的未授权动态包在 run 时都会进入 awaiting-approval 状态并向前端发出审批通知；即便用户批准运行后组件在浏览器渲染期报错，reportRenderFailure 也会按精确的 pluginRunId 记录状态并自动将报错详情推送给所属智能体，触发下一轮定义新不可变 packageId 完成热修复。"
+               data-explanation-wrong="回顾 DynamicCordisRunnerService.run 与 reportRenderFailure 源码：未经授权的前端代码绝不会静默执行，且渲染报错会自动通过 steerRenderFailure 回流给智能体自愈，旧的不可变 packageId 版本历史也完好保留。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 全栈动态插件审批与自愈流程</span>
+              <p>你让智能体现场写一个「实时内存曲线看板」插件，它定义了首个版本 <code>pkg-1</code>（同时包含后端采集逻辑 <code>code.host</code> 和前端画图组件 <code>code.client</code>）并调用了运行请求。你点击「批准运行」后，前端组件在首次渲染图表时抛出了一个空指针异常。</p>
+            </div>
+            <h3 class="quiz-question">接下来系统会按什么机制运转？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不需要你点击批准前端代码就会自动运行，且报错后整个 Web 页面白屏卡死</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>报错被浏览器静默吞掉，智能体永远不知道自己写的面板挂了</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>前端先经你点击批准后才拉取运行；渲染异常由页面通过 reportRenderFailure 上报给宿主，宿主自动将精确故障注入会话唤醒智能体追加新版本 pkg-2 完成热替换修复</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p058')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p058')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 058 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p057.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 057 讲</span>
+        <span class="tb-pager-title">办公文档引擎 document 与第三方连接器 connector 源码解析</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p059.html">
+        <span class="tb-pager-dir">下一讲 · 第 059 讲 →</span>
+        <span class="tb-pager-title">千人千面的配方单 preset：用 cordis.yml 与 isolate 造出专职专家</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 9 章 · 第 058 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 083 讲：插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p083" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 083 讲 · 插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 14 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/client/ui-slots/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/ui-layout/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/ui-sidebar-right/src</span>
+        </div>
+        <span class="module-number">083</span>
+        <h1 class="module-title">插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？</h1>
+        <p class="module-subtitle">新增一个功能面板无需修改主布局文件！精读插槽注册机制与 50+ 个 ui-* 插件的协作方式</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>宜家洞洞板收纳墙：挂钩、置物架与工具盒按孔位自由增减</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：宜家洞洞板收纳墙与自由挂件</h2>
+        <p>
+          想象你书桌正前方钉着一整块宜家洞洞板收纳墙。洞洞板厂家在出厂时根本不知道你将来要挂耳机架、笔筒、小闹钟还是绿植托盘，它只负责把墙板固定牢靠，并按标准间距冲压出整齐的孔位。
+        </p>
+        <p>
+          在 DeepSeek Harness 的前端世界里，<code>ui-layout</code> 就是那块三栏洞洞板底板，<code>ui-slots</code> 就是定义孔位规格与承重标准的连接卡扣协议。仓库里超过 50 个 <code>ui-*</code> 功能插件，每一个都是一件自带挂钩的独立配件——挂上去立即可用，拔下来丝毫不留残余螺丝孔。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🕳️</div>
+            <h4 class="pattern-title">SlotMap（孔位图纸声明合并）</h4>
+            <p class="pattern-desc">利用 TypeScript 的<span class="term" data-definition="声明合并（Declaration Merging）允许不同代码包各自向同一个全局接口（如 SlotMap）补充新字段，编译器会自动把所有包声明的孔位合并成一张完整的类型检查总表。">声明合并</span>机制，谁拥有一块区域，谁就把子孔位的名字、基数与入参类型登记到总图纸上。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔐</div>
+            <h4 class="pattern-title">声明即认领（Declaring is Claiming）</h4>
+            <p class="pattern-desc">父组件在注册时通过 <code>children</code> 字段显式声明自己开辟哪些子孔位，框架只授权该父组件调用对应的 <code>renderSlot</code>，杜绝任意组件私自渲染他人孔位。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎒</div>
+            <h4 class="pattern-title">标准配件包（Standard Kit）自动派发</h4>
+            <p class="pattern-desc">挂入<span class="term" data-definition="会话作用域（Session Scope）指生命周期与当前选中的对话会话绑定的孔位层级，框架会自动把当前 sessionId 与会话状态钩子注入组件属性。">会话作用域</span>的组件无需手写全局导入，框架会在挂载时自动把 <code>sessionId</code>、状态仓库与多语言翻译函数拼进组件的 Props 里。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧱</div>
+          <div class="callout-content">
+            <strong class="callout-title">新增一个右侧文档预览面板要改几行主布局文件？答案是 0 行！</strong>
+            <p>打开主布局源码 <code>AppFrame.tsx</code>，你找不到任何一句对侧边栏、聊天框、终端或文件预览器的直接 <code>import</code>。所有面板全靠向约定孔位名发起注册完成拼装，彻底消灭了多人协作时频繁冲突的「上帝组件」。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、交互拆解：五种孔位卡扣规格与跨区域协作剧场</h2>
+        <p>
+          洞洞板上的配件形态各异：有的位置只能挂唯一主件，有的位置要排成一排工具栏，还有的位置要按名字切换面板。<code>ui-slots</code> 将天下所有 UI 扩展点提炼为 5 种精确的<span class="term" data-definition="插槽基数（SlotKind）定义了一个插槽允许挂载多少个组件以及如何分发渲染，涵盖 single、list、keyed、chain、hoc 五种标准模式。">插槽基数（SlotKind）</span>。点击下方标签页切换查看每种卡扣的实际用武之地：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p083-basic', this)">1. single &amp; list</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p083-keyed', this)">2. keyed 按键分发</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p083-chain', this)">3. chain &amp; hoc 高阶路由</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-6)">
+            <div class="layer" id="layer-p083-basic" style="display:block">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'single'</span>
+                  <span class="badge-desc"><strong>独占单孔位</strong>：如顶层 <code>root</code>（挂载 <code>AppFrame</code>）或左侧栏 <code>sidebar</code>，同一时刻只允许一个主组件入驻，重复抢占会立即报错。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'list'</span>
+                  <span class="badge-desc"><strong>有序列表孔位</strong>：如设置页分区 <code>settings.section</code> 或全局浮层 <code>shell.overlay</code>，多个插件按 <code>order</code> 数字从小到大整齐排列渲染。</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p083-keyed" style="display:none">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'keyed'</span>
+                  <span class="badge-desc"><strong>按键精准点名孔位</strong>：如主工作区 <code>main</code>（<code>'conversation'</code> 聊天页或全局设置页）、聊天消息节点 <code>conversation.chat.node</code>、右侧边栏标签页体 <code>sidebar.right.pane.tab</code>。父组件传入 <code>entryKey</code> 点到谁的名字，就只挂载谁！</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p083-chain" style="display:none">
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'chain'</span>
+                  <span class="badge-desc"><strong>纯函数竞选链孔位</strong>：如底部输入区 <code>conversation.composer</code>。当需要审批危险工具时，审批插件的<span class="term" data-definition="选择器（ChainSelect）是 chain 插槽注册项提供的纯函数，只读取父级传入的属性返回匹配数据或 null；第一个返回非 null 的插件自动接管渲染权。">选择器（Selector）</span>返回非空结果临时接管输入栏（配合 <code>overlay: true</code> 隐藏保留原输入框草稿），审批完返回 <code>null</code> 瞬间归还！</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">kind: 'hoc'</span>
+                  <span class="badge-desc"><strong>洋葱圈包裹层孔位</strong>：允许外围插件像透明保护壳一样层层包裹在宿主内容外围（通过 <code>children</code> 透传内层），无插件注册时原样渲染内部元素。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          更妙的是，一个功能插件往往需要同时往两三个不同角落挂配件。看看下方组件群聊剧场里，<code>ui-sidebar-right</code>（右侧边栏插件）如何优雅地横跨主框架右栏与聊天顶栏右上角：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p083">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="frame" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">框</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">AppFrame（ui-layout 三栏洞洞板）</span>
+                <p>我已在 <code>root</code> 扎根，算好了左中右三列网格宽度，现在对外开放 <code>sidebar</code>、<code>main</code>、<code>rightbar</code> 和 <code>shell.overlay</code> 孔位，欢迎各路插件入驻！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="rightbar" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">右</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">ui-sidebar-right（右侧分屏容器插件）</span>
+                <p>我来挂两件套！第一件 <code>RightbarRoot</code> 挂进你的 <code>rightbar</code> 孔位展示分屏标签页；第二件 <code>ExpandButton</code>（展开按钮）挂进聊天顶栏的 <code>conversation.session.header.corner</code> 孔位。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="slots" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">槽</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">SlotRegistry（ui-slots 插槽注册中心）</span>
+                <p>核验通过！你们这面板和顶栏按钮同属 <code>session</code> 作用域，我允许它们共享同一个会话级 <code>store</code>——用户在顶栏点一下展开按钮，右栏面板立刻联动滑出！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="preview" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">预</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">文档预览等业务 Tab 插件</span>
+                <p>那我更省心了！我既不用碰 <code>AppFrame</code> 也不用改右侧栏外壳，只需向 <code>ctx.sidebarRightTabs</code> 登记标签类型，再把界面挂进 <code>sidebar.right.pane.tab</code> 按键孔位就能直接打开文件预览！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p083-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：纯类型孔位契约与零耦合主面板</h2>
+        <p>
+          先看 <code>packages/client/ui-slots/src/client/index.ts</code>——整个包零运行时重依赖，用短短几行联合类型就把全客户端所有插槽的「排列基数」与「数据生命周期作用域」定得清清楚楚：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-slots/src/client/index.ts · L100–L107</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Slot cardinality: single occupant, ordered list, key-dispatched, selector-routed chain, or nested wrapper layers. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SlotKind</span> = <span class="code-string">'single'</span> | <span class="code-string">'list'</span> | <span class="code-string">'keyed'</span> | <span class="code-string">'chain'</span> | <span class="code-string">'hoc'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Slot data context: global, current-session-optional, or strict session-bound. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SlotScope</span> = <span class="code-string">'root'</span> | <span class="code-string">'session-maybe'</span> | <span class="code-string">'session'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Declaration-merged explicit target types for non-root scope Providers. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">SlotScopeTargetMap</span> {}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释一口气点明五种插槽基数：独占单件、有序列表、按键分发、选择器路由链、嵌套包裹层。</p>
+              <p class="tl">导出 <code>SlotKind</code>：任何插件开辟子孔位时都必须在这 5 种确定模式中选定其一，告别随意拼装回调。</p>
+              <p class="tl">导出 <code>SlotScope</code> 三档数据上下文：<code>'root'</code> 代表全局无关会话（如顶层外框），<code>'session-maybe'</code> 代表可选会话（未选中会话时也能显示空态），<code>'session'</code> 代表严格绑定某个活跃会话（没会话就不挂载，组件内直接拿到非空的 <code>sessionId</code>）。</p>
+              <p class="tl">留空的 <code>SlotScopeTargetMap</code> 接口供后续 <code>ui-session</code> 通过声明合并填入具体的会话引用类型，保持底层插槽包纯粹零耦合。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/client/ui-layout/src/client/AppFrame.tsx</code>，看看中央主列 <code>MainPanel</code> 是如何在不引入任何聊天或设置页代码的情况下，仅凭 7 行代码完成页面路由切换的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-layout/src/client/AppFrame.tsx · L53–L59</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Subscribe to the main key without subscribing the column frame to each panel id. */</span></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">MainPanel</span>({ usePanelInfo, renderSlot }: Pick&lt;PropsRuntime&lt;<span class="code-string">'root'</span>&gt;, <span class="code-string">'usePanelInfo'</span>&gt; &amp; PropsRenderSlots&lt;<span class="code-string">'main'</span>&gt;) {</span>
+<span class="code-line">  <span class="code-keyword">const</span> panelId = <span class="code-function">usePanelInfo</span>(info =&gt; info.<span class="code-property">activePanelId</span>)</span>
+<span class="code-line">  <span class="code-keyword">return</span> &lt;div className={css.<span class="code-property">mainPanel</span>} data-global-panel={panelId !== <span class="code-keyword">null</span> || <span class="code-keyword">undefined</span>}&gt;</span>
+<span class="code-line">    {<span class="code-function">renderSlot</span>(<span class="code-string">'main'</span>, {}, { <span class="code-property">entryKey</span>: panelId ?? <span class="code-string">'conversation'</span> })}</span>
+<span class="code-line">  &lt;/div&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">精巧的渲染隔离注释：把订阅 <code>activePanelId</code> 的逻辑拆进独立子组件 <code>MainPanel</code>，切换中央面板时外层三栏拖拽网格连一次多余重绘都不会触发！</p>
+              <p class="tl">参数类型直接从插槽框架自动合成的<span class="term" data-definition="窄化渲染函数（PropsRenderSlots）会将组件接收到的 renderSlot 函数在编译期限定为只能传入该组件声明过的子插槽名，传错名字直接编译报错。">窄化渲染函数</span>中提取，只认 <code>'main'</code> 这一个孔位。</p>
+              <p class="tl">通过框架注入的全局选择器钩子 <code>usePanelInfo</code> 读取当前激活的全局面版 ID。</p>
+              <p class="tl">渲染主容器外框，并用 <code>data-global-panel</code> 属性标记当前是否打开了非聊天的全局面板（如设置中心）。</p>
+              <p class="tl">全剧点睛之笔：调用 <code>renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })</code>——当没有打开全局面板时，默认点名渲染键为 <code>'conversation'</code> 的对话主插件！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战挑战：受控开放比自由混乱更安全</h2>
+        <p>
+          很多团队尝试做前端插件化时，容易把全局做成一个谁都能随便塞 DOM、谁都能随便读全局变量的黑盒，最后变成难以调试的泥潭。DeepSeek Harness 的 <code>ui-slots</code> 证明了<strong>高度解耦与严格静态约束可以兼得</strong>：所有孔位入参、作用域和子孔位所有权都在 TypeScript 编译期被锁死。
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 找茬挑战：揪出违背 ui-slots「声明即认领」铁律的那行代码</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">下面是一位新手编写自定义面板插件时的注册与组件代码，其中有一行会在编译和运行时同时遭到插槽系统拒绝，请点击找出它：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="向自己拥有的插槽发起注册是完全合法的标准写法，继续往下看 children 声明与实际渲染调用是否一致...">
+              <span class="line-num">1</span>
+              <code>ctx.slots.register({</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="指定插槽名称与多语言命名空间符合规范，再核对下一行的子孔位声明列表...">
+              <span class="line-num">2</span>
+              <code>  name: 'main', key: 'metrics', locale: 'metrics',</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这里只声明认领了 metrics.header 这一个子插槽，看看下方组件函数体里实际渲染了什么？">
+              <span class="line-num">3</span>
+              <code>  children: { 'metrics.header': { kind: 'single', scope: 'root' } },</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="渲染已声明的 metrics.header 子插槽完全合法，问题出在下一行！">
+              <span class="line-num">4</span>
+              <code>}, ({ renderSlot }) =&gt; &lt;div&gt;{renderSlot('metrics.header', {})}</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="遵循「声明即认领（Declaring is claiming）」原则，该注册项的 children 只声明了 metrics.header，从未认领 sidebar 插槽（且 sidebar 已被 AppFrame 认领），越权调用 renderSlot('sidebar') 会被 PropsRenderSlots 类型约束与运行时守卫双重拦截！">
+              <span class="line-num">5</span>
+              <code>  {renderSlot('sidebar', { collapsed: false, width: 240, drawer: false, animating: false })}&lt;/div&gt;)</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p083">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="chain 插槽配合 overlay: true 正是为此设计的：高优先级的审批插件通过纯函数 Selector 在有待审批请求时返回非空值临时接管显示，原输入框只被隐藏而未卸载，用户写了一半的草稿与光标状态完好无损！"
+               data-explanation-wrong="回想第 2 屏介绍的五种 SlotKind：single 只允许单个固定组件，list 会把两个组件同时上下堆叠出来；只有 chain 插槽配合 overlay: true 能在条件满足时用纯函数 Selector 临时接管区域，同时隐藏保留原输入框草稿不丢失。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 交互插槽选型决策</span>
+              <p>你要设计聊天窗口底部的输入区孔位：平时默认展示富文本消息输入框；一旦智能体发起高危命令审批请求，需要临时由审批确认卡片接管这块区域，并且等用户点完「批准」后，刚才在输入框里写了一半的草稿文字必须一字不差地留在原处。</p>
+            </div>
+            <h3 class="quiz-question">在 <code>ui-slots</code> 体系中，最契合这一需求的孔位设计是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>定义成 <code>kind: 'list'</code>，让审批卡和输入框永远同时挤在底部抢空间</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在输入框组件内部硬编码一堆 <code>if (hasToolApproval)</code> 导入所有审批业务插件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>定义成 <code>kind: 'chain'</code> 并开启 <code>overlay: true</code>，由审批插件提供纯函数 Selector 按需接管且不卸载底层草稿编辑器</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="当组件业务强依赖当前选中的会话时，声明 scope: 'session' 可由框架统一拦截无会话空态，并在挂载时把确定非空的 sessionId 与 useSession 注入组件，彻底省去每个业务组件内部重复写 if (!sessionId) return null 的样板代码。"
+               data-explanation-wrong="对比三种 SlotScope：root 完全拿不到当前会话上下文；session-maybe 会在未选中会话时依然挂载组件且 sessionId 可能为 undefined；既然你的面板只在选中具体会话后才有意义，声明 scope: 'session' 才能直接获得非空的 sessionId 保证。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 数据作用域（SlotScope）设计</span>
+              <p>你正在编写一个「当前会话 Token 消耗明细」子面板插件，该面板只有在用户已经打开某个具体会话时才需要渲染，且内部每一处计算都依赖确定的 <code>sessionId</code>。</p>
+            </div>
+            <h3 class="quiz-question">注册该孔位时，应该选择哪一种 <code>SlotScope</code> 最省心且类型最安全？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>选择 <code>scope: 'session'</code>，未选中会话时框架自动跳过挂载，挂载后 Props 直接提供确定非空的 <code>sessionId</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>选择 <code>scope: 'root'</code>，再自己从浏览器地址栏用正则表达式硬抠会话 ID</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>随便选什么作用域都一样，TypeScript 不会检查 Props 里的 <code>sessionId</code> 是否为空</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p083')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p083')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 083 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p082.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 082 讲</span>
+        <span class="tb-pager-title">浏览器里的 Cordis 世界：Web 客户端外壳、Wire 连接线与远程代理</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p084.html">
+        <span class="tb-pager-dir">下一讲 · 第 084 讲 →</span>
+        <span class="tb-pager-title">聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 14 章 · 第 083 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：证券交易所从逐笔成交单实时折叠大盘 K 线图</h2>
+        <p>
+          证券交易所的核心撮合主机每秒钟只做一件事：往流水账本里顺序追加一笔笔原始成交单。然而交易大厅的大屏幕上，股民需要同时看到日 K 线图、总成交额、五档盘口和涨跌幅榜——如果每个屏幕每次刷新都去把今天几千万笔原始成交单从头扫一遍，整座交易所瞬间就会瘫痪。
+        </p>
+        <p>
+          DeepSeek Harness 的会话账本同样是一条只追加的原始事件流，而界面侧边栏同时需要会话标题、待办清单、Token 水位和百轮对话导航大纲。<code>@deepseek-ai/dsh-session-projection</code> 就是交易所的<strong>实时行情折叠中枢</strong>：只订阅读取一次事件流，增量驱动各个业务插件算出最新成品视图。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎛️</div>
+            <h4 class="pattern-title">框架驱动，业务纯算</h4>
+            <p class="pattern-desc">业务插件不自己绑事件监听器，只需提交包含 <code>init</code> 与 <code>apply</code> 的纯同步<span class="term" data-definition="状态投影单元（ProjectionDefinition）：描述如何从空日志初始状态出发，每来一条新会话事件就纯函数计算出下一步业务状态的声明式配置单元。">状态投影单元（ProjectionDefinition）</span>，由注册中心统一推进。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📸</div>
+            <h4 class="pattern-title">同水位一致性切面</h4>
+            <p class="pattern-desc">调用 <code>snapshot(session)</code> 同步返回所有客户端可见视图及共同的<span class="term" data-definition="水位线序号（asOfSeq）：标记当前整包投影快照精确反映到第几号会话事件的游标（空日志为 -1），确保事件分页与业务状态严丝合缝处于同一时刻。">水位线序号（asOfSeq）</span>，绝不出现半新半旧的撕裂画面。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚦</div>
+            <h4 class="pattern-title">引用相等零开销静默门控</h4>
+            <p class="pattern-desc">利用 JavaScript <span class="term" data-definition="引用相等门控（Object.is Identity Gate）：通过比较前后两次返回的对象内存地址是否相同来判断状态有无实质变化的极速机制；未变时直接跳过校验与网络广播。">Object.is 引用相等门控</span>，不关心的事件原样返回旧引用，内部草稿更新复用视图数组引用，消灭无效重绘。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧩</div>
+          <div class="callout-content">
+            <strong class="callout-title">标准三角色能力接缝（Capability Seam）</strong>
+            <p>投影体系完美展示了底座的<span class="term" data-definition="能力接缝（Capability Seam）：将一项系统能力拆解为「服务契约与驱动注册表、业务贡献者插件、结果消费搬运工」三方互不耦合的标准架构模式。">能力接缝</span>哲学：待办、标题、大纲等贡献者互不相识，Web 控制器搬运工也无需导入任何具体业务包，新增一种侧边栏卡片只需注册一个投影单元即可自动随帧同步到前端！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：看 turnOutline 如何静默缓冲草稿、精准推送三次</h2>
+        <p>
+          打开包含几百轮对话的超长会话时，前端一次只分页加载末尾几十条事件，但右侧导航轨（Chat Rail）依然能瞬间列出从第 1 轮到第 200 轮的提问与回答摘要——这正是 <code>session-turn-outline</code> 投影单元的杰作！
+        </p>
+        <p>
+          点击下方群聊剧场「下一条对话」，观察在一轮包含多步工具调用的对话中，<code>turnOutline</code> 如何利用双层引用门控把网络推送次数死死压在最多 3 次：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p037">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="log" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">账</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Session Log（会话事件账本）</span>
+                <p>第 10 号事件落盘：<code>turn/start (turn: 5)</code>！紧接着第 11 号事件落盘用户的开场提问 <code>user/message</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="outline" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">纲</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">turnOutline（轮次大纲折叠器）</span>
+                <p>收到！我以 <code>turn/start</code> 的序号 <code>seq: 10</code> 作为点击跳转锚点（确保跳过去能把整轮完整加载出来），并截取用户前 50 字生成提问预览。这两次视图数组 <code>turns</code> 变了，推送第 1、第 2 次通知。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="log" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">账</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Session Log（会话事件账本）</span>
+                <p>本轮模型连续跑了 4 步工具调用，先后产生了 4 条过渡性的 <code>assistant/message</code>（如「我先查下日志…」「再看看配置…」），最后才输出 <code>turn/end</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="outline" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">纲</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">turnOutline（轮次大纲折叠器）</span>
+                <p>看我的省流绝招：处理那 4 条中间回复时，我只更新内部草稿字段 <code>draft</code>，故意原样复用旧的 <code>state.turns</code> 数组引用！因为我的客户端视图函数是 <code>state =&gt; state.turns</code>，<code>Object.is</code> 比对发现视图引用没变，中间 4 步实现了 <strong>0 次网络推送</strong>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="carrier" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">运</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">SessionController（推送搬运工）</span>
+                <p>妙极了！直到最后 <code>turn/end</code> 落盘，你才把最终定稿的 <code>draft</code> 写进新 <code>turns</code> 数组，触发本轮第 3 次也是最后一次 <code>session/projection</code> 推送帧！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p037-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          同一座投影注册表为不同场景提供了三把颗粒度各异的读取钥匙，点击下方选项卡切换对比：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p037-1', this)">1. 打开会话全量快照</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p037-2', this)">2. 侧边栏列表轻量摘要</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p037-3', this)">3. 宿主句柄独立直读</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p037-1" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">snapshot(session)</span><span class="badge-desc">同步返回全部注册了 <code>wire</code> 的客户端视图（含标题、统计、大纲等全部字段）与统一水位 <code>asOfSeq</code>，与聊天消息尾页在同一事件循环 Tick 内原子对齐。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p037-2" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">summary: false 排除机制</span><span class="badge-desc">左侧会话列表一次要渲染上百行会话，不需要加载每条会话的百轮大纲数组；<code>turnOutline</code> 标记 <span class="term" data-definition="摘要排除标记（SessionProjectionSummaryExcluded）：在类型层与运行时 wire.summary: false 配对声明的标记，使列表摘要查询自动跳过体积较大的单会话详情视图。">SessionProjectionSummaryExcluded</span> 后，摘要读取会自动跳过它以节省带宽。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p037-3" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">handle.stateOf(session)</span><span class="badge-desc">仅供服务端插件内部按需读取自身完整的宿主状态 <code>S</code>，完全不触发其他无关投影单元的视图计算；即使插件卸载后，已拿到的 <code>ProjectionHandle</code> 依然能安全追平新事件。</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：全量快照保一致性、列表摘要保轻量带宽、宿主句柄保内部按需隔离。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：研读一致性快照契约与草稿静默折叠</h2>
+        <p>
+          先打开 <code>packages/session/session-projection/src/index.ts</code>，查看支撑前后端零撕裂同步的核心接口 <code>ProjectionSnapshot</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-projection/src/index.ts · L181–L191</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * One consistent read cut over every registered client-visible unit for one session.</span></span>
+<span class="code-line"><span class="code-comment"> * `asOfSeq` is the shared watermark — the seq of the last event every value</span></span>
+<span class="code-line"><span class="code-comment"> * reflects (`-1` for an empty log).</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">ProjectionSnapshot</span> {</span>
+<span class="code-line">  <span class="code-comment">/** Seq of the last event the values reflect; -1 for an empty log. */</span></span>
+<span class="code-line">  <span class="code-property">asOfSeq</span>: SessionSeqCursor</span>
+<span class="code-line">  <span class="code-comment">/** Whole current client value per registered key. */</span></span>
+<span class="code-line">  <span class="code-property">values</span>: Partial&lt;SessionProjectionMap&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释点明灵魂：这是跨越该会话所有客户端可见投影单元的「一致性读取切面（Consistent Read Cut）」。</p>
+              <p class="tl"><code>asOfSeq</code> 是所有返回值共享的精确水位线（空会话为 <code>-1</code>）；前端收到快照与后续增量帧时，凭此序号即可判断哪条推送更新、绝不错乱倒退。</p>
+              <p class="tl"><code>values</code> 存放各业务键对应的完整当前值（Whole Value）：客户端拿到直接覆盖展示即可，永远不需要在浏览器里自己写复杂的增量补丁合并逻辑。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/session/session-turn-outline/src/projection.ts</code>，逐行细品 <code>apply</code> 函数在处理 <code>assistant/message</code> 与 <code>turn/end</code> 时如何妙用引用相等门控：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-turn-outline/src/projection.ts · L117–L130</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'assistant/message'</span>: {</span>
+<span class="code-line">        <span class="code-comment">// Newest text-bearing message wins; the buffer commits at turn/end.</span></span>
+<span class="code-line">        <span class="code-keyword">const</span> draft = <span class="code-function">preview</span>(event.<span class="code-property">data</span>.<span class="code-property">message</span>.<span class="code-property">content</span>, RESPONSE_PREVIEW_LIMIT)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (draft === <span class="code-string">''</span> || draft === state.<span class="code-property">draft</span>) <span class="code-keyword">return</span> state</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">turns</span>: state.<span class="code-property">turns</span>, draft }</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'turn/end'</span>: {</span>
+<span class="code-line">        <span class="code-keyword">if</span> (state.<span class="code-property">draft</span> === <span class="code-string">''</span>) <span class="code-keyword">return</span> state</span>
+<span class="code-line">        <span class="code-keyword">const</span> last = state.<span class="code-property">turns</span>.<span class="code-function">at</span>(-<span class="code-number">1</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (last === <span class="code-keyword">undefined</span> || last.<span class="code-property">response</span> === state.<span class="code-property">draft</span>) <span class="code-keyword">return</span> { <span class="code-property">turns</span>: state.<span class="code-property">turns</span>, <span class="code-property">draft</span>: <span class="code-string">''</span> }</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">turns</span>: [...state.<span class="code-property">turns</span>.<span class="code-function">slice</span>(<span class="code-number">0</span>, -<span class="code-number">1</span>), { ...last, <span class="code-property">response</span>: state.<span class="code-property">draft</span> }], <span class="code-property">draft</span>: <span class="code-string">''</span> }</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">default</span>:</span>
+<span class="code-line">        <span class="code-keyword">return</span> state</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">遇到 <code>'assistant/message'</code> 时，提取最多 120 字的纯文本预览 <code>draft</code>（纯工具调用无正文时返回空串，直接复原 <code>state</code> 跳过）。</p>
+              <p class="tl">精妙之笔：<code>return { turns: state.turns, draft }</code> 更新了宿主状态里的草稿，却原封不动保留了 <code>state.turns</code> 数组指针！驱动层调用 <code>view(state)</code> 拿到同一个数组指针，便静默抑制网络广播。</p>
+              <p class="tl">直到 <code>'turn/end'</code> 整轮收官且草稿非空时，才通过数组展开创建新 <code>turns</code> 数组把最终答复预览落袋，并清空 <code>draft</code>，触发唯一一次答复大纲推送。</p>
+              <p class="tl"><code>default: return state</code>：面对 <code>step/start</code>、<code>tool/call</code> 等其余十几种无关事件，一行代码原样返回旧引用，实现零内存分配、零 Zod 校验开销。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战测验：为什么投影函数严禁写成 async 异步？</h2>
+        <p>
+          很多开发者初学写状态插件时，总想在 <code>apply</code> 里顺手加个 <code>async/await</code> 去读一下磁盘文件或调一下数据库。在 DeepSeek Harness 中，<code>ProjectionDefinition</code> 的所有函数被严格限定为<strong>100% 纯同步、纯 JSON 状态</strong>。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⏱️</div>
+            <div>
+              <strong>守住跨组件原子切面（Zero-Tear Consistency）</strong>
+              <p>一旦某个投影单元变成异步等待 20 毫秒，在这 20 毫秒期间会话可能又追加了 3 条新事件；此时搬运工读取快照就会拿到「A 单元在序号 10、B 单元在序号 13、聊天消息在序号 13」的撕裂画面。纯同步折叠让所有单元在同一个同步调用栈内齐步前进。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">💾</div>
+            <div>
+              <strong>安全的持久化检查点缓存（stateVersion）</strong>
+              <p>因为内部状态保证是纯 JSON 且 <code>apply</code> 是确定性纯函数，宿主可以把算到第 5000 条事件时的状态存进缓存表 <code>(sessionId, key, ver, seq, val)</code>；下次重启只需加载缓存并补折末尾新增的几条事件，一旦升级改了算法，递增 <code>stateVersion</code> 即可自动作废旧缓存重算。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：日志存全值事实，投影算派生视图</strong>
+            <p>需要跨重启持久化的新事实，先写一条清晰的 Session 事件落盘，再写一个几行代码的纯函数投影单元把它折叠出来——这比在业务服务里到处维护一套容易和会话日志脱节的内存字典稳健百倍。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p037">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="驱动引擎完全依赖 Object.is 引用相等检查来拦截无意义的视图校验与网络广播；每次返回 [...state.items] 新数组会导致哪怕来了 step/start 等毫不相干的事件，也会在每条事件上全量跑一遍 Zod 校验并向前端狂发重复推送帧！"
+               data-explanation-wrong="回看 ProjectionDefinition.apply 与 turnOutline 源码注释：对不关心的事件或未改变客户端视图的事件，必须返回原有的状态/视图引用（Object.is 为 true），每次新建数组会击穿静默门控引发严重性能退化。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 揪出广播风暴的元凶</span>
+              <p>团队新写了一个统计本会话代码修改文件列表的投影单元 <code>editedFiles</code>。上线后发现，哪怕智能体只是在纯聊天或执行只读搜索，每产生一条 <code>step/start</code> 或 <code>request/header</code> 事件，前端都会收到一帧一模一样的 <code>editedFiles</code> WebSocket 推送。</p>
+            </div>
+            <h3 class="quiz-question">排查该投影单元的源码时，最可能发现哪处违反契约的写法？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>给该投影单元的 stateVersion 设置了大于 1 的正整数</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 wire 配置块中声明了 Zod viewSchema 校验器</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 apply 的 default 分支或 view 函数里每次都用 [...state.files] 拷贝返回了新数组实例，击穿了 Object.is 引用相等门控</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="列表行摘要会读取所有默认 summary: true 的客户端视图；对于仅在点进单个会话详情页才需要渲染的大体积视图，只需在类型上包裹 SessionProjectionSummaryExcluded<T> 并在注册时配置 wire.summary: false，即可从列表摘要中精准剔除。"
+               data-explanation-wrong="重温 SessionProjectionSummaryExcluded 与 turnOutline 的 wire: { summary: false } 设计：列表页走摘要读取（剔除 summary: false 的重型键），打开单个会话时走全量 snapshot（保留完整键），两全其美。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 列表首屏体积优化</span>
+              <p>你正在开发一个单会话内部的「详细推理步骤时间轴」投影视图，单个会话的数据大约有 40KB。如果左侧历史会话列表一次性拉取 200 条会话摘要时都带上这份 40KB 数据，首屏响应会膨胀 8MB。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>dsh-session-projection</code> 的标准机制，应该如何声明这个新投影键？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放弃使用投影机制，改成让前端每隔 1 秒自己发 HTTP 轮询把整份原始 JSONL 日志拉下来解析</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 SessionProjectionMap 中用 SessionProjectionSummaryExcluded 标记该键，并在注册单元的 wire 中声明 summary: false</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>限制用户整个软件生命周期最多只能保存 5 条历史会话</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p037')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p037')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

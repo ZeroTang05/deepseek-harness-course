@@ -1,0 +1,296 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：电脑上的雷电扩展坞，插上网线、显卡或硬盘即插即用</h2>
+        <p>
+          如果每接入一个外部数据库、一套企业知识库或一台远程开发机，都要修改智能体底座的核心代码，整个工程很快就会臃肿失控。现代笔记本电脑靠一个统一的<strong>雷电扩展坞（Thunderbolt Dock）</strong>解决外设接入难题：不管外接的是千兆网卡、独立显卡还是移动硬盘，只要符合统一接口标准，插上就能识别工作，拔掉就能干净卸载。
+        </p>
+        <p>
+          在 AI 领域，这个行业通用的「雷电接口标准」就是 <span class="term" data-definition="MCP（Model Context Protocol，模型上下文协议）：一套开放的 JSON-RPC 通信标准，让外部工具服务器能够以统一格式向任意 AI 宿主暴露工具（Tools）、只读资源（Resources）与提示词说明。">MCP（模型上下文协议）</span>。DeepSeek Harness 通过三个紧密配合的包，把任意进程外或远端的 MCP 服务器无缝映射为原生工具。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">mcp-client：单口协议桥接器</h4>
+            <p class="pattern-desc">负责对接单台 MCP 服务器，支持本地子进程 <span class="term" data-definition="stdio（标准输入输出传输）：宿主直接拉起一个本地子进程，通过 stdin/stdout 管道收发 JSON-RPC 消息，零网络端口暴露。">stdio</span> 与远程 <span class="term" data-definition="Streamable HTTP（流式 HTTP 传输）：基于 HTTP POST 与服务端事件流（SSE）的远程 MCP 通信协议，支持 OAuth 令牌鉴权与会话恢复。">Streamable HTTP</span> 两种传输层，内置断线指数退避重连与工具名防碰撞映射。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎛️</div>
+            <h4 class="pattern-title">mcp-manager：多口扩展坞总控台</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.mcpManager</code>，统一编排用户设置与插件动态注册的多台服务器舰队，实时对账挂载、卸载、无损探活（<code>probe</code>）与 OAuth 登录流。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🗂️</div>
+            <h4 class="pattern-title">mcp-resources：共享资源读卡器</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.mcpResources</code>，用 3 个全局共享工具（列举资源、列举模板、读取 URI）统一访问名下所有 MCP 服务器的静态或参数化数据资源。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">热插拔生命周期铁律</strong>
+            <p>每一台 MCP 服务器的连接、命名空间占用与工具注册都绑定在 Cordis 的 <span class="term" data-definition="Effect（副作用清理句柄）：Cordis 插件生命周期管理机制，组件停用或热重载时自动按逆序调用所有已注册的清理函数。">Effect</span> 上。你在设置面板里关掉某台服务器的开关，它名下的所有工具会毫秒级从智能体工具箱中撤回，绝不残留僵尸工具。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互与模式切换：从总控台对账到按需懒加载</h2>
+        <p>
+          点击下方架构图中的各个模块，查看外部 MCP 服务器接入底座时的精确职责边界：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">外部生态世界（进程外 / 远程网络）</div>
+            <div class="arch-component" data-desc="本地子进程 MCP 服务器（stdio）：由宿主直接按 command + args 拉起（无 Shell 注入风险），通过标准输入输出通信，环境变量经过脱敏清洗，支持 ${credential:...} 凭据模板在运行期动态注入。">
+              <span class="arch-icon">🖥️</span>
+              <strong>本地 stdio 服务器</strong>
+            </div>
+            <div class="arch-component" data-desc="远程 HTTP MCP 服务器（Streamable HTTP）：通过 URL 与自定义请求头连接云端服务，内置被动 OAuth 令牌读取、过期自动刷新以及会话过期（McpSessionRefused）时的单次透明重发恢复。">
+              <span class="arch-icon">☁️</span>
+              <strong>远程 HTTP 服务器</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">DeepSeek Harness 宿主内部（MCP 接入层）</div>
+            <div class="arch-component" data-desc="McpServerManager（ctx.mcpManager）：监听配置热更新与插件注册变更，在串行队列（tail）中执行 reconcileOnce 对账——新增项挂载、禁用项卸载、变更项销毁重建，并通过 @Remote watch 流实时推送给前端管理面板。">
+              <span class="arch-icon">🎛️</span>
+              <strong>McpServerManager</strong>
+            </div>
+            <div class="arch-component" data-desc="mcp-client 连接监管器（startConnection）：维护连接世代（McpGeneration），执行两阶段工具同步（syncTools），断线后按 500ms 起步、上限 30s、最多 10 次的指数退避策略自动重连。">
+              <span class="arch-icon">🔄</span>
+              <strong>mcp-client 监管器</strong>
+            </div>
+            <div class="arch-component" data-desc="McpResourceRuntime（ctx.mcpResources）：按作用域（Scope）分层聚合所有已连接服务器的资源接口；只要当前作用域有至少 1 台服务器在线，就自动挂载 list_mcp_resources 等 3 个共享读取工具。">
+              <span class="arch-icon">📚</span>
+              <strong>McpResourceRuntime</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意模块，查看它在源码中的真实职责与容错机制</div>
+        </div>
+
+        <p>
+          如果一台大型企业 MCP 服务器一口气暴露了 80 个工具，每次对话都把 80 份冗长的 <span class="term" data-definition="JSON Schema：描述工具入参字段名称、数据类型与必填规则的结构化说明书，每个工具的 Schema 都会消耗模型上下文 Token。">JSON Schema</span> 塞进请求，Token 开销会急剧膨胀。为此，<code>mcp-client</code> 提供了两种工具挂载模式，点击下方标签切换对比：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p054-eager', this)">toolLoading: "eager"（默认即插即用）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p054-ondemand', this)">toolLoading: "on-demand"（按需懒加载）</button>
+          </div>
+          <div class="layer-viewport">
+            <div class="layer" id="layer-p054-eager" style="display:block;padding:var(--space-5);background:var(--color-surface)">
+              <h4 style="margin:0 0 var(--space-2);font-family:var(--font-display)">🚀 全量直挂模式（适合工具精简的常用服务器）</h4>
+              <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-3)">连接建立并完成 <code>tools/list</code> 同步后，全部工具立即以 <code>mcp__&lt;serverName&gt;__&lt;rawName&gt;</code> 注入全局或所属作用域的 <code>ctx.tools</code>，模型第一轮即可直接调用。</p>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">mcp__github__get_issue</span><span class="badge-desc">完整参数 Schema 已进入请求上下文，零额外加载轮次</span></div>
+                <div class="badge-item"><span class="badge-code">mcp__github__list_prs</span><span class="badge-desc">完整参数 Schema 已进入请求上下文，随叫随到</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p054-ondemand" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <h4 style="margin:0 0 var(--space-2);font-family:var(--font-display)">🪶 目录懒加载模式（适合几十上百个工具的巨型服务器）</h4>
+              <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-3)">服务器的原始工具暂不进入工具注册表！<code>McpToolLoader</code> 只注册唯一一把钥匙工具 <code>mcp__&lt;serverName&gt;__load_tools</code>，并在系统提示词里附上一份单行摘要目录（每条最多 160 字符）。</p>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">mcp__jira__load_tools</span><span class="badge-desc">模型看目录挑中需要的工具名，调用此加载器将其挂载到当前智能体专属 Scope</span></div>
+                <div class="badge-item"><span class="badge-code">agent/disposed 自动回收</span><span class="badge-desc">子智能体按需加载的工具互不污染，智能体销毁时自动释放专属 Scope</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：当断线重连产生新连接世代（Generation）时，<code>McpToolLoader</code> 会自动为每个活跃智能体恢复它先前已加载且服务端依然提供的工具。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：防碰撞公共命名算法与按需目录生成器</h2>
+        <p>
+          不同 MCP 服务器完全可能拥有同名工具（比如两台数据库服务器都有一个叫 <code>query</code> 的工具），而且第三方工具名可能包含点号、斜杠或超长名字，违反大模型接口「最长 64 字符、仅允许字母数字下划线连字符」的硬性协议。打开 <code>packages/mcp/mcp-client/src/tools.ts</code>，看 <code>publicToolName</code> 用 7 行代码如何完美化解冲突：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/mcp/mcp-client/src/tools.ts · L155–L161</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">publicToolName</span>(<span class="code-property">serverName</span>: <span class="code-keyword">string</span>, <span class="code-property">rawName</span>: <span class="code-keyword">string</span>): <span class="code-keyword">string</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> joined = <span class="code-string">`mcp__${serverName}__${rawName}`</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> normalized = joined.<span class="code-function">replace</span>(INVALID_NAME_CHARS, <span class="code-string">'_'</span>)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (normalized === joined &amp;&amp; normalized.length &lt;= MAX_PUBLIC_NAME_LENGTH) <span class="code-keyword">return</span> normalized</span>
+<span class="code-line">  <span class="code-keyword">const</span> hash = <span class="code-function">createHash</span>(<span class="code-string">'sha256'</span>).<span class="code-function">update</span>(<span class="code-string">`</span>${serverName}<span class="code-string">\0</span>${rawName}<span class="code-string">`</span>).<span class="code-function">digest</span>(<span class="code-string">'hex'</span>).<span class="code-function">slice</span>(<span class="code-number">0</span>, HASH_LENGTH)</span>
+<span class="code-line">  <span class="code-keyword">return</span> <span class="code-string">`${normalized.slice(0, MAX_PUBLIC_NAME_LENGTH - HASH_LENGTH - 1)}_${hash}`</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">纯函数输入本地唯一命名空间 <code>serverName</code> 与远端原始工具名 <code>rawName</code>。</p>
+              <p class="tl">按标准三段式拼出前缀名 <code>mcp__服务器名__原始名</code>，让模型一眼认出工具归属。</p>
+              <p class="tl">将所有不在 <code>[A-Za-z0-9_-]</code> 范围内的非法字符统一替换为下划线。</p>
+              <p class="tl">快速通道：若未发生任何字符替换且总长不超过 64 字符（<code>MAX_PUBLIC_NAME_LENGTH</code>），直接原样返回。</p>
+              <p class="tl">一旦发生特殊字符替换（例如 <code>a.b</code> 与 <code>a_b</code> 都会变成 <code>a_b</code>）或超长截断，用空字节 <code>\0</code> 分隔原始身份计算 SHA-256 哈希并取前 12 位十六进制字符。</p>
+              <p class="tl">截取前 51 个合法字符拼上 <code>_</code> 与 12 位哈希（51 + 1 + 12 = 64），确保严格卡在 64 字符红线内且不同工具绝不撞名！</p>
+              <p class="tl">补充精髓：闭包内部直接持有原始 <code>tool.name</code> 发往网络，系统永远不会反向拆解这个公共名去猜原始名字。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/mcp/mcp-client/src/tool-loading.ts</code>，看看按需懒加载器 <code>McpToolLoader</code> 如何为大模型生成清晰稳定的提示词目录：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/mcp/mcp-client/src/tool-loading.ts · L113–L124</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">catalog</span>(): <span class="code-keyword">string</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.offered.size === <span class="code-number">0</span>) <span class="code-keyword">return</span> <span class="code-string">''</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> tools = [...<span class="code-keyword">this</span>.offered].<span class="code-function">sort</span>(([a], [b]) =&gt; a &lt; b ? -<span class="code-number">1</span> : <span class="code-number">1</span>).<span class="code-function">map</span>(([name, definition]) =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">const</span> summary = <span class="code-keyword">this</span>.<span class="code-function">summary</span>(definition.description)</span>
+<span class="code-line">      <span class="code-keyword">return</span> summary === <span class="code-string">''</span> ? <span class="code-string">`- ${name}`</span> : <span class="code-string">`- ${name}: ${summary}`</span></span>
+<span class="code-line">    })</span>
+<span class="code-line">    <span class="code-keyword">return</span> [</span>
+<span class="code-line">      <span class="code-string">`### On-demand tools from MCP server ${this.serverName}`</span>,</span>
+<span class="code-line">      <span class="code-string">`These tools are not in your tool list. Before calling one, load it with ${this.name}.`</span>,</span>
+<span class="code-line">      tools.<span class="code-function">join</span>(<span class="code-string">'\n'</span>),</span>
+<span class="code-line">    ].<span class="code-function">join</span>(<span class="code-string">'\n\n'</span>)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">动态生成注入系统提示词 <code>MCP_SERVERS</code> 区块的按需工具目录文本。</p>
+              <p class="tl">若服务端尚未发布工具或工具集为空，返回空字符串，不在系统提示词中留任何空标题废话。</p>
+              <p class="tl">将可用工具按字典序严格排序——固定顺序能让大模型的 <span class="term" data-definition="Prompt Cache（提示词前缀缓存）：大模型服务端对连续对话中不变的系统提示词前缀做计算复用，顺序抖动会导致缓存失效并增加延迟与费用。">Prompt Cache（提示词缓存）</span>保持极高命中率！</p>
+              <p class="tl">提取工具描述的首行并压缩空白字符，截断在配置上限（默认 160 字符）以内。</p>
+              <p class="tl">拼成极简的 Markdown 列表项，省掉庞大的参数 JSON Schema。</p>
+              <p class="tl">结束列表映射。</p>
+              <p class="tl">开始组装三段式提示词指引。</p>
+              <p class="tl">三级标题清晰标明这些按需工具来自哪一台 MCP 服务器。</p>
+              <p class="tl">明确告知模型：这些工具目前不在你的可调用列表里，使用前必须先调用 <code>this.name</code>（即 <code>mcp__服务器名__load_tools</code>）加载。</p>
+              <p class="tl">附上排好序的精简工具清单。</p>
+              <p class="tl">用双换行拼接成干净段落返回。</p>
+              <p class="tl">方法结束。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：两阶段原子切换与多模态入库护栏</h2>
+        <p>
+          外部进程和远程网络随时可能抽风、闪断或热更新工具列表。阅读 <code>mcp-client</code> 的工程实现，有两个极高水准的可靠性设计值得直接复用到你的分布式系统里：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔄</div>
+            <div>
+              <strong>两阶段原子世代切换（Two-Phase Generation Swap）</strong>
+              <p>当收到服务器的 <code>tools/list_changed</code> 通知时，<code>syncTools</code> 绝不会先把旧工具删光再去网络拉新列表。它先在后台拉完并校验好整套新定义（第 1 阶段），只有拉取成功且当前连接仍有效时，才在同步代码块里一键卸载旧世代、挂载新世代（第 2 阶段）；哪怕中途发生命名冲突，也会全量回滚，保证模型永远看到完整工具集。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🖼️</div>
+            <div>
+              <strong>多模态图片先验明正身，再落盘进上下文</strong>
+              <p>外部 MCP 工具返回 Base64 图片块时，<code>prepareImageProjection</code> 会先严格校验标准 RFC 4648 编码与合法图片格式，再向 <code>ctx.llm</code> 查询当前激活的模型是否真的支持 <code>'image'</code> 视觉输入模态。若当前是纯文本模型，自动优雅降级为一行诊断说明文字，避免整轮对话因模态不支持而报错中断！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">凭据防泄漏细节：模板展开与报错脱敏闭环</strong>
+            <p>当你在配置中开启 <code>expandTemplates: true</code> 使用 <code>${credential:api_token}</code> 时，<code>McpTemplateBinding</code> 会记住解析出的真实密钥值，并在连接失败或工具返回报错文本时自动执行 <code>redact()</code> 脱敏替换，防止机密 Token 顺着报错消息流进大模型上下文或会话日志。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p054">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="配置 toolLoading: 'on-demand' 后，70 个工具只在系统提示词中以单行摘要列出，主智能体与子智能体各自通过 load_tools 将真正用到的两三个工具加载进自身专属 Scope，既省下巨量 Schema Token，又做到作用域隔离。"
+               data-explanation-wrong="默认 eager 模式会把全部 70 个工具的完整 JSON Schema 塞进每一轮模型请求；而手动删减外部第三方服务器源码维护成本极高，启用 mcp-client 原生的 on-demand 懒加载模式正是为此场景量身定制的解法。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 上下文膨胀优化</span>
+              <p>公司内部有一台现成的云监控 MCP 服务器，提供了多达 70 个细分查询工具，但每次排障对话通常只会用到其中 2～3 个工具。接入后团队发现每轮对话的输入 Token 暴涨了近两万。</p>
+            </div>
+            <h3 class="quiz-question">在不改动远端 MCP 服务器代码的前提下，最优雅的配置优化方案是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求每次提问前由人工手动改写 cordis.yml 注释掉不用的工具</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 toolCallTimeoutMs 调小到 100 毫秒来减少 Token 消耗</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在该 MCP 服务器配置项中设置 toolLoading: "on-demand"，让模型先看轻量摘要目录再按需加载所需工具</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="publicToolName 发现 a.b 与 a-b（或 a_b）在特殊字符归一化时发生了改动（normalized !== joined），会自动对 serverName + '\0' + rawName 计算 SHA-256 哈希后缀，从而生成两个截然不同的 64 字符内合法工具名，并且底层调用时直接使用闭包保存的原始名称发送请求。"
+               data-explanation-wrong="再看一眼 publicToolName 的第 4 行判断：if (normalized === joined && ...)！只要发生了任何非法字符替换（如点号变下划线），函数就会立即走哈希后缀分支，绝不会让两个不同原名的工具撞成同一个名字。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 工具命名冲突推演</span>
+              <p>某台名为 <code>analytics</code> 的第三方 MCP 服务器同时暴露了两个工具：一个叫 <code>user.count</code>，另一个叫 <code>user_count</code>。</p>
+            </div>
+            <h3 class="quiz-question">当 <code>mcp-client</code> 同步这台服务器的工具列表时，会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>user_count 保持 mcp__analytics__user_count，而 user.count 因字符替换触发 12 位 SHA-256 哈希后缀，两者和平共存且调用精准路由</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两者都变成 mcp__analytics__user_count，后一个静默覆盖前一个</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>底座尝试从公共名把下划线全部还原成点号，导致两个工具都发错名字</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p054')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p054')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

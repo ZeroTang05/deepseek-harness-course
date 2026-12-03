@@ -1,0 +1,287 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：古树主干在确定年轮处分生出的新枝条</h2>
+        <p>
+          观察一棵百年古树：粗壮的主干一圈圈积累着过往数十年的坚实年轮；到了某一年春天，树干第 15 圈年轮的节疤处萌发出一根侧枝，向着阳光充足的另一侧独立生长。侧枝与主干共享第 1 到第 15 圈年轮的全部养分记忆，但从此往后，主干长主干的新叶，侧枝结侧枝的新果，互不干扰。
+        </p>
+        <p>
+          在 AI 辅助研发中，当你和智能体聊到第 15 轮、想同时探索「方案 A：重构数据库」与「方案 B：加一层缓存」时，或者主智能体在工具执行中途需要克隆当前上下文派出子智能体时，用到的正是 <span class="term" data-definition="会话分叉（Session Fork）指以现有会话的某条确定事件序号（boundary）为截点，继承其前缀历史创建出一个独立演化的新子会话。">会话分叉（Session Fork）</span>。
+        </p>
+        <p>
+          要想让这根新枝条既在内存里账目清晰、又在断电重启后毫发无损，DSH 用三个精密齿轮锁死了分叉契约：头部布尔章 <span class="term" data-definition="isSeeded（种子血统标记）是 SessionHeader 中的持久化布尔字段，为 true 时表明该会话包含从分叉父会话继承而来的前缀事件。">isSeeded</span>、精确前缀长度 <span class="term" data-definition="inheritedEventCount（继承事件计数）记录子会话从分叉父会话原样继承的前导事件条数（不含子会话自己追加的切口标记与合成封口事件）。">inheritedEventCount</span>，以及面向存储层的父前缀溯源描述 <span class="term" data-definition="parentSource（父源截点描述）由 { sessionId, endSeq } 组成，告知持久化后端该子会话的前 endSeq 条事件复现自哪个父会话，以便共享前缀存储后端在引用前先行排空父写者。">parentSource</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🪵</div>
+            <h4 class="pattern-title">年轮切口章：session/end-seed</h4>
+            <p class="pattern-desc">紧贴继承前缀末尾打入一枚带 <code>{ inherited: true }</code> 的路标事件，精准划清「父辈遗产」与「本分支自产记录」的分界线。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🩹</div>
+            <h4 class="pattern-title">未完回合自动封口（forked）</h4>
+            <p class="pattern-desc">若分叉截点恰好落在父会话尚未跑完的回合中途，自动为子分支补齐 <code>{ kind: 'forked' }</code> 合成收尾事件，保证新分支从干净空闲态起步。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">💾</div>
+            <h4 class="pattern-title">父前缀持久化先决条件</h4>
+            <p class="pattern-desc">共享前缀的存储后端在建立子分支外键引用前，先行排空（drain）父会话写缓冲，确保被引用的父年轮已稳稳落入磁盘。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：在任意回合分叉时，切口标记与落盘顺序如何协同？</h2>
+        <p>
+          假设父会话 <code>session-1</code> 当前有 5 条事件（<code>seq 0..4</code>），你在第 2 号事件（<code>boundary = 2</code>，此时第 1 回合刚发出一半工具调用尚未结束）处发起分叉。子会话的 <code>inheritedEventCount</code> 是多少？未跑完的工具调用怎么办？父会话如果还在异步写盘又该谁等谁？
+        </p>
+        <p>
+          点击下方动画「下一步」，逐步追踪一根新分支安全诞生的全过程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p024-parent","label":"1. 锁定分叉截点 boundary = SessionSeq(2)：从父会话快照切出前 3 条事件 [seq 0, 1, 2]，确定 inheritedEventCount = 3"},
+          {"highlight":"flow-p024-seed","label":"2. buildForkSeed 紧贴截点推入 seq 3: session/end-seed { inherited: true }，并调用 openTurnClosers 补上 forked 收尾事件","packet":true,"from":"p024-parent","to":"p024-seed"},
+          {"highlight":"flow-p024-loop","label":"3. AgentLoop 准备子会话（header.isSeeded = true），并将 inheritedEventCount 与 parentSource 交给持久化服务","packet":true,"from":"p024-seed","to":"p024-loop"},
+          {"highlight":"flow-p024-store","label":"4. 持久化后端检查 parentSource({ sessionId, endSeq: 3 })：先等待父会话写者把前 3 条事件刷盘，再安全落盘子分支元数据与自产后缀！","packet":true,"from":"p024-loop","to":"p024-store"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p024-parent">
+              <div class="flow-actor-icon">🌳</div>
+              <span>父会话前缀<br>(seq 0..boundary)</span>
+            </div>
+            <div class="flow-actor" id="flow-p024-seed">
+              <div class="flow-actor-icon">✂️</div>
+              <span>种子构造器<br>(buildForkSeed)</span>
+            </div>
+            <div class="flow-actor" id="flow-p024-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>生命周期编排<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p024-store">
+              <div class="flow-actor-icon">🗄️</div>
+              <span>持久化后端<br>(SessionPersistence)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍会话分叉与父前缀落盘保障流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p024">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="fork" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">剪</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">buildForkSeed（分叉种子构造器）</span>
+                <p>我已经把父会话 <code>0..2</code> 共 3 条事件切出来了！不过父会话在 <code>seq 2</code> 时正处于未闭合的打开回合，我先盖上 <code>session/end-seed { inherited: true }</code> 邮戳，再补齐 <code>turn/end { kind: 'forked' }</code> 把尾巴封好。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="session" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">账</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Child Session（子会话账本）</span>
+                <p>账目核对完毕！我的 <code>inheritedEventCount</code> 严格记为 <code>3</code>——从 <code>seq 3</code> 的切口标记和合成封口事件开始，全都算我自己名下的事件（<code>ownEvents()</code>）。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">AgentLoop（主循环工厂）</span>
+                <p>在把子智能体正式对外广播之前，我先调用 <code>persistence.create</code> 并附上 <code>parentSource: { sessionId: parentId, endSeq: 3 }</code>，自己绝不越俎代庖去开关父会话。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="db" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">库</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">SQLite Backend（共享前缀存储后端）</span>
+                <p>收到 <code>parentSource</code>！我发现父会话写句柄里第 2 号事件还在缓冲队列，我已经先排空（drain）父写者确认 <code>0..2</code> 落盘，现在只存子会话从 <code>seq 3</code> 开始的自有后缀，省空间又防断电悬空！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p024-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：10 行构造分叉种子，14 行衔接前缀持久化</h2>
+        <p>
+          先打开 <code>packages/core/session/src/fork.ts</code>，阅读浓缩了全部切口与封口智慧的 <code>buildForkSeed</code> 函数（总共仅 10 行！）：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/fork.ts · L21–L30</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">buildForkSeed</span>(<span class="code-property">events</span>: <span class="code-keyword">readonly</span> SessionEvent[], <span class="code-property">boundary</span>: SessionSeqType): SessionEvent[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> prefix = events.<span class="code-function">slice</span>(<span class="code-number">0</span>, boundary + <span class="code-number">1</span>)</span>
+<span class="code-line">  prefix.<span class="code-function">push</span>({</span>
+<span class="code-line">    <span class="code-property">type</span>: <span class="code-string">'session/end-seed'</span>, <span class="code-property">seq</span>: <span class="code-function">SessionSeq</span>(boundary + <span class="code-number">1</span>),</span>
+<span class="code-line">    <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion -- the caller validated this exact source event.</span></span>
+<span class="code-line">    <span class="code-property">time</span>: events[boundary]!.<span class="code-property">time</span>,</span>
+<span class="code-line">    <span class="code-property">data</span>: { <span class="code-property">inherited</span>: <span class="code-keyword">true</span> },</span>
+<span class="code-line">  })</span>
+<span class="code-line">  <span class="code-keyword">return</span> prefix.<span class="code-function">concat</span>(<span class="code-function">openTurnClosers</span>(prefix, { <span class="code-property">kind</span>: <span class="code-string">'forked'</span> }))</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">传入连续编号的父会话事件数组 <code>events</code> 与包含在内的分叉截点序号 <code>boundary</code>。</p>
+              <p class="tl">切出 <code>0 .. boundary</code> 共 <code>boundary + 1</code> 条源事件（后续进入 <code>Session</code> 构造函数时还会做深拷贝快照隔离）。</p>
+              <p class="tl">紧接着在 <code>boundary + 1</code> 位置推入 <code>session/end-seed</code> 事件，时间戳确定性地复用截点事件时间，并打上 <code>{ inherited: true }</code> 专属血统章（即使发生多代连续分叉，读取最后一个带该标记的路标就能反推出当前会话的精确 <code>inheritedEventCount</code>！）。</p>
+              <p class="tl">调用 <span class="term" data-definition="openTurnClosers（未闭合回合封口器）扫描前缀日志中尚未配对闭合的工具调用、步骤与回合，自动合成错误占位结果及 step/end、turn/end 事件，使账本恢复到完整闭合状态。">openTurnClosers</span> 检查前缀末尾是否有悬空的工具调用或打开的回合；若有则以 <code>{ kind: 'forked' }</code> 原因合成收尾事件拼在后面；若原本就是闭合回合则返回空数组不添任何赘余。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/agent-loop/src/index.ts</code>，看看主循环在对外发布智能体前，如何通过 <code>createStoredSession</code> 把继承边界与父源引用安全移交给持久化层：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L693–L706</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private async</span> <span class="code-function">createStoredSession</span>(</span>
+<span class="code-line">    <span class="code-property">session</span>: Session, <span class="code-property">signal</span>?: AbortSignal, <span class="code-property">parentSource</span>?: CreateAgentOptions[<span class="code-string">'parentSource'</span>],</span>
+<span class="code-line">  ): Promise&lt;StoredSession | <span class="code-keyword">undefined</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> persistence = <span class="code-keyword">this</span>.<span class="code-property">runtime</span>.<span class="code-property">ctx</span>.<span class="code-function">get</span>(<span class="code-string">'sessionPersistence'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (persistence === <span class="code-keyword">undefined</span>) <span class="code-keyword">return undefined</span></span>
+<span class="code-line">    <span class="code-comment">// oxlint-disable-next-line typescript/no-deprecated -- The stored log includes constructor-generated markers.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> stored = parentSource === <span class="code-keyword">undefined</span> ? <span class="code-keyword">undefined</span> : { ...parentSource, <span class="code-property">events</span>: session.<span class="code-function">snapshotEvents</span>() }</span>
+<span class="code-line">    <span class="code-keyword">const</span> handle = <span class="code-keyword">await</span> persistence.<span class="code-function">create</span>(session.<span class="code-property">header</span>, {</span>
+<span class="code-line">      <span class="code-property">inheritedEventCount</span>: session.<span class="code-property">inheritedEventCount</span>,</span>
+<span class="code-line">      ...stored === <span class="code-keyword">undefined</span> ? {} : { <span class="code-property">parentSource</span>: stored },</span>
+<span class="code-line">      ...signal === <span class="code-keyword">undefined</span> ? {} : { signal },</span>
+<span class="code-line">    })</span>
+<span class="code-line">    <span class="code-keyword">return</span> { handle, <span class="code-property">storedCount</span>: stored?.<span class="code-property">events</span>.<span class="code-property">length</span> ?? <span class="code-number">0</span> }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">按需读取可选服务 <code>sessionPersistence</code>：纯内存测试环境未挂载持久化后端时直接优雅跳过。</p>
+              <p class="tl">若携带了分叉溯源参数 <code>parentSource</code>，附上包含构造期切口标记与封口事件的完整初始日志快照 <code>session.snapshotEvents()</code>。</p>
+              <p class="tl">调用 <code>await persistence.create(...)</code>：将不可变的 <code>session.header</code>、精确的 <code>inheritedEventCount</code> 与 <code>parentSource</code> 一次性交由存储后端落盘（后端在此处履行父前缀排空落盘先决条件）。</p>
+              <p class="tl">记录已持久化的游标 <code>storedCount</code>，确保后续 <code>appendUnstoredSuffix</code> 不会重复写入这批初始事件。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：为什么一定要打一枚「切口路标」？</h2>
+        <p>
+          初看源码时很多人会问：继承过来的事件和新建的事件在字节格式上一模一样，为什么非要在中间插一条 <code>session/end-seed { inherited: true }</code>？想象一个插件自己维护了一对跨事件的开关括号（如 <code>compaction/start</code> 与 <code>compaction/end</code>）——如果在压缩刚开始时分叉出了子会话，子会话重启读取日志看到半边未闭合的 <code>compaction/start</code>，怎么知道它是自己崩溃留下的烂摊子，还是从父会话继承来的已终结历史？
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">第 4 章收官总结：底座与账本的四重确定性</strong>
+            <p>回顾本章 6 讲：<code>Cordis</code> 把服务生命周期收束进 Fiber，<code>Branded&lt;B&gt;</code> 在编译期锁死跨包标识，<code>dsh-scope</code> 为单会话圈出无菌领地，而 <code>dsh-session</code> 用严格信封、台面纯函数折叠与分叉切口路标筑起了坚不可摧的事件账本。有了这套底座，下一章我们将正式走进活体说明书 <code>system-prompt</code> 与工具调度引擎！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p024">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="boundary 是包含在内的最后一条父事件序号：0..4 共包含 5 条源事件，因此 inheritedEventCount 精确等于 5；buildForkSeed 追加的 session/end-seed { inherited: true }（seq 5）以及 2 条合成封口事件（seq 6, 7）均属于子会话自有事件，排在 inheritedEventCount 之后！"
+               data-explanation-wrong="注意区分『父会话继承事件数』与『构造种子总长度』：fork.ts 明确说明 inheritedEventCount 只统计从源会话复制的前缀事件（0..4 共 5 条），子会话为自己在切口处打上的 session/end-seed 路标与 forked 收尾事件全部归子会话自己所有（可通过 session.ownEvents() 读出）。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 分叉账目精确核算</span>
+              <p>父会话当前处于运行中，你在 <code>boundary = SessionSeq(4)</code>（即包含 <code>seq 0, 1, 2, 3, 4</code>）处调用分叉。<code>buildForkSeed</code> 在切片后追加了 1 条 <code>session/end-seed { inherited: true }</code> 和 2 条 <code>forked</code> 合成封口事件，总计生成了 8 条初始种子事件。</p>
+            </div>
+            <h3 class="quiz-question">创建出的子会话中，<code>session.inheritedEventCount</code> 的精确数值是多少？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>8（把切口标记和合成封口事件全都算作父会话的事件）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>5（仅统计 0..4 这 5 条原样继承自父会话的事件；seq 5 起的新路标与封口事件归子会话自有）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>0（分叉后的所有事件都与父会话脱离关系，计数归零）</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="职责切分极其清晰：AgentLoop 仅通过 parentSource 传递父会话 ID 与截点 endSeq；共享已存储前缀的持久化后端（如 SQLite）在建立引用前自行排空（drain）父会话写句柄，确保父会话前 endSeq 条事件已落盘，从根源上杜绝子分支外键悬空或断电丢前缀。"
+               data-explanation-wrong="如果子会话不等父前缀落盘就直接写下『我的前 N 条引用父会话』并落盘成功，一旦此刻进程崩溃而父会话缓冲里的事件还没写进磁盘，重启后子会话就会因为找不到父前缀而彻底损坏！由共享存储后端在建立引用前排空父写者，才能保证持久化事务的一致性。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 高并发分叉与磁盘持久化安全</span>
+              <p>主智能体刚刚在内存账本里快速写入了第 10 号事件（后台持久化缓冲队列尚未来得及刷入 SQLite 磁盘），同一毫秒内工具触发了子会话分叉，要求继承父会话 <code>0..10</code> 的前缀并共享存储。</p>
+            </div>
+            <h3 class="quiz-question">系统如何确保断电重启后，子会话引用的父前缀一定完整存在于磁盘上？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>听天由命，如果断电丢了父前缀就在重启时把缺失的事件填成空字符串</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>禁止在父会话运行期间发起任何分叉，必须等父会话彻底销毁关闭后才能分叉</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>AgentLoop 将 parentSource 传给 persistence.create，共享前缀的存储后端在建立引用前先行排空（drain）父写者直至截点事件落盘</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p024')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p024')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

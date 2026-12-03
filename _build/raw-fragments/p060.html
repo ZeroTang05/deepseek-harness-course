@@ -1,0 +1,312 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：总包建筑师手里的内部施工组与外包专业事务所</h2>
+        <p>
+          接手一栋摩天大楼时，总包建筑师绝不会一个人既画图纸又亲自去焊钢筋。遇到需要随时沟通、反复微调的室内管线改造，他会直接呼叫同办公室的<strong>内部施工组</strong>；遇到独立的抗震风洞测试报告，他也可以签一份单次分包合同交给<strong>外部专业事务所</strong>独立完成后交付成果。
+        </p>
+        <p>
+          DeepSeek Harness 的子智能体子系统 <code>ctx.subagents</code> 就是这位总包建筑师的统一调度中枢。它按照标准的 <span class="term" data-definition="Capability Seam（能力接缝）：DSH 将一项能力拆分为服务定义（Service Definition）、服务提供者（Service Provider）与消费者（Consumer）三个明确职责边界的架构模式。">Capability Seam（能力接缝）</span> 设计，用同一套激活接口同时驾驭进程内多轮子会话与跨进程异构智能体产品。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🌱</div>
+            <h4 class="pattern-title">Spawn（进程内白纸派生）</h4>
+            <p class="pattern-desc">内部新施工组：共享当前进程底座，开启全新空白会话并可独立挑选预设配方，零父上下文干扰，支持多轮追问。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🌿</div>
+            <h4 class="pattern-title">Fork（进程内带记忆分叉）</h4>
+            <p class="pattern-desc">内部知情专班：把父会话已完成轮次的事件前缀无损复制为初始记忆（<span class="term" data-definition="Seed Prefix（种子历史前缀）：Fork 后端从父会话提取的从序号 0 开始、已完成轮次的无损事件列表，让分叉子智能体天然知晓前因后果。">Seed Prefix</span>），免去重复交代背景。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏢</div>
+            <h4 class="pattern-title">外部产品与协议后端</h4>
+            <p class="pattern-desc">外部专业事务所：通过 <code>claude-code</code>、<code>codex</code>、<code>acp</code> 或独立 <code>dsh-sdk</code> 后端拉起外部受管子进程，跑完单次任务交回最终报告。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🌳</div>
+          <div class="callout-content">
+            <strong class="callout-title">一棵激活树（Activation Tree），一个共享名额池</strong>
+            <p>无论主智能体（根名固定为 <code>lead</code>）派出了多少层级的内部组或外部事务所，整棵委派树下的所有活跃子任务都共享根智能体名下的同一个 <span class="term" data-definition="ActivationPool（激活并发池）：挂在子智能体树根节点上的进程内并发槽位计数器，防止多层递归委派引发指数级算力风暴。">ActivationPool（激活并发池）</span>，从根源扼杀无限裂变失控。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一套接口如何分流本地多轮会话与外部单次进程？</h2>
+        <p>
+          为什么主智能体调用委派工具时，无需关心底下跑的是内存里的 <code>Agent</code> 还是外部的 Claude Code 命令行进程？奥秘在于 <span class="term" data-definition="SubagentProvider（子智能体提供者接口）：向 ctx.subagents 注册的后端传输契约，通过方法存在性区分本地可持续子会话（prepareContinuable）与外部单次执行（start）。">SubagentProvider（后端提供者接口）</span> 的两路分流协议。点击下方架构图中的各个模块，查看接缝三方的精确分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">上层消费者（Consumers · 发起委派与编排请求）</div>
+            <div class="arch-component" data-desc="dsh-tool-subagent：向模型暴露 subagent / subagent_fork 等工具，采用 parent 投递策略，子任务收工后主动通知父智能体。">
+              <span class="arch-icon">🛠️</span>
+              <span>tool-subagent</span>
+            </div>
+            <div class="arch-component" data-desc="dsh-workflow-ptc：确定性编排脚本引擎，采用 caller 投递策略，在脚本中直接 await 子智能体的结构化返回值。">
+              <span class="arch-icon">🔀</span>
+              <span>workflow-ptc</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">核心服务定义与总调度室（@deepseek-ai/dsh-subagent）</div>
+            <div class="arch-component" data-desc="SubagentRuntime：校验后端能力标志位（agentPreset / agentOptions / outputSchema / depthLimit），统一管理后端注册表与权限核验。">
+              <span class="arch-icon">🧭</span>
+              <span>SubagentRuntime</span>
+            </div>
+            <div class="arch-component" data-desc="SubagentManager：掌管 Activation 驻留表、ActivationPool 并发额度、ChildLock 单子串行锁与冷恢复生命周期。">
+              <span class="arch-icon">🏛️</span>
+              <span>SubagentManager</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">异构服务提供者（Service Providers · 本地可持续 vs 外部单次）</div>
+            <div class="arch-component" data-desc="subagent-spawn-in-process：实现 prepareContinuable() 返回空对象 {}，由管理器在本地创建全新可持续子 Agent。">
+              <span class="arch-icon">🌱</span>
+              <span>spawn (本地新会话)</span>
+            </div>
+            <div class="arch-component" data-desc="subagent-fork：实现 prepareContinuable() 提取父会话已完成轮次事件作为 seed，创建带前文记忆的本地子 Agent。">
+              <span class="arch-icon">🌿</span>
+              <span>fork (本地分叉)</span>
+            </div>
+            <div class="arch-component" data-desc="subagent-claude-code / codex / acp：实现 start() 方法，在共享 subprocess 监管下运行外部工具并返回 SubagentRun 句柄。">
+              <span class="arch-icon">🏢</span>
+              <span>claude-code / codex / acp</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方架构图中的任意模块，查看它在子智能体能力接缝中的具体职责</div>
+        </div>
+
+        <p>
+          当一次 <code>startActivation</code> 请求进入调度中心时，内部如何完成资格审查、抢占槽位与双轨孵化？点击「下一步」追踪全链路：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p060-req","label":"1. 消费者发起 startActivation 请求，携带目标 provider 名称、任务 prompt 与可选的预设或模型参数"},
+          {"highlight":"flow-p060-cap","label":"2. SubagentRuntime 核对后端声明的 SubagentCapabilities，不支持的参数在孵化前当场报错阻断","packet":true,"from":"p060-req","to":"p060-cap"},
+          {"highlight":"flow-p060-pool","label":"3. SubagentManager 找到整棵树的根智能体，调用 ActivationPool.reserve 预占一个并发槽位并分配层级名字（如 agent-1）","packet":true,"from":"p060-cap","to":"p060-pool"},
+          {"highlight":"flow-p060-branch","label":"4. 后端若含 prepareContinuable 则在本地建持久化子 Session 并投递收件箱；否则调用 start() 拉起外部单次句柄 SubagentRun","packet":true,"from":"p060-pool","to":"p060-branch"},
+          {"highlight":"flow-p060-settle","label":"5. 子任务结算完毕后广播 subagent/end 事件、触发 releaseSlot 归还并发槽位，并向在线父智能体投递完工回执！","packet":true,"from":"p060-branch","to":"p060-settle"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p060-req">
+              <div class="flow-actor-icon">📨</div>
+              <span>激活请求<br>(ActivationSpec)</span>
+            </div>
+            <div class="flow-actor" id="flow-p060-cap">
+              <div class="flow-actor-icon">🛂</div>
+              <span>能力预检<br>(Capabilities)</span>
+            </div>
+            <div class="flow-actor" id="flow-p060-pool">
+              <div class="flow-actor-icon">🎟️</div>
+              <span>根并发池预留<br>(ActivationPool)</span>
+            </div>
+            <div class="flow-actor" id="flow-p060-branch">
+              <div class="flow-actor-icon">🔀</div>
+              <span>本地/外部孵化<br>(Local / External)</span>
+            </div>
+            <div class="flow-actor" id="flow-p060-settle">
+              <div class="flow-actor-icon">🏁</div>
+              <span>结算与释放槽位<br>(Settle &amp; Release)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察子智能体从能力核验到槽位回收的生命周期</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：并发槽位闸门与极简的进程内派生后端</h2>
+        <p>
+          先打开 <code>packages/subagent/subagent/src/activation.ts</code>，阅读 <code>ActivationPool.reserve</code> 方法。看看 DSH 如何用每次都独一无二的 JavaScript <code>Symbol()</code> 令牌，打造绝对幂等、防重复释放的并发名额锁：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subagent/subagent/src/activation.ts · L29–L40</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">reserve</span>(<span class="code-property">capacity</span>: <span class="code-keyword">number</span>): () =&gt; <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-property">slots</span>.<span class="code-property">size</span> &gt;= capacity) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">SubagentError</span>(</span>
+<span class="code-line">        <span class="code-string">`subagent limit reached (active child limit: ${capacity}); wait for an existing child to finish `</span></span>
+<span class="code-line">        + <span class="code-string">'or complete this work with the current agents'</span>,</span>
+<span class="code-line">        <span class="code-string">'ACTIVATION_LIMIT_REACHED'</span>,</span>
+<span class="code-line">      )</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> slot = <span class="code-function">Symbol</span>()</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">slots</span>.<span class="code-function">add</span>(slot)</span>
+<span class="code-line">    <span class="code-keyword">return</span> () =&gt; { <span class="code-keyword">this</span>.<span class="code-property">slots</span>.<span class="code-function">delete</span>(slot) }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>reserve</code> 接收当前配置的最大活跃子智能体上限 <code>capacity</code>，返回一个无参释放函数。</p>
+              <p class="tl">检查当前集合已占用的槽位数是否达到或超过上限（包含正在启动、驻留运行与正在收尾的子节点）。</p>
+              <p class="tl">一旦满员，立即抛出带明确错误码 <code>ACTIVATION_LIMIT_REACHED</code> 的结构化异常。</p>
+              <p class="tl">报错文案直接写给大模型看：指导它耐心等待现有子任务完工，或者亲自动手完成剩余工作，避免盲目死循环重试。</p>
+              <p class="tl">容量充足时，铸造一枚全局唯一的 <code>Symbol()</code> 实例作为本次驻留周期（<span class="term" data-definition="Residency Epoch（驻留周期）：一个子智能体从拉起激活到空闲卸载或进程退出的单次存活区间，由唯一的 SubagentRunId 标识。">Residency Epoch</span>）的专属凭证。</p>
+              <p class="tl">将凭证放入 <code>Set</code> 集合完成同步占坑，绝不留任何异步竞态窗口。</p>
+              <p class="tl">返回闭包 <code>() =&gt; { this.slots.delete(slot) }</code>：即便清理路径被意外调用两次，也只会删除自己的那枚凭证，绝不会误扣兄弟节点的并发计数！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着打开 <code>packages/subagent/subagent-spawn-in-process/src/index.ts</code>，你会惊讶地发现最常用的进程内 <code>spawn</code> 后端核心逻辑竟然如此轻盈——因为它只需交出一份纯数据说明书 <code>ContinuableCreateSpec</code>，脏活累活全由中心的 <code>SubagentManager</code> 统一承包：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subagent/subagent-spawn-in-process/src/index.ts · L46–L59</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">inheritsParentContext</span> = <span class="code-keyword">false</span></span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-function">constructor</span>(<span class="code-keyword">readonly</span> <span class="code-property">name</span>: <span class="code-keyword">string</span>) {}</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-function">prepareContinuable</span>(): Promise&lt;ContinuableCreateSpec&gt; {</span>
+<span class="code-line">    <span class="code-comment">// A spawned child starts fresh, so it contributes no seed; the continuation</span></span>
+<span class="code-line">    <span class="code-comment">// manager owns every later operation on it.</span></span>
+<span class="code-line">    <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>({})</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(<span class="code-property">ctx</span>: Context, <span class="code-property">config</span>: Config): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.<span class="code-property">subagents</span>.<span class="code-function">registerProvider</span>(<span class="code-keyword">new</span> <span class="code-function">SpawnInProcessProvider</span>(config.<span class="code-property">providerName</span>))</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">诚实声明 <code>inheritsParentContext = false</code>：上层工具据此自动生成准确的提示词，叮嘱主模型必须把背景信息写全。</p>
+              <p class="tl">构造函数保存注册名（默认为 <code>'spawn'</code>，也允许在配置中挂载多个别名实例）。</p>
+              <p class="tl">定义 <code>prepareContinuable()</code> 方法：管理器看到该方法存在，便自动走「本地可持续子 Agent」通道。</p>
+              <p class="tl">源码注释点透精髓：白纸派生的子智能体无需拷贝父会话历史，直接返回空对象 <code>{}</code>（对比之下，<code>fork</code> 后端只在这里多返回一个 <code>seed</code> 事件前缀数组）。</p>
+              <p class="tl">后续的会话身份分配、预设绑定、Agent 实例化、收件箱投递与断线冷恢复全部收归 <code>SubagentManager</code> 统一掌管。</p>
+              <p class="tl">插件 <code>apply</code> 入口一行代码完成注册；卸载该插件时，Cordis 的副作用机制会自动把该后端从注册表摘除。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：把「数据贡献」与「生命周期权柄」彻底拆开</h2>
+        <p>
+          仔细品味上面 <code>SpawnInProcessProvider</code> 的极简源码，你会看到一流架构师的手笔：<code>spawn</code> 与 <code>fork</code> 的唯一真正区别只是「初始会话有没有塞入父级历史种子」。通过让后端只提交纯数据 <code>ContinuableCreateSpec</code>，把复杂的并发锁、收件箱唤醒、冷恢复与异常回收收口在唯一的 <code>SubagentManager</code> 中，彻底杜绝了多个后端各自复制生命周期代码带来的隐蔽状态漏洞。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎭</div>
+            <div>
+              <strong>何时选 Spawn，何时选 Fork？</strong>
+              <p>独立模块调研、跨目录排障或需要切换专用 Preset 配方时选 <code>spawn</code>，保持子智能体上下文干净轻快；紧接刚才长篇讨论做专项代码审查或方案验证时选 <code>fork</code>，直接复用上文记忆。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🤝</div>
+            <div>
+              <strong>异构外包守住安全底线（Subprocess Confinement）</strong>
+              <p>像 <code>subagent-claude-code</code> 这类外部产品后端，在 <code>start()</code> 内部强制通过底座共享的 <code>ctx.subprocess.spawn</code> 启动子进程并擦除敏感凭据环境变量，确保外包事务所同样受控于宿主的进程回收体系。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p060">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="外部产品后端（如 claude-code）通过 start() 建立单次执行句柄 SubagentRun，不实现 prepareContinuable，因此没有本地持久化多轮收件箱，也不支持独立切换 DSH 内部的 Agent Preset；任务指令必须在调用时一次性交代完整。"
+               data-explanation-wrong="回顾 SubagentProvider 的两路分流规则：只有实现了 prepareContinuable 的本地后端（如 spawn / fork）才拥有本地多轮会话与后续 send_message 追问能力；claude-code 属于外部单次执行后端。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 异构后端选型与限制</span>
+              <p>你在配置中启用了 <code>subagent-claude-code</code> 后端，让主智能体把前端样式重构任务分包给本地安装的 Claude Code 执行。任务跑完返回结果后，主智能体试图调用 <code>send_message</code> 向刚才那个子智能体追加第二轮修改意见，却收到了 <code>NOT_CONTINUABLE</code> 报错。</p>
+            </div>
+            <h3 class="quiz-question">为什么会出现这一现象，正确的架构认知是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>claude-code</code> 实现的是单次外部执行契约 <code>start()</code>，不具备本地多轮会话收件箱；需要多轮交互引导的任务应使用进程内可持续后端（如 <code>spawn</code>），或发起一次全新的完整单次委派</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为忘记给 <code>send_message</code> 传入管理员密码</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只有名字以数字结尾的子智能体才能接收第二条消息</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="ActivationPool 使用 Symbol() 令牌集合按整棵子智能体树的根节点（root）共享计量：除根智能体自身外，树上所有层级的直系子与孙节点共同消耗这 4 个并发槽位，从而可靠防住多层递归委派导致的算力爆炸。"
+               data-explanation-wrong="再看一眼 ActivationPool 注释：Process-local capacity shared by every member of a subagent tree, excludes the root。并发上限按整棵树共享计算，所有活跃子孙节点共用同一个池子。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 激活树容量控制推理</span>
+              <p>当前环境配置的活跃子智能体并发上限 <code>maxActiveSubagents</code> 为 <code>4</code>，且递归深度上限允许二级委派。根智能体 <code>lead</code> 同时派出了 3 个子智能体（均在运行中），此时其中 1 个子智能体又尝试一口气再派出 2 个孙级子智能体。</p>
+            </div>
+            <h3 class="quiz-question">此时根节点的 <code>ActivationPool</code> 会做出什么裁决？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两个孙智能体全部放行，因为每个父节点各自独享 4 个名额</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第 1 个孙智能体成功占满第 4 个槽位，第 2 个孙智能体立即触发 <code>ACTIVATION_LIMIT_REACHED</code> 被拒绝，因为整棵委派树共享同一个 4 槽位池</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把根智能体 <code>lead</code> 强行杀死腾出位置</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p060')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p060')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

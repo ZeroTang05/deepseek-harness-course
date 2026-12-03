@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 084 讲：聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p084" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 084 讲 · 聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 14 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/client/ui-conversation/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/client/ui-tool/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/conversation.md</span>
+        </div>
+        <span class="module-number">084</span>
+        <h1 class="module-title">聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生</h1>
+        <p class="module-subtitle">看 ConversationNodeDefinition 如何把枯燥的日志事件流映射为丰富的思考折叠框、代码差异与工具卡片</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>乐谱排版软件把MIDI音符事件流自动渲染成带强弱记号的五线谱</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：把 MIDI 音符事件流自动排版成五线谱</h2>
+        <p>
+          打开电子琴录下的原始 <span class="term" data-definition="MIDI 事件流（Musical Instrument Digital Interface）并不记录声音波形或现成乐谱图片，只按时间顺序记录「某毫秒按下中央C键」「某毫秒松开中央C键」的离散动作指令。">MIDI 事件流</span>，里面只有一串枯燥的流水账：「01秒按下琴键60」「03秒松开琴键60」。专业乐谱排版软件之所以能画出优美的全音符、连音线与强弱记号，靠的是把同一音高的「按下」与「松开」事件配对折叠成一个音符节点。
+        </p>
+        <p>
+          DeepSeek Harness 的后端会话账本同样是一串只追加写入的原始事件流（如 <code>step/start</code>、<code>tool/call</code>、<code>tool/result</code>）。前端的 <code>ui-conversation</code> 就是那台精准的乐谱排版引擎，它通过<span class="term" data-definition="纯视图派生（Pure View Derivation）指界面上的每一张卡片都严格由底层原始事件日志与落盘元数据经过纯函数计算得出，服务端绝不向日志里硬塞写死的 HTML 片段。">纯视图派生</span>机制，把离散的日志事件流实时翻译成思考折叠框、代码差异对比与交互式工具卡片。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎼</div>
+            <h4 class="pattern-title">ConversationNodeDefinition（音符配对规则）</h4>
+            <p class="pattern-desc">每个业务插件注册一份状态机定义：从单条事件提取稳定身份 ID，将起点事件与后续更新事件归拢到同一个上下文中折叠状态。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎯</div>
+            <h4 class="pattern-title">Target-Neutral（多视图目标中立）</h4>
+            <p class="pattern-desc">同一份底层会话事件窗口，既能派生给面向普通对话阅读的 <code>chat</code> 视图，也能同时派生给面向工程排障的 <span class="term" data-definition="全量轨迹视图（Trajectory View）是面向开发者与架构师的诊断视图目标，与日常聊天视图共享同一套底层会话事件窗口，但保留完整的内部步骤、上下文头与调试细节。">trajectory（全量轨迹）</span>视图。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛠️</div>
+            <h4 class="pattern-title">ui-tool（双层工具卡片渲染）</h4>
+            <p class="pattern-desc">先在聊天流挂载统一的 <code>ToolCallTree</code> 外壳，再通过<span class="term" data-definition="按键子插槽（Keyed Sub-slot）根据工具名称（如 bash、read、edit）精确路由到对应的专属卡片组件，未注册专属组件的新工具则平滑回退至通用 JSON 卡片。">按键子孔位</span>分发给 <code>bash</code>、文件读写、代码补丁差异或待办清单等专属原子卡片。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">严禁「盲猜最后一个未完成节点」的铁律</strong>
+            <p>当智能体并发调用 5 个工具或开启子智能体时，事件到达顺序完全可能交错。<code>ui-conversation</code> 强制要求每条事件自带确定的业务关联 ID（如 <code>callId</code>），严禁前端靠「把结果塞给屏幕上最后一个转圈卡片」这种脆弱假设来拼凑界面。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次工具调用如何从两条日志变成精致卡片？</h2>
+        <p>
+          假设智能体执行了一次修改代码的工具调用，会话账本里先后追加了 <code>tool/call</code>（发起调用）和 <code>tool/result</code>（返回补丁结果）两条独立事件。点击下方「下一步」，跟拍排版引擎如何把它们合成为一张带语法高亮的差异卡片：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p084-log","label":"1. SessionController 送来新事件 tool/call（携带 callId: \"call_9\" 与文件名、补丁参数）"},
+          {"highlight":"flow-p084-match","label":"2. 工具节点定义的 match() 纯函数仅凭该事件提取出稳定身份证 { id: \"call_9\", role: \"start\" }","packet":true,"from":"p084-log","to":"p084-match"},
+          {"highlight":"flow-p084-fold","label":"3. ConversationNodeAssembler 建立 (tool-call, call_9) 上下文，调用 start() 生成 running 运行态","packet":true,"from":"p084-match","to":"p084-fold"},
+          {"highlight":"flow-p084-card","label":"4. buildViewNode 产出聊天视图节点，ui-tool 渲染出正在转圈的编辑文件摘要行","packet":true,"from":"p084-fold","to":"p084-card"},
+          {"highlight":"flow-p084-match","label":"5. 工具执行完毕，tool/result 到达！match() 再次认出同一个 call_9，标记 role: \"update\"","packet":true,"from":"p084-log","to":"p084-match"},
+          {"highlight":"flow-p084-fold","label":"6. 组装器精准命中 call_9 上下文，调用 update() 把退出码和结构化元数据折叠进同一状态","packet":true,"from":"p084-match","to":"p084-fold"},
+          {"highlight":"flow-p084-card","label":"7. 增量 Builder 仅刷新该变更节点，卡片原地变为绿色完成态并支持展开查看红绿代码 Diff！","packet":true,"from":"p084-fold","to":"p084-card"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p084-log">
+              <div class="flow-actor-icon">📜</div>
+              <span>原始事件流<br>(SessionEvent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p084-match">
+              <div class="flow-actor-icon">🔍</div>
+              <span>身份提取器<br>(match 函数)</span>
+            </div>
+            <div class="flow-actor" id="flow-p084-fold">
+              <div class="flow-actor-icon">🧮</div>
+              <span>增量组装引擎<br>(Assembler)</span>
+            </div>
+            <div class="flow-actor" id="flow-p084-card">
+              <div class="flow-actor-icon">🃏</div>
+              <span>工具卡片视图<br>(ui-tool)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察离散事件到可交互工具卡片的纯派生流水线</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          下面这棵真实源码目录树清晰展示了「组装底座」「聊天节点定义」与「工具卡片视图」三层各司其职的包结构：
+        </p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">packages/client/</span>
+            <span class="ft-desc">Web 客户端插件群</span>
+            <div class="ft-children">
+              <div class="ft-folder">
+                <span class="ft-name">ui-conversation/src/client/</span>
+                <span class="ft-desc">目标中立组装底座：管理 Turn/Step 坐标、节点状态机注册表与分组存储</span>
+                <div class="ft-children">
+                  <div class="ft-file"><span class="ft-name">contract/conversation.ts</span><span class="ft-desc">定义 ConversationNodeDefinition 与增量 ViewBuilder 核心协议</span></div>
+                  <div class="ft-file"><span class="ft-name">conversation/assembler.ts</span><span class="ft-desc">按 (kind, id) 归拢匹配事件、处理历史分页乱序补齐与按帧批量发布</span></div>
+                </div>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">ui-tool/src/client/</span>
+                <span class="ft-desc">工具卡片渲染插件：完全由原始调用参数与结果元数据纯函数派生卡片模型</span>
+                <div class="ft-children">
+                  <div class="ft-file"><span class="ft-name">apply.ts</span><span class="ft-desc">向 conversation.chat.node 挂载 ToolCallTree 并注册 11 种内置专属工具视图</span></div>
+                  <div class="ft-file"><span class="ft-name">tool/models/tool-call-model.ts</span><span class="ft-desc">纯函数推导工具图标变体、单行摘要路径缩写与展开详情模型</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：节点状态机契约与双层工具插槽</h2>
+        <p>
+          先阅读 <code>packages/client/ui-conversation/src/client/contract/conversation.ts</code> 中最核心的 <span class="term" data-definition="节点状态机（ConversationNodeDefinition）是一套纯函数式转换协议，包含 match、start、update、buildViewNode 四个核心环节，将多条同 ID 日志事件折叠为单个不可变视图节点。">节点状态机</span>接口声明，体会注释里对「无上下文盲提取身份」的严苛要求：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-conversation/src/client/contract/conversation.ts · L213–L223</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** One independently registered business Event-to-Node state machine. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">ConversationNodeDefinition</span>&lt;State = <span class="code-keyword">unknown</span>&gt; {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">kind</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Sole view target owned by this Definition; omitted for state-only Contexts. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">target</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Extract this Definition's stable business identity from one event.</span></span>
+<span class="code-line"><span class="code-comment">   * @param event - standard or compact Client history event; no Context or history access is available.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns identity and lifecycle role, or null when unrelated.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-function">match</span>(<span class="code-property">event</span>: SessionEventLike): ConversationMatchResult | <span class="code-keyword">null</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">每个业务包（如消息、思考、工具、压缩摘要、自定义审查任务）各自独立注册一台「事件到节点」的状态机。</p>
+              <p class="tl"><code>kind</code> 是这台状态机的类型名（例如 <code>'tool-call'</code>），组装器用 <code>(kind, id)</code> 合成全局无碰撞的上下文主键。</p>
+              <p class="tl"><code>target</code> 指明产出的节点投递给哪个视图目标（如 <code>'chat'</code>）；省略时代表只维护共享坐标状态、不直接画卡片。</p>
+              <p class="tl">重点看 <code>match</code> 的参数契约注释：<code>no Context or history access is available</code>（不提供任何上下文或前后历史访问权）！</p>
+              <p class="tl">这在函数签名层面彻底堵死了「偷偷扫描前后事件猜归属」的后门——每条事件必须仅凭自身字段算出稳定的 <code>id</code> 与 <code>'start' | 'update'</code> 角色，无关事件直接返回 <code>null</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          当工具节点被派生到聊天流后，<code>packages/client/ui-tool/src/client/apply.ts</code> 又是怎样让十几种长相截然不同的工具各自拥有定制卡片、同时允许第三方插件随时扩展新工具卡片的？看下面这 12 行代码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/ui-tool/src/client/apply.ts · L38–L49</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  ctx.<span class="code-property">slots</span>.<span class="code-function">inject</span>(<span class="code-string">'conversation.chat.node'</span>, () =&gt; ctx.<span class="code-property">slots</span>.<span class="code-function">register</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: <span class="code-string">'conversation.chat.node'</span>,</span>
+<span class="code-line">    <span class="code-property">key</span>: <span class="code-string">'tool-call'</span>,</span>
+<span class="code-line">    <span class="code-property">locale</span>: NS,</span>
+<span class="code-line">    <span class="code-property">children</span>: {</span>
+<span class="code-line">      <span class="code-string">'tool.call.toolview'</span>: { <span class="code-property">kind</span>: <span class="code-string">'keyed'</span>, <span class="code-property">scope</span>: <span class="code-string">'session'</span> },</span>
+<span class="code-line">    },</span>
+<span class="code-line">    <span class="code-property">inject</span>: toolInject,</span>
+<span class="code-line">  }, ToolCallTree))</span>
+<span class="code-line"></span>
+<span class="code-line">  ctx.<span class="code-function">plugin</span>(bashToolviewSample)</span>
+<span class="code-line">  ctx.<span class="code-function">plugin</span>(readToolview)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一层插槽挂载：向聊天节点孔位 <code>'conversation.chat.node'</code> 注册键名为 <code>'tool-call'</code> 的总管组件 <code>ToolCallTree</code>。</p>
+              <p class="tl">绑定多语言命名空间 <code>NS</code>（<code>'conversation'</code>），让工具标题自动跟随界面语言实时切换。</p>
+              <p class="tl">第二层插槽开辟：在 <code>children</code> 中声明认领按键子孔位 <code>'tool.call.toolview'</code>，作用域绑定到当前会话 <code>'session'</code>。</p>
+              <p class="tl">注入宿主机主目录信息（用于把冗长的绝对路径优雅缩写成 <code>~/project/src/...</code>）及文件右键打开菜单能力。</p>
+              <p class="tl">随后用标准 <code>ctx.plugin(...)</code> 逐一挂载 <code>bash</code>、<code>read</code> 等内置专属视图——如果某个新工具未注册专属视图，<code>ToolCallTree</code> 还会自动回退到通用卡片兜底展示，永远不会漏显任何一次调用！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：为什么持久化日志里绝不存 UI 文案？</h2>
+        <p>
+          回顾 DeepSeek Harness 的工具设计准则（<code>AGENTS.md</code>）：<strong>后端 Presenter 保持纯粹，Web 卡片一律从原始事件与持久化结果元数据中纯派生</strong>。理解这一刀切分，你就掌握了构建长寿命 AI 产品的核心秘诀。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🌍</div>
+            <div>
+              <strong>历史会话随时无损切换语言与主题</strong>
+              <p>假设三个月前你用英文界面跑完一段长会话，今天切换成中文界面重新打开它：由于账本存的是结构化路径、退出码与补丁原文，前端派生层重跑一遍立即显示出地道中文标题「读取文件 · 已完成」，没有任何英文死文字残留。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⏪</div>
+            <div>
+              <strong>支持任意窗口切片与分段懒加载回放</strong>
+              <p>面对上万条事件的长会话，浏览器只加载末尾一页窗口也能稳定运行：如果某条 <code>update</code> 事件的 <code>start</code> 起点还在更早的未加载历史页里，<code>ConversationNodeAssembler</code> 会安全地将它暂存为 <span class="term" data-definition="挂起匹配（Pending Match）指当客户端按页倒序加载长会话历史时，先收到了后续更新事件但尚未加载到对应的起点事件，组装器将其暂存并在用户上滚加载出起点页后自动完成状态折叠。">挂起匹配（Pending Match）</span>，等你向上滚动翻出起点事件时瞬间补齐完整卡片！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">给自定义工具开发者的落地指南</strong>
+            <p>当你为团队新增一个「数据库慢查询分析」工具并希望在网页端展示漂亮图表时，只需两步：让后端工具在结果元数据中返回结构化指标 JSON，再写一个前端小插件向 <code>'tool.call.toolview'</code> 注册该工具名的专属 React 组件即可，全程无需触碰聊天核心包。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p084">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="ConversationNodeDefinition.match 只接收单条事件且禁止读取历史上下文，正是为了强制事件生产者把稳定的业务关联 ID（如 reviewId）写进每一条 start/progress/end 事件载荷中，确保并发交错或分页加载时 100% 精准归位。"
+               data-explanation-wrong="如果进度事件不带 reviewId，当两个代码审查任务并发执行时，进度事件交错到达就会彻底串台；而且 match(event) 函数签名特意不提供任何历史上下文访问，强制每条事件自带唯一关联 ID。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 自定义会话事件协议设计</span>
+              <p>你准备开发一个后台代码审查插件，依次向会话账本写入 <code>review/start</code>、多条 <code>review/progress</code> 和一条 <code>review/end</code> 事件，并在前端把它们折叠成一张实时刷新进度的审查卡片。同事提议：「<code>review/progress</code> 里面只写百分比数字就行了，不用重复传 <code>reviewId</code>，前端直接把进度加到最后一张审查卡上省事！」</p>
+            </div>
+            <h3 class="quiz-question">根据 <code>ui-conversation</code> 的架构契约，你应该如何评审同事的这个提议？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>果断否决：每条事件必须携带相同的品牌化 <code>reviewId</code>，因为 <code>match(event)</code> 仅凭单条事件独立提取身份，并发执行或分页回放时绝不能靠猜「最后一张卡」来关联</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>赞同采纳：前端组装器会自动帮没带 ID 的更新事件匹配最近一条未关闭的卡片</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求后端每次进度更新时直接把整张卡片的 HTML 字符串写进日志，省去前端组装步骤</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="ui-tool 采用了优雅的两级分发：先通过 keyed 插槽 tool.call.toolview 查找是否有按工具名注册的专属视图（如你为 sql_explain 注册的组件），未命中时才自动回退到 GenericToolCard 通用卡片兜底。"
+               data-explanation-wrong="回看 packages/client/ui-tool/src/client/apply.ts：ToolCallTree 专门开辟了 keyed 类型的子插槽 'tool.call.toolview'，独立插件只需按工具名 key 注册即可无侵入接管该工具的卡片渲染，完全不需要修改 ui-tool 源码。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 扩展专属工具卡片</span>
+              <p>团队通过外部插件接入了一个名为 <code>sql_explain</code> 的新工具。未写任何前端代码时，它在网页聊天流里已经能通过通用工具卡正常展示 JSON 参数；现在产品经理希望把它升级成一张可视化查询计划树卡片，且要求做成独立可选插件、严禁改动官方 <code>ui-tool</code> 包源码。</p>
+            </div>
+            <h3 class="quiz-question">最标准的插件化扩展做法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用 MutationObserver 定时扫描网页上的通用卡片 DOM，发现文字包含 sql_explain 就强行替换 innerHTML</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在独立前端插件中向 <code>'tool.call.toolview'</code> 插槽以 <code>key: 'sql_explain'</code> 注册专属卡片组件，由 <code>ToolCallTree</code> 自动按键优先分发</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把整个 <code>ui-chat</code> 和 <code>ui-tool</code> 复制一份改名重写</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p084')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p084')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 084 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p083.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 083 讲</span>
+        <span class="tb-pager-title">插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p085.html">
+        <span class="tb-pager-dir">下一讲 · 第 085 讲 →</span>
+        <span class="tb-pager-title">实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 14 章 · 第 084 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

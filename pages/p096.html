@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 096 讲：哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p096" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 096 讲 · 哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 16 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/util/error/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/shell/shell/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/core-guidelines/general.md</span>
+        </div>
+        <span class="module-number">096</span>
+        <h1 class="module-title">哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错</h1>
+        <p class="module-subtitle">为什么“贴心地兜底静默跳过”是大型系统的万恶之源？领悟 Loud Fail-Fast 与全配置化设计心法</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>药品配伍禁忌报警器：剂量存疑立刻停机鸣笛，绝不自作主张减半注射</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：药品配伍禁忌报警器——剂量存疑立刻停机鸣笛，绝不自作主张减半注射</h2>
+        <p>
+          很多程序员自以为「贴心」：发现用户配置文件拼错了模型名，就悄悄回退到一个默认小模型继续跑；发现函数没传超时时间，就在最底层偷偷写个 <code>timeout ?? 30000</code>。结果系统带着错误参数静默跑了一整夜，账单烧穿、结果全错，排查时连第一案发现场都找不到。
+        </p>
+        <p>
+          DeepSeek Harness 奉行外科手术室里的<strong>药品配伍禁忌报警器</strong>原则：处方单上哪怕有一个小数点存疑，输液泵必须在配药台第一时间高声鸣笛停机——这就是<span class="term" data-definition="快速失败（Fail-Fast，又称 Loud Fail-Fast）指系统在检测到配置错误、缺失引用或非法前置条件时，立即在最早可发现的位置抛出清晰错误并终止，绝不带着破损状态静默往下跑。">快速失败（Loud Fail-Fast）</span>；同时，所有缺省剂量必须在进针前白纸黑字核准成完整执行单，推进器内部零自作主张。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📋</div>
+            <h4 class="pattern-title">显式两阶段解析（Request → Spec）</h4>
+            <p class="pattern-desc">把「带可选字段的调用申请 <code>Request</code>」与「全字段必填的执行规格 <code>Spec</code>」一刀切开：默认值只准在显式的 <code>resolve()</code> 一步填齐，<code>execute()</code> 内部零隐藏 <code>??</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎛️</div>
+            <h4 class="pattern-title">零硬编码可调项（No Hardcoded Tunables）</h4>
+            <p class="pattern-desc">凡是随部署环境变化的并发数、超时上限、重试阈值，一律声明为经校验的插件 <code>Config</code> 字段，全部可从 <code>cordis.yml</code> 动态覆盖。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚨</div>
+            <h4 class="pattern-title">机器可路由错误码（HarnessError）</h4>
+            <p class="pattern-desc">所有预期内的工具与服务失败统一继承 <code>HarnessError</code>，携带稳定的机器错误码 <code>code</code> 与<span class="term" data-definition="错误因果链（Error Cause Chaining）指利用标准 ErrorOptions 的 { cause: originalError } 属性将底层原始异常完整挂载在新错误内部，排障时可顺藤摸瓜直达根因。">错误因果链（cause）</span>，严禁靠正则猜报错文案。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔔</div>
+          <div class="callout-content">
+            <strong class="callout-title">配错就地报错铁律（Misconfiguration Fails Loud）</strong>
+            <p>自包含的配置冲突（例如两个声明式 Agent 配了同一个 <code>sessionId</code>）在插件加载瞬间直接抛错停机；跨插件引用缺失则在最早可解析的时刻当场报错，绝不静默跳过。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：看一条终端命令如何从「模糊申请」蜕变为「铁板规格」</h2>
+        <p>
+          在 DSH 中，<code>@deepseek-ai/dsh-shell</code> 的<span class="term" data-definition="请求与规格分离模式（Request / Spec Split）指包边界将调用方传入的可选参数对象（Request）与经过配置封顶和默认值填充后的确定性规格对象（Spec）定义为两个独立类型，中间由显式的 resolve() 方法桥接。">请求与规格分离模式（Request / Spec Split）</span>是全仓库所有插件边界的标准样板。点击「下一步」观察一次命令调用的蜕变全过程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p096-cfg","label":"1. 启动阶段：bash 执行器从 cordis.yml 读取并校验 Config（默认工作目录、默认超时、最大封顶超时、输出字节上限）"},
+          {"highlight":"flow-p096-req","label":"2. 工具层构造 ShellExecRequest：{ command: \"pnpm test\" }，此时 workdir 与 timeoutMs 均为 undefined","packet":true,"from":"p096-cfg","to":"p096-req"},
+          {"highlight":"flow-p096-res","label":"3. 显式调用 shell.resolve(request)：结合插件 Config 补齐默认值并封顶超限参数，产出全必填的 ShellExecSpec！","packet":true,"from":"p096-req","to":"p096-res"},
+          {"highlight":"flow-p096-exe","label":"4. 调用 shell.execute(spec)：子进程层只接收铁板钉钉的 Spec，内部没有任何隐式猜测，并在结果中回显真实生效的 timeoutMs","packet":true,"from":"p096-res","to":"p096-exe"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p096-cfg">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>部署配置层<br>(Plugin Config)</span>
+            </div>
+            <div class="flow-actor" id="flow-p096-req">
+              <div class="flow-actor-icon">📝</div>
+              <span>原始调用申请<br>(ShellExecRequest)</span>
+            </div>
+            <div class="flow-actor" id="flow-p096-res">
+              <div class="flow-actor-icon">⚖️</div>
+              <span>显式核准转换<br>(shell.resolve)</span>
+            </div>
+            <div class="flow-actor" id="flow-p096-exe">
+              <div class="flow-actor-icon">🚀</div>
+              <span>确定性执行器<br>(shell.execute)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察 Request 如何显式核准为 Spec</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          对照下方清单，一眼看清经过 <code>resolve(request)</code> 核准前后，数据字段发生的质变：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">workdir?: string → workdir: string</span>
+            <span class="badge-desc">申请单可省略目录；核准单上必须是明确解析好的绝对工作路径。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">timeoutMs?: number → timeoutMs: number</span>
+            <span class="badge-desc">申请单可省略或传超大值；核准单上已完成配置默认值填充与最大上限裁剪（Clamp）。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">onExpiry?: ShellExpiryPolicy → onExpiry: ShellExpiryPolicy</span>
+            <span class="badge-desc">明确敲定到期策略是杀死进程（<code>'kill'</code>）还是仅停止前台等待（<code>'none'</code>）。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">stdoutMaxBytes?: number → stdoutMaxBytes: number</span>
+            <span class="badge-desc">明确敲定标准输出内存截断预算字节数，防止单条命令撑爆宿主内存。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：研读 Shell 显式规格切分与 HarnessError 基类</h2>
+        <p>
+          打开 <code>packages/shell/shell/src/index.ts</code>，看抽象服务 <code>ShellExecutor</code> 如何把 <code>resolve</code> 与 <code>execute</code> 拆成两个职责泾渭分明的抽象方法：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shell/shell/src/index.ts · L84–L94</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">resolve</span>(request: ShellExecRequest): ShellExecSpec</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Prepare and spawn the command under its resolved deadline.</span></span>
+<span class="code-line"><span class="code-comment">   * @param spec - a resolved spec from {@link resolve}, never a raw request.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns the prepared handle, including its result projection;</span></span>
+<span class="code-line"><span class="code-comment">   *   preparation timeout yields an already-settled handle with no output.</span></span>
+<span class="code-line"><span class="code-comment">   * @throws on preparation failure or caller cancellation before process publication.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-keyword">abstract</span> <span class="code-function">execute</span>(spec: ShellExecSpec): <span class="code-function">Promise</span>&lt;ShellExecution&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一步 <code>resolve(request)</code>：唯一合法的默认值填充与参数封顶入口，同步返回全必填的 <code>ShellExecSpec</code>，方便调用方在真正执行前就能审计或记账真实参数。</p>
+              <p class="tl">注释中那句 <code>never a raw request</code> 是点睛之笔：TypeScript 类型系统在编译期就直接拒绝把未核准的原始请求塞进 <code>execute</code>！</p>
+              <p class="tl">注释同时把正常结果与异常边界写得明明白白：超时与非零退出码属于业务结果正常返回，准备阶段的基础设施故障则直接 <code>@throws</code> 抛出异常。</p>
+              <p class="tl">第二步 <code>execute(spec)</code>：只专注按核准规格拉起进程，内部干净透明，再也不会出现「日志里记的超时和实际跑的超时不一致」的悬案。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          当系统需要报错时，打开 <code>packages/util/error/src/index.ts</code>，看全仓库统一的错误基类 <code>HarnessError</code>——只有短短 10 行，却立下了极其关键的错误处理铁律：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/error/src/index.ts · L13–L22</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export class</span> <span class="code-function">HarnessError</span> <span class="code-keyword">extends</span> Error {</span>
+<span class="code-line">  <span class="code-comment">/** Stable machine-routable failure class (e.g. `RATE_LIMIT`); route on this, never by parsing `message`. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">code</span>: <span class="code-keyword">string</span></span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">constructor</span>(message: <span class="code-keyword">string</span>, code: <span class="code-keyword">string</span>, options?: ErrorOptions) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(message, options)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.code = code</span>
+<span class="code-line">    <span class="code-keyword">this</span>.name = <span class="code-keyword">new</span>.target.name</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">继承自原生 <code>Error</code>，保留完整的调用栈追踪能力。</p>
+              <p class="tl">注释一针见血：<code>code</code> 是稳定的<span class="term" data-definition="机器可路由错误码（Machine-Routable Code）指专供程序 if/switch 判断的固定大写标识符（如 RATE_LIMIT、INVALID_ARGS），与给人看的可变提示文案彻底解耦。">机器可路由错误码</span>；上层做重试或分支恢复时只准判断 <code>err.code</code>，<strong>严禁去解析 <code>message</code> 字符串</strong>！</p>
+              <p class="tl"><code>super(message, options)</code> 原生支持传入 <code>{ cause }</code>，把底层网络或系统报错一环扣一环挂在错误链上。</p>
+              <p class="tl"><code>this.name = new.target.name</code> 自动将错误名设为具体子类名，打印日志与回放快照时身份一目了然。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：连空 catch 和规矩本身都要用门禁锁死</h2>
+        <p>
+          口头规定「不准吞报错」在团队协作中很快就会被遗忘。DSH 核心准则 <code>docs/core-guidelines/general.md</code>（规则 <code>G.3</code>）定下了一条元规则：<strong>凡是脚本能自动识别的编码规范，必须在定规矩的同一个提交里附上<span class="term" data-definition="自动化门禁（Automated Gate）指在本地提交与 CI 流水线中自动扫描源码或构建产物的检查脚本（如 verify-empty-catch），一旦发现违规写法立即报错阻断合入。">自动化门禁（Gate）</span>！</strong>
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">反静默吞错门禁：<code>verify-empty-catch</code></strong>
+            <p>仓库专门配有静态扫描器检查每一个空的 <code>catch</code> 块：哪怕极少数清理收尾场景确实需要忽略次生异常，也必须给错误参数起明名字、在块内写清忽略原因，且对应的 <code>try</code> 块最多只允许放<strong>唯一一条语句</strong>，防止误把旁边的真实业务异常一并吞进黑洞！</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 架构师火眼金睛：点击下方违背「机器错误码路由与拒绝隐式解析」原则的隐患代码行</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="显式调用 executor.resolve(req) 先生成规格单完全符合 DSH 标准模板，往下看错误处理部分！">
+              <span class="line-num">1</span>
+              <code>const spec = ctx.shell.resolve(request)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="将核准好的 spec 传给 execute 执行是完全正确的用法。">
+              <span class="line-num">2</span>
+              <code>try { return await ctx.shell.execute(spec) }</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="捕获 unknown 异常后用 instanceof HarnessError 收窄类型非常规范，问题在下一行！">
+              <span class="line-num">3</span>
+              <code>catch (err: unknown) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓个正着！这里竟然用 err.message.includes('rate limit') 去匹配人类阅读的提示文案！一旦以后文案微调大小写或做多语言翻译，重试逻辑就会悄无声息地彻底失效；正确做法是判断 err instanceof HarnessError &amp;&amp; err.code === 'RATE_LIMIT'。">
+              <span class="line-num">4</span>
+              <code>  if (err instanceof Error &amp;&amp; err.message.includes('rate limit')) return retry()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="未命中特定恢复分支时继续向上原样抛出异常（不吞错）是对的，再仔细看看第 4 行的判断条件！">
+              <span class="line-num">5</span>
+              <code>  throw err }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p096">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="部署相关的阈值绝不能写成死常量藏在代码深处，必须提升为插件的静态 Config Schema 字段，既在加载时做类型与范围校验，又允许运维与用户在 cordis.yml 中随时按环境调优。"
+               data-explanation-wrong="写死 const DEFAULT_MAX_RETRIES = 3 或者塞环境变量逃避配置 Schema，会导致配置目录（Config Catalog）和 Web 设置页都看不见这项参数，用户想调整时只能被迫去改源码重新发版。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 消灭硬编码可调参数</span>
+              <p>你正在用 AI 编写一个新的网络抓取插件，AI 顺手在源码顶部写了一行 <code>const MAX_REDIRECTS = 5</code>，并在请求函数深处直接使用这个常量控制最大跳转次数。</p>
+            </div>
+            <h3 class="quiz-question">按照 DSH「无硬编码可调项」规范，你应该要求 AI 如何修改？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在插件的 <code>Config</code> 接口与 Schema 中声明带校验规则的 <code>maxRedirects</code> 配置项，使 <code>cordis.yml</code> 和补丁层均可显式配置它</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把变量名改成全小写 <code>maxRedirects = 5</code> 就算不是常量了</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>删掉跳转上限，让它无限循环跳转</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="配置错误必须在最早可检测点高声报错（Fail Loud）！直接抛出带明确原因的异常能让用户在启动第一秒就发现拼写错误并修复，避免带着缺失的安全或业务组件在错误状态下裸奔。"
+               data-explanation-wrong="如果打印一行不起眼的日志就静默跳过，或者自作主张替用户瞎猜一个名字挂载，用户根本意识不到自己指定的安全或业务预设没生效，直到引发严重事故才追悔莫及。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 配置缺失时的系统态度</span>
+              <p>用户在启动配置里明确指定某个会话使用名为 <code>strict-finance-audit</code> 的预设（Preset），但由于手误拼成了 <code>strict-finace-audit</code>，系统在预设注册表里找不到这个名字。</p>
+            </div>
+            <h3 class="quiz-question">此时系统唯一正确的处理方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>静默忽略这个字段，悄悄用无限制的默认配置把会话启动起来</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>随机挑注册表里的第一个预设顶替上去凑合跑</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在解析该引用的第一时间立即抛出清晰的错误（指出未找到 <code>strict-finace-audit</code>），果断拒绝带着错误配置启动</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p096')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p096')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 096 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p095.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 095 讲</span>
+        <span class="tb-pager-title">哲学三：单一事实来源——事件溯源与纯投影为何能根治状态混乱？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p097.html">
+        <span class="tb-pager-dir">下一讲 · 第 097 讲 →</span>
+        <span class="tb-pager-title">哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 16 章 · 第 096 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

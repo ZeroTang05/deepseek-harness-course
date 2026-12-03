@@ -1,0 +1,351 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：特种部队出发前按兵种分发的专属战术背心</h2>
+        <p>
+          想象一支准备空降的特种小队：队员们体能与基础战术素养完全相通，但在登机前，军需官会按岗位分发截然不同的战术背心。侦察兵领到高倍望远镜与测绘仪（只读观察），工兵领到破拆锤与排爆检测仪（可改可测），医疗兵领到急救包与生命体征仪（诊断修复）。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，这份按兵种提前配好的「战术背心清单」就是 <span class="term" data-definition="Agent Preset（智能体预设配方）：在配置文件中声明的一套命名插件组合，决定选中该配方的会话拥有哪些工具、提示词人设与局部服务。">Agent Preset（智能体预设配方）</span>。每个配方在内存中挂载为一棵受控的局部插件子树，并置于独立的 <span class="term" data-definition="Scope（作用域）：DSH 用于隔离不同预设或子智能体能力可见性的边界容器，使挂载在其中的工具与提示词仅对绑定该作用域的智能体生效。">Scope（作用域）</span> 与 <span class="term" data-definition="Isolate Realm（服务隔离域）：Cordis 的私有符号命名空间机制，确保某个预设内部注册的服务存放在私有键下，绝不污染全局根容器或其他预设。">Isolate Realm（服务隔离域）</span> 之中，让同处一个进程的各路专家互不串台。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧰</div>
+            <h4 class="pattern-title">Standard（标准全能背心）</h4>
+            <p class="pattern-desc">面向日常研发主会话：装载完整的文件读写、终端执行、代码搜索与任务规划工具，胜任端到端编码交付。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚡</div>
+            <h4 class="pattern-title">PTC（程序化工具编排背心）</h4>
+            <p class="pattern-desc">面向高频批量操作：挂载受控脚本执行环境，让模型用一段紧凑代码串联几十次工具调用，大幅节省上下文往返。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🪶</div>
+            <h4 class="pattern-title">Minimal（极简轻装背心）</h4>
+            <p class="pattern-desc">面向纯粹问答或受限探查：裁剪掉高危写入与复杂外设插件，保持极小提示词体积与清晰的只读能力边界。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎭</div>
+            <h4 class="pattern-title">Persona（人设提示词挂件）</h4>
+            <p class="pattern-desc">通过独立的 <span class="term" data-definition="Persona（人设插件 @deepseek-ai/dsh-persona）：作为普通配方行挂载的插件，向当前作用域注入专属前缀、后缀提示词，或按需接管整段系统提示词。">Persona（人设插件）</span> 向背心口袋塞入岗位作战守则，无需硬编码改动底座引擎。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔒</div>
+          <div class="callout-content">
+            <strong class="callout-title">出舱锁定铁律：任务开打后严禁半途换背心</strong>
+            <p>会话在尚未发出第一条消息前可以自由挑选预设配方；一旦对话正式启动，注册表便会锁定该会话的配方选择（抛出 <code>agent-preset/locked</code>），保证整个会话上下文的工具说明书与历史记录前后严丝合缝。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一份 YAML 配方如何变成隔离运行的专职专家？</h2>
+        <p>
+          在配置文件里写下一段 <code>agent-preset</code> 插件列表后，系统并不会等用户提问时才手忙脚乱地临时拼装。<code>AgentPresetRegistry</code>（预设注册表服务）会在启动期提前挂载子树、严查服务泄漏，并通过 <span class="term" data-definition="Generation（配方代数）：预设每次挂载或热重载都会生成一个带引用计数的代数实例；在途智能体继续持有旧代数直至收工，新智能体直接绑定最新代数。">Generation（配方代数）</span> 管理平滑热更新。
+        </p>
+        <p>
+          点击下方分层标签页，查看预设系统在<strong>声明装载、隔离防漏与代数更替</strong>三个维度的内部运作机制：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p059-mount', this)">1. 延迟求值与子树挂载</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p059-leak', this)">2. 根域泄漏扫描防线</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p059-gen', this)">3. 引用计数与平滑换代</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p059-mount" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">📦 <code>EntryGroup.key = true</code>：把内部表达式留给子插件激活时解析</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p><code>dsh-agent-preset</code> 标记为 EntryGroup，原样保留子插件的 <code>!!js</code> 动态表达式</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>注册表调用 <code>createScope</code> 开辟专属作用域容器</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>在作用域内实例化内存态 <code>PresetTree</code> 装载全部子插件行</p></div>
+              </div>
+              <p class="layer-description">如果外层过早求值内部表达式，子插件将失去访问自身作用域上下文的机会；延迟到子树挂载时求值保证了动态配置行为与顶层插件完全一致。</p>
+            </div>
+
+            <div class="layer" id="layer-p059-leak" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🛡️ <code>leakedServices</code>：抓出忘记加隔离罩的局部服务</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">合规私有服务</span>
+                  <span class="badge-desc">配方内若提供新服务，必须配置 <code>isolate</code> 隔离域，把服务存在私有 Symbol 槽位中，仅本配方的智能体可见。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">违规全局泄漏</span>
+                  <span class="badge-desc">若未配置 <code>isolate</code>，服务会直接写进全局根容器 <code>rootIsolate</code>；<code>leakedServices</code> 扫描发现后立即抛错阻断该配方上线！</span>
+                </div>
+              </div>
+              <p class="layer-description">被拦截的故障配方不会拖垮整个宿主进程：它的错误原因会记录在花名册的 <code>broken</code> 字段中供前端界面直观展示，其余健康配方照常服务。</p>
+            </div>
+
+            <div class="layer" id="layer-p059-gen" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">♻️ <code>Generation</code> 引用计数：热改配置不伤在途智能体</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">users &gt; 0</span>
+                  <span class="badge-desc">每有一个活跃智能体绑定该配方代数，<code>users</code> 计数加一；即使管理员修改了配方，正在干活的老智能体依然稳稳使用旧代数子树。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">retired &amp;&amp; users === 0</span>
+                  <span class="badge-desc">旧代数被标记为 <code>retired</code>（退役）后，等最后一个使用它的智能体收工销毁，系统自动卸载旧子树释放全部内存。</span>
+                </div>
+              </div>
+              <p class="layer-description">这套代数引用计数设计彻底消除了「在线更新预设导致半途运行的智能体突然丢失工具定义」的竞态灾难。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          点击下方动画的「下一步」，完整追踪一个新会话如何认领专属战术背心并投入运行：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p059-yaml","label":"1. 配置文件通过 dsh-agent-preset 提交配方 id、显示名与子插件数组 plugins"},
+          {"highlight":"flow-p059-reg","label":"2. AgentPresetRegistry 开辟专属 Scope 并调用 mountPreset 装载整棵子插件树","packet":true,"from":"p059-yaml","to":"p059-reg"},
+          {"highlight":"flow-p059-audit","label":"3. 执行 auditRows 行体检与 leakedServices 根域泄漏扫描，确认零故障零污染后生成 Generation","packet":true,"from":"p059-reg","to":"p059-audit"},
+          {"highlight":"flow-p059-agent","label":"4. 新会话启动时记录 agent-preset/selected 事件，通过 bindScopeParent 挂载到该代数作用域，立即获得专属工具集与 Persona！","packet":true,"from":"p059-audit","to":"p059-agent"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p059-yaml">
+              <div class="flow-actor-icon">📜</div>
+              <span>YAML 配方声明<br>(AgentPreset)</span>
+            </div>
+            <div class="flow-actor" id="flow-p059-reg">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>预设注册表<br>(PresetRegistry)</span>
+            </div>
+            <div class="flow-actor" id="flow-p059-audit">
+              <div class="flow-actor-icon">🔍</div>
+              <span>行审计与防漏<br>(mountPreset)</span>
+            </div>
+            <div class="flow-actor" id="flow-p059-agent">
+              <div class="flow-actor-icon">🦸</div>
+              <span>专职智能体会话<br>(Scoped Agent)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察战术背心的质检入库与穿戴绑定</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行拆解子树挂载防线与 Persona 人设注入</h2>
+        <p>
+          我们先打开 <code>packages/preset/agent-preset-registry/src/mount.ts</code>，精读核心挂载函数 <code>mountPreset</code>。短短 13 行真实源码，把作用域校验、插件装载、故障审计与根域防泄漏四道关卡扣得滴水不漏：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/preset/agent-preset-registry/src/mount.ts · L204–L216</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">mountPreset</span>(<span class="code-property">ctx</span>: Context, <span class="code-property">id</span>: <span class="code-keyword">string</span>, <span class="code-property">plugins</span>: PresetDefinition[<span class="code-string">'plugins'</span>]): Promise&lt;PresetMount&gt; {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-function">scopeOf</span>(ctx) === <span class="code-keyword">undefined</span>) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'agent-preset: mounting requires a scope'</span>)</span>
+<span class="code-line">  <span class="code-keyword">await</span> ctx.<span class="code-property">fiber</span>.<span class="code-function">await</span>()</span>
+<span class="code-line">  <span class="code-keyword">const</span> tree = <span class="code-keyword">new</span> <span class="code-function">PresetTree</span>(ctx)</span>
+<span class="code-line">  ctx.<span class="code-function">effect</span>(() =&gt; () =&gt;{  tree.<span class="code-property">root</span>.<span class="code-function">stop</span>() }, <span class="code-string">'agent-preset.tree'</span>)</span>
+<span class="code-line">  <span class="code-keyword">await</span> tree.<span class="code-property">root</span>.<span class="code-function">update</span>(<span class="code-function">prepareProfileEntries</span>(ctx, plugins <span class="code-keyword">as</span> EntryOptions[], ctx.<span class="code-property">baseUrl</span>))</span>
+<span class="code-line">  <span class="code-keyword">const</span> audit = <span class="code-keyword">await</span> <span class="code-function">auditRows</span>(tree)</span>
+<span class="code-line">  <span class="code-keyword">const</span> leaked = <span class="code-function">leakedServices</span>(ctx, ctx.<span class="code-property">fiber</span>)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (audit.<span class="code-property">failed</span>.<span class="code-property">length</span> &gt; <span class="code-number">0</span>) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(audit.<span class="code-property">failed</span>.<span class="code-function">join</span>(<span class="code-string">'\n'</span>))</span>
+<span class="code-line">  <span class="code-keyword">if</span> (leaked.<span class="code-property">length</span> &gt; <span class="code-number">0</span>) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">`Preset services require isolate realms: ${leaked.join(', ')}`</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> mount = { <span class="code-property">presetId</span>: id, <span class="code-property">fiber</span>: ctx.<span class="code-property">fiber</span>, tree, <span class="code-property">key</span>: <span class="code-function">scopeOf</span>(ctx) }</span>
+<span class="code-line">  <span class="code-keyword">return</span> mount</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出异步挂载函数 <code>mountPreset</code>，接收作用域上下文、配方标识 <code>id</code> 与子插件列表。</p>
+              <p class="tl">前置红线检查：传入的 <code>ctx</code> 必须带有合法的 <code>Scope</code> 身份，严禁直接挂在裸全局上下文上。</p>
+              <p class="tl">等待当前作用域自身的插件纤程（Fiber）就绪，确保基底环境稳定。</p>
+              <p class="tl">创建纯内存态加载树 <code>PresetTree</code>（重写了空的 <code>commit</code>，避免运行期装载动作反写篡改磁盘配置文件）。</p>
+              <p class="tl">通过 <code>ctx.effect</code> 绑定生命周期清理钩子：一旦该配方代数作用域销毁，自动调用 <code>tree.root.stop()</code> 停掉全部子插件。</p>
+              <p class="tl">执行形态准入预处理后，把全部子插件行批量装载进内存插件树。</p>
+              <p class="tl">调用 <code>auditRows</code> 逐行体检，收集导入报错或初始化崩溃的失败插件行。</p>
+              <p class="tl">调用 <code>leakedServices</code> 扫描服务表，揪出所有未声明 <code>isolate</code> 而直接暴露到根域的服务名。</p>
+              <p class="tl">只要有任何一行子插件激活失败，当场汇总明细抛出错误，拒绝带病上岗。</p>
+              <p class="tl">只要发现任何服务泄漏到根域，当场抛错提示必须补齐 <code>isolate</code> 隔离域，守护多预设共存安全。</p>
+              <p class="tl">体检全绿后，组装包含配方 ID、纤程句柄、加载树与作用域键的 <code>PresetMount</code> 对象。</p>
+              <p class="tl">向预设注册表返回健康的挂载实例，供后续智能体会话随时绑定。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          战术背心除了挂工具，还需要定制专家说话的语气与工作纪律。打开 <code>packages/preset/persona/src/index.ts</code>，看看 <code>dsh-persona</code> 插件如何用 14 行代码优雅地完成人设拼装：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/preset/persona/src/index.ts · L54–L67</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(<span class="code-property">ctx</span>: Context, <span class="code-property">config</span>: Config): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">section</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: PERSONA_PREFIX_SECTION,</span>
+<span class="code-line">    <span class="code-property">order</span>: ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">getSectionOrder</span>(<span class="code-string">'DEPLOYMENT_PERSONA_PREFIX'</span>),</span>
+<span class="code-line">    <span class="code-property">text</span>: config.<span class="code-property">prefix</span>,</span>
+<span class="code-line">    <span class="code-property">complete</span>: config.<span class="code-property">complete</span> ?? <span class="code-keyword">false</span>,</span>
+<span class="code-line">  })</span>
+<span class="code-line">  ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">section</span>({</span>
+<span class="code-line">    <span class="code-property">name</span>: PERSONA_SUFFIX_SECTION,</span>
+<span class="code-line">    <span class="code-property">order</span>: ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">getSectionOrder</span>(<span class="code-string">'DEPLOYMENT_PERSONA_SUFFIX'</span>),</span>
+<span class="code-line">    <span class="code-property">text</span>: config.<span class="code-property">suffix</span> ?? <span class="code-string">''</span>,</span>
+<span class="code-line">  })</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!(config.<span class="code-property">includeRuntimeContext</span> ?? <span class="code-keyword">true</span>)) ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">suppressRuntimeContext</span>()</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">标准函数式插件入口 <code>apply</code>，接收当前预设的作用域上下文 <code>ctx</code> 与人设配置。</p>
+              <p class="tl">向系统提示词服务注册开篇人设段落 <code>PERSONA_PREFIX_SECTION</code>。</p>
+              <p class="tl">读取标准排序槽位 <code>DEPLOYMENT_PERSONA_PREFIX</code>，保证开篇人设稳居提示词最顶部。</p>
+              <p class="tl">填入配置好的前缀模板文本 <code>config.prefix</code>（支持严格插值已注册的动态变量）。</p>
+              <p class="tl">若开启 <code>complete: true</code>，则由这段前缀独占整份系统提示词，压制其余所有默认段落，适合极纯粹的专用评估智能体。</p>
+              <p class="tl">接着注册收尾叮嘱段落 <code>PERSONA_SUFFIX_SECTION</code>，排在内置工具规范之后。传空字符串可遮蔽外层默认后缀。</p>
+              <p class="tl">若显式配置 <code>includeRuntimeContext: false</code>，则在该作用域内抑制运行环境动态快照注入，保持提示词绝对干净固定。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：用组合配置消灭专职角色硬编码</h2>
+        <p>
+          在很多传统智能体框架里，造一个「代码审查员」或「安全审计员」需要新建一个子类、复制粘贴一堆工具过滤数组，久而久之系统里堆满了难以维护的角色分支。DeepSeek Harness 将「角色定制」彻底还原为纯粹的 Cordis 插件组合问题——增删工具就是增删插件行，改人设就是挂一行 <code>persona</code>。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：最小权限裁剪（Least-Privilege Tailoring）</strong>
+            <p>当你设计自动化探索或代码审查子智能体时，最高效的安全手段就是在 Preset 配方单里只挂载只读文件与搜索插件，从物理装配层拿走修改文件与执行高危命令的工具；模型根本看不见写盘工具，自然实现零误改风险。</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p059">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 互动拖拽：将架构保护机制匹配到对应的工程问题</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">把下方的三个机制筹码拖入对应的工程目标虚线框中，点击「核对匹配」验证：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="isolate">Isolate Realm（服务隔离域）</div>
+            <div class="dnd-chip" draggable="true" data-answer="generation">Generation（配方代数引用计数）</div>
+            <div class="dnd-chip" draggable="true" data-answer="locked">agent-preset/locked（开聊锁定）</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="isolate">
+              <div class="dnd-zone-label">防止配方 A 内部挂载的定制服务意外覆盖全局宿主或其他配方 B 的同名服务</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="generation">
+              <div class="dnd-zone-label">管理员在线保存新配方时，保护正在执行长任务的旧会话继续用完原有插件树</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="locked">
+              <div class="dnd-zone-label">防止会话中途突然更换工具集导致模型对上文历史中的工具调用记录产生认知错乱</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4);display:flex;gap:var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p059')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p059')">重置拖拽</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p059">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="mountPreset 会通过 leakedServices 严格检查子树向全局根容器暴露的服务。凡是在预设内部提供服务的插件，必须配置 isolate 隔离域将其收敛在私有符号名下，确保各预设之间互不污染。"
+               data-explanation-wrong="回看 mountPreset 第 211 与 213 行源码：当预设内部的服务插件未配置 isolate 隔离域时，它的服务会直接注册进根容器，触发 Preset services require isolate realms 拦截以保护全局环境。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 预设故障排障</span>
+              <p>你在配置文件里新增了一个名为 <code>sql-analyst</code> 的智能体预设，并在它的 <code>plugins</code> 列表里加入了一个自己编写的数据库连接池服务插件 <code>dbPool</code>。启动应用后，界面显示该预设处于 <code>broken</code> 状态，报错信息为：<code>Preset services require isolate realms: dbPool</code>。</p>
+            </div>
+            <h3 class="quiz-question">导致该预设被拦截的根本原因与修复方案是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>预设列表里完全不允许挂载任何提供服务的插件，必须把 <code>dbPool</code> 彻底删掉改写成外部脚本</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>dbPool</code> 服务直接暴露到了全局根域，给该插件配置补上 <code>isolate</code> 隔离域声明即可将其限制在当前预设私有空间内</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>预设的 <code>id</code> 命名中包含了连字符，把名字改成纯字母即可绕过检查</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="一旦会话开始正式对话，其组合结构即告固定（返回 agent-preset/locked）。此时新建一个绑定标准编码预设的会话，或者通过 spawn 委派一个指定编码预设的子智能体，既能保留清晰的工具上下文边界，又能顺利完成代码修复。"
+               data-explanation-wrong="会话一旦产生对话记录，预设注册表就会通过 agent-preset/locked 拒绝中途改换当前会话的预设；正确做法是新建一个使用编码预设的会话，或派生绑定编码预设的全新子智能体。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 会话生命周期决策</span>
+              <p>你用只包含只读搜索工具的 <code>research-readonly</code> 预设开启了一个会话，和智能体讨论了五轮终于定位到了 Bug 原因。这时你想直接在这个会话界面把预设切换成带写文件权限的 <code>standard</code> 预设让它改代码，却收到了 <code>agent-preset/locked</code> 提示。</p>
+            </div>
+            <h3 class="quiz-question">符合 DeepSeek Harness 架构规范的正确推进方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>手工去篡改磁盘上的历史会话事件文件，强行删掉前五轮聊天记录来解锁下拉框</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>反复点击切换按钮十次触发强制覆盖模式</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保持当前只读调研会话账本纯净，整理结论开启一个新的 <code>standard</code> 会话（或通过委派工具拉起绑定 <code>standard</code> 预设的独立子智能体）执行修改</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p059')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p059')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

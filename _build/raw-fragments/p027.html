@@ -1,0 +1,317 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：制药厂的原料质检、无菌灌装与成品贴标三道车间</h2>
+        <p>
+          当大模型开出一张工具调用单送进 <code>ctx.tools.execute()</code>，底座绝不会莽撞地直接调函数。每一笔调用都必须依次穿过<strong>原料质检、无菌灌装与成品贴标</strong>三道严格隔离的车间，这就是 DeepSeek Harness 的三段式工具执行管线（<code>ToolExecutionPipeline</code>）。
+        </p>
+        <p>
+          踏入第一道车间前，管线先把模型传来的参数做一次无损 JSON 快照并执行<span class="term" data-definition="深度冻结（Deep Freeze）通过递归调用 Object.freeze 锁死对象及其所有嵌套子属性，任何插件尝试在半路偷改参数都会立即触发 TypeError。">深度冻结（Deep Freeze）</span>。随后请求依次接受前置瀑布流 <code>tools/pre-execute</code>、一次性人类审批（<code>ctx.approval</code>）与<span class="term" data-definition="单调守卫（Monotonic Guard）是通过 ctx.tools.guard() 注册的只读否决器：它只能返回拒绝理由或弃权（undefined），不存在放行返回值，保证安全禁令不受监听器注册顺序影响。">单调守卫（Monotonic Guard）</span>的联合审查。
+        </p>
+        <p>
+          审查放行后进入第二道车间 <code>tools/execute</code> 执行<span class="term" data-definition="环绕式调度（Around-Dispatch）允许超时控制、指标采集和自动重试插件像洋葱壳一样包裹在真实工具函数外围，在 next() 前后计时或注入限时信号。">环绕式调度（Around-Dispatch）</span>，跑完真正工具体后再送入第三道车间 <code>tools/post-execute</code> 完成结果审计、脱敏拦截或附加补充上下文，全程把异常统一收口为<span class="term" data-definition="结构化运行错误（HarnessError）是携带稳定机器可读错误码（如 UNKNOWN_TOOL、INVALID_ARGS、APPROVAL_REJECTED）的错误基类，既能给模型返回可读报错，又能供策略插件精准识别故障类别。">结构化运行错误（HarnessError）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧪</div>
+            <h4 class="pattern-title">车间一：prepare（质检放行）</h4>
+            <p class="pattern-desc">深冻结参数 -> <code>tools/pre-execute</code>（放行/拒绝/取消/询问审批）-> <code>ctx.approval</code> 弹窗确认 -> <code>checkGuards</code> 单调守卫一票否决。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚙️</div>
+            <h4 class="pattern-title">车间二：dispatch（无菌灌装）</h4>
+            <p class="pattern-desc">经过 <code>tools/execute</code> 超时与监控包装层，通过<span class="term" data-definition="信号熔接（Signal Fusion）通过 fuseToolSignals 将调用方原始取消信号与外围中间件传入的超时信号合并为一个信号，防止超时包装器意外弄丢用户的手动停止指令。">信号熔接（Signal Fusion）</span>守护取消权，执行 <code>tool.execute()</code> 并校验输出 Schema。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏷️</div>
+            <h4 class="pattern-title">车间三：complete（成品贴标）</h4>
+            <p class="pattern-desc">调用 <code>projectContent</code> -> <code>tools/post-execute</code>（验收/替换/拦截为报错/挂载上下文）-> <code>finalizeContent</code> 长度兜底 -> 广播冻结结果。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">优雅停机铁律：取消绝不等于半路丢弃（Quiescence）</strong>
+            <p>当用户在工具运行中途点击「停止」按钮，管线绝不会把正在写盘的子进程变成无人看管的孤儿。它会触发取消信号并耐心等待工具 Promise 达到<span class="term" data-definition="静默排空（Quiescence）指异步任务收到取消信号后完成内部句柄关闭、临时资源清理并正式结束运行的状态；DSH 必须在工具彻底排空后才推进状态机。">静默排空（Quiescence）</span>，再将结果标记为标准错误码 <code>ABORTED</code>。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：跟拍一笔工具调用穿越三道车间与排雷挑战</h2>
+        <p>
+          无论是普通的文件读取还是需要人类点头确认的高危终端命令，在 <code>ToolExecutionPipeline</code> 内部都沿着同一条确定性轨道前进。点击「下一步」，观察这笔调用在各个关卡的形态演变：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p027-entry","label":"1. 批次入口先将 tool/call 写入会话账本供界面渲染待执行卡片，随后深拷贝并冻结参数对象"},
+          {"highlight":"flow-p027-pre","label":"2. 进入 tools/pre-execute：若策略返回 ask，自动路由至 ctx.approval 请求用户确认，通过后再跑单调守卫","packet":true,"from":"p027-entry","to":"p027-pre"},
+          {"highlight":"flow-p027-exec","label":"3. 进入 tools/execute 环绕包装层：超时插件挂载限时信号，底层熔接用户取消信号后执行 tool.execute()","packet":true,"from":"p027-pre","to":"p027-exec"},
+          {"highlight":"flow-p027-post","label":"4. 进入 tools/post-execute：即使前序被拒或工具抛错也会抵达此处（拒收与管线崩溃除外），支持审计拦截或注入上下文","packet":true,"from":"p027-exec","to":"p027-post"},
+          {"highlight":"flow-p027-final","label":"5. 执行 finalizeContent 最终裁剪，深冻结结果并触发 tools/result 观察事件，将 tool/result 落盘交回主循环！","packet":true,"from":"p027-post","to":"p027-final"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p027-entry">
+              <div class="flow-actor-icon">📥</div>
+              <span>参数冻结与记账<br>(createExecution)</span>
+            </div>
+            <div class="flow-actor" id="flow-p027-pre">
+              <div class="flow-actor-icon">🚦</div>
+              <span>前置策略与守卫<br>(pre-execute)</span>
+            </div>
+            <div class="flow-actor" id="flow-p027-exec">
+              <div class="flow-actor-icon">⚡</div>
+              <span>环绕包装与执行<br>(execute)</span>
+            </div>
+            <div class="flow-actor" id="flow-p027-post">
+              <div class="flow-actor-icon">🔎</div>
+              <span>后置审计与增强<br>(post-execute)</span>
+            </div>
+            <div class="flow-actor" id="flow-p027-final">
+              <div class="flow-actor-icon">📦</div>
+              <span>定型与结果广播<br>(finish &amp; log)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍工具调用穿过三道车间</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          很多有其他框架经验的开发者第一次写 <code>tools/pre-execute</code> 插件时，会下意识地写出下面这段「自动修正参数」的中间件代码。请点击你认为会在运行时直接引爆异常的那一行：
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐞 揪出代码隐患：为什么这个前置安全插件一跑就报错？</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="事件名和监听签名完全正确，再往下看它在函数体里干了什么！">
+              <span class="line-num">1</span>
+              <code>ctx.on('tools/pre-execute', async (exec, next) =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取 exec.name 判断工具名称是完全合法且推荐的做法。">
+              <span class="line-num">2</span>
+              <code>  if (exec.name === 'bash') {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="createExecution 在进入策略前已经对 exec.arguments 执行了 deepFreeze 深度冻结！因为此时原始参数已经写入 Session 的 tool/call 事件并展示在用户界面上，半路暗中篡改参数会导致账本记录与实际执行的命令货不对板。正确做法是返回 { kind: 'deny', reason: '...' } 让模型重新开出合法参数！">
+              <span class="line-num">3</span>
+              <code>    (exec.arguments as { timeout?: number }).timeout = 5000 // 自动补一个默认超时参数</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="调用 return next() 将控制权交给下一个瀑布流节点完全符合 Cordis 规范！">
+              <span class="line-num">4</span>
+              <code>  }</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="调用 next() 放行请求本身没有任何问题，秘密藏在第 3 行的赋值操作里。">
+              <span class="line-num">5</span>
+              <code>  return next()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合括号没有问题，请检查第 3 行对参数的原地修改。">
+              <span class="line-num">6</span>
+              <code>})</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读前后置决策契约与前置闸门编排</h2>
+        <p>
+          先打开 <code>packages/core/tools/src/contracts.ts</code>，看 <code>PreToolDecision</code> 与 <code>PostToolDecision</code> 如何用闭合的判别联合类型把插件能做的每一件事规定得明明白白：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/contracts.ts · L390–L404</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">PreToolDecision</span> =</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'allow'</span> }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'deny'</span>; <span class="code-property">reason</span>: <span class="code-keyword">string</span>; <span class="code-property">info</span>?: ToolErrorInfo }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'cancel'</span> }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'ask'</span>; <span class="code-property">reason</span>?: <span class="code-keyword">string</span>; <span class="code-property">displayReason</span>?: { <span class="code-keyword">readonly</span> <span class="code-property">en</span>: <span class="code-keyword">string</span>; <span class="code-keyword">readonly</span> [locale: <span class="code-keyword">string</span>]: <span class="code-keyword">string</span> } }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Post-dispatch decision: accept, replace one projection, attach context for the</span></span>
+<span class="code-line"><span class="code-comment"> * next request, or block by turning corrective feedback into an error result</span></span>
+<span class="code-line"><span class="code-comment"> * whose optional `info` is its structured error identity.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">PostToolDecision</span> =</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'accept'</span>; <span class="code-property">content</span>?: ContentBlock[]; <span class="code-property">value</span>?: <span class="code-keyword">never</span>; <span class="code-property">additionalContexts</span>?: UserMessage[] }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'accept'</span>; <span class="code-property">value</span>: JsonValue; <span class="code-property">content</span>?: <span class="code-keyword">never</span>; <span class="code-property">additionalContexts</span>?: UserMessage[] }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'block'</span>; <span class="code-property">feedback</span>: ContentBlock[]; <span class="code-property">info</span>?: ToolErrorInfo; <span class="code-property">additionalContexts</span>?: UserMessage[] }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">前置决策 <code>PreToolDecision</code> 只有四种合法出口，故意排除任何参数改写字段。</p>
+              <p class="tl"><code>'allow'</code> 放行；<code>'deny'</code> 携带模型可读的拒绝理由与可选结构化错误码直接拦下。</p>
+              <p class="tl"><code>'cancel'</code> 转为标准发车前取消（<code>ABORTED_BEFORE_DISPATCH</code>）；<code>'ask'</code> 挂起请求人类交互审批，并支持多语言弹窗提示。</p>
+              <p class="tl">后置决策 <code>PostToolDecision</code> 在工具跑完（或报错）后接手审查。</p>
+              <p class="tl">两种互斥的 <code>'accept'</code> 分支：要么直接替换发给模型的展示块 <code>content</code>（如大输出溢出截断），要么替换结构化返回值 <code>value</code> 让工具重新渲染，绝不允许同时改两头造成分裂。</p>
+              <p class="tl"><code>'block'</code> 事后熔断：把工具原本的成功结果翻转为错误状态（<code>isError: true</code>），向模型返回纠正反馈 <code>feedback</code>，同时丢弃工具体内暂存的延迟上下文。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/tools/src/pipeline.ts</code>，看 <code>prepare()</code> 方法如何把前置瀑布流、人类审批与单调守卫按严密的先后次序串联起来：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/pipeline.ts · L269–L284</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">const</span> carrier = <span class="code-function">scopeTarget</span>(<span class="code-keyword">this</span>.tools, exec.agent)</span>
+<span class="code-line">      <span class="code-keyword">const</span> gate = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.ctx.<span class="code-function">waterfall</span>(</span>
+<span class="code-line">        carrier, <span class="code-string">'tools/pre-execute'</span>, exec,</span>
+<span class="code-line">        () =&gt; Promise.<span class="code-function">resolve</span>&lt;PreToolDecision&gt;({ <span class="code-property">kind</span>: <span class="code-string">'allow'</span> }),</span>
+<span class="code-line">      )</span>
+<span class="code-line">      <span class="code-keyword">const</span> askResolution = gate.kind === <span class="code-string">'ask'</span></span>
+<span class="code-line">        ? <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">serviceAsk</span>(exec, gate)</span>
+<span class="code-line">        : { <span class="code-property">decision</span>: gate, <span class="code-property">approvalCancelled</span>: <span class="code-keyword">false</span> }</span>
+<span class="code-line">      <span class="code-keyword">const</span> { decision } = askResolution</span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-function">callerCancelled</span>(exec) &amp;&amp; askResolution.approvalCancelled) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'post-result'</span>, exec, <span class="code-property">result</span>: <span class="code-function">toolAbortedBeforeDispatchResult</span>() }</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">if</span> (decision.kind === <span class="code-string">'cancel'</span>) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'post-result'</span>, exec, <span class="code-property">result</span>: <span class="code-function">toolAbortedBeforeDispatchResult</span>() }</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">const</span> denial = decision.kind === <span class="code-string">'allow'</span> ? <span class="code-keyword">this</span>.tools.<span class="code-function">checkGuards</span>(exec) : decision</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">构造绑定当前智能体作用域的事件载体 <code>carrier</code>，确保局部监听器只收到自家智能体的工具调用。</p>
+              <p class="tl">运行 <code>tools/pre-execute</code> 瀑布流；若所有监听器都调了 <code>next()</code>，终点默认返回 <code>{ kind: 'allow' }</code>。</p>
+              <p class="tl">如果策略要求人类确认（<code>gate.kind === 'ask'</code>），调用 <code>serviceAsk</code> 向审批服务发起一次性询问；无审批通道时自动安全降级为拒绝（<code>APPROVAL_UNAVAILABLE</code>）。</p>
+              <p class="tl">检查用户在等待审批弹窗期间是否按下了全局取消，若是则返回 <code>ABORTED_BEFORE_DISPATCH</code> 结果。</p>
+              <p class="tl">同样处理策略显式返回的 <code>'cancel'</code> 指令，跳过工具主体执行并保留后置审计通知。</p>
+              <p class="tl"><strong>压轴防线</strong>：即便前面的瀑布流乃至人类用户都点了允许（<code>'allow'</code>），最后依然要过 <code>this.tools.checkGuards(exec)</code> 单调守卫审查！宿主硬性红线（如重复死循环熔断）永远拥有最终否决权。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：为什么区分两套前置防线与两种取消码？</h2>
+        <p>
+          仔细品味 <code>pipeline.ts</code> 的细节，你会看到顶尖基础设施对边界职责的极致克制：凡是可扩展策略能协作协商的归瀑布流，凡是底线绝对不可动摇的归单调守卫，凡是涉及外部世界副作用的都在状态码上精确留痕。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>瀑布流做灵活策略，单调守卫守绝对底线</strong>
+              <p>在普通洋葱瀑布流里，外层监听器如果不调用 <code>next()</code> 直接返回 <code>{ kind: 'allow' }</code>，就会绕过内层监听器的检查。为此 DSH 专门把死循环拦截等宿主底线独立为 <code>ctx.tools.guard()</code>，因为守卫只能返回拒绝或弃权，任何加载顺序都无法将拒绝洗白。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⏱️</div>
+            <div>
+              <strong>精确区分 <code>ABORTED_BEFORE_DISPATCH</code> 与 <code>ABORTED</code></strong>
+              <p>管线专门用 <code>state.bodyInvoked</code> 记录工具函数是否已经跨过启动线：启动前取消保证磁盘和网络零改动；启动后取消意味着命令可能已执行一半，为后续重放修复与模型决策提供确凿事实。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">给插件开发者的锦囊：把超大工具输出关进笼子</strong>
+            <p>如果你想开发一个「当任何工具返回超过 50KB 文本时自动落盘为临时文件并替换成摘要链接」的通用插件（正是仓库中 <code>dsh-spill</code> 的做法），无需改动任何业务工具，只需挂载到 <code>tools/post-execute</code> 返回 <code>{ kind: 'accept', content: [...] }</code> 即可全局生效！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p027">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="p027-q1-c"
+               data-explanation-right="dispatchToolBody 会调用 fuseToolSignals(state.callerSignal, wrapperSignal) 把原始调用方取消信号与包装器的超时信号熔接在一起，并在 finally 中恢复原信号且等待工具体执行完毕进入静默排空，因此用户手动取消依然立即生效！"
+               data-explanation-wrong="回看 pipeline.ts 的 dispatchToolBody 实现：底座早已预判了超时包装器会替换 exec.signal，因此专门在真正调用工具体之前用 fuseToolSignals 把原始 callerSignal 重新熔接进去，外围包装器绝不可能意外屏蔽掉用户的取消指令！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 超时包装器与用户取消信号冲突排查</span>
+              <p>同事编写了一个 <code>tools/execute</code> 超时插件：它在调用 <code>next()</code> 前创建了一个 30 秒倒计时的 <code>AbortController</code>，直接赋值 <code>exec.signal = timeoutController.signal</code>。他担心这样覆盖属性后，用户在第 5 秒手动点击界面的「停止」按钮会失效。</p>
+            </div>
+            <h3 class="quiz-question">根据 <code>ToolExecutionPipeline</code> 的真实源码机制，第 5 秒用户点击「停止」时会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p027-q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用户的停止指令确实被覆盖丢失，必须苦等满 30 秒超时后才会停止</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p027-q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>exec.signal</code> 是只读属性，赋值那一刻直接抛出异常导致工具无法启动</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p027-q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>管线在进入工具体前通过 <code>fuseToolSignals</code> 将原始调用方取消信号与包装器信号自动熔接，第 5 秒用户点击停止依然立即传入工具体生效</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="p027-q2-b"
+               data-explanation-right="在无人值守环境未加载 approval 服务时，serviceAsk 会安全降级（Fail Closed），将 ask 决策转换为携带 APPROVAL_UNAVAILABLE 错误码的拒绝结果返回给模型，既守住了安全边界，又让模型清楚知道当前环境没有审批通道！"
+               data-explanation-wrong="查看 pipeline.ts 中的 serviceAsk 方法：this.ctx.get('approval') 为 undefined 时绝不会盲目放行高危命令，也不会永久卡死挂起，它会立即返回携带 APPROVAL_UNAVAILABLE 的标准拒绝结果。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 无人值守无头模式下的审批降级</span>
+              <p>你在 CI 服务器的自动化流水线中以纯后台模式运行智能体（未加载任何人类交互审批服务 <code>ctx.approval</code>）。此时安全策略插件对一条敏感网络命令返回了 <code>{ kind: 'ask', reason: '需要确认外发请求' }</code>。</p>
+            </div>
+            <h3 class="quiz-question">管线的 <code>serviceAsk</code> 会如何处置这笔待审批的工具调用？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="p027-q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>既然没人能点拒绝，就默认当成允许（<code>allow</code>）直接放行执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p027-q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>按安全闭合原则立即转为拒绝（<code>deny</code>），并打上专属错误码 <code>APPROVAL_UNAVAILABLE</code> 让模型区分「无人可审」与「人类明确驳回」</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="p027-q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>永远挂起 Promise 死等，直到 CI 任务整机超时被强杀</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p027')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p027')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

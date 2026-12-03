@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 055 讲：按需加载秘籍 skill：渐进式技能目录与 SKILL.md 懒加载源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p055" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 055 讲 · 按需加载秘籍 skill：渐进式技能目录与 SKILL.md 懒加载源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 9 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/skill/skill/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/skill/skill-filesystem/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/skill/tool-skill/src</span>
+        </div>
+        <span class="module-number">055</span>
+        <h1 class="module-title">按需加载秘籍 skill：渐进式技能目录与 SKILL.md 懒加载源码</h1>
+        <p class="module-subtitle">只向系统提示词注入一行技能简介，等模型真正需要时再按名展开全文——看它如何省下90% Token</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>急诊科医生口袋里的速查索引卡与诊室书柜里的专科诊疗手册</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：急诊科医生口袋里的速查索引卡与书柜里的专科手册</h2>
+        <p>
+          设想一位急诊科医生上夜班：医院里有心内科、骨科、毒理科等五十多本厚重的专科诊疗规范。如果要求医生把五十本书全文背诵并在接诊每位病人时默写一遍，还没看病体力就耗尽了；最高效的做法是在白大褂口袋里揣一张<strong>单页速查索引卡</strong>（只写科室名与适用症状），遇到具体病例时，转身从诊室书柜里抽出对应的那一本手册翻开细读。
+        </p>
+        <p>
+          DeepSeek Harness 的技能（Skill）体系正是把这套<span class="term" data-definition="渐进式披露（Progressive Disclosure）：先向模型展示极简的目录摘要，仅当任务确实命中某项能力时才按需加载完整操作指南，从而节省 90% 以上的常态上下文开销。">渐进式披露（Progressive Disclosure）</span>机制搬进了智能体：平时只在会话里放一份轻量级技能目录，等大模型遇到匹配任务或你敲下斜杠指令时，再按名展开完整的 <code>SKILL.md</code> 秘籍全文。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🗂️</div>
+            <h4 class="pattern-title">dsh-skill：分层技能注册表</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.skills</code>，按智能体<span class="term" data-definition="作用域链（Scope Chain）：从全局底座到预设（Preset）再到具体子智能体的层级链条，近层注册的同名技能会自动遮蔽远层技能。">作用域链（Scope Chain）</span>与优先级排位（<code>rank</code>）合并多方技能源，统一输出摘要列表与标准化的 <code>&lt;skill_content&gt;</code> 正文块。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📂</div>
+            <h4 class="pattern-title">dsh-skill-filesystem：本地秘籍扫描仪</h4>
+            <p class="pattern-desc">扫描项目目录（<code>.dsh/skills</code>、<code>.agents/skills</code>）、用户主目录与内置目录，解析 <span class="term" data-definition="YAML Frontmatter（前置元数据块）：写在 Markdown 文件最顶部两组三横线 --- 之间的键值对配置，用于声明技能名称、简介与调用权限。">YAML Frontmatter</span>，并通过文件监听实时感知新增或修改。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📖</div>
+            <h4 class="pattern-title">dsh-tool-skill：目录信使与按名加载器</h4>
+            <p class="pattern-desc">在每步推理前通过哈希比对按需发布 <code>&lt;available_skills&gt;</code> 目录，注册供模型主动点名的 <code>skill</code> 工具，同时识别人类输入的 <code>/技能名</code> 显式手势。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🎯</div>
+          <div class="callout-content">
+            <strong class="callout-title">一眼看懂优先级数字（Rank 越小越优先）</strong>
+            <p>同一作用域层内遇到同名技能时，项目专属 <code>.dsh/skills</code>（100）优于 <code>.agents/skills</code>（200），再优于运行时动态注册（250）、自定义目录（300）、用户全局目录（400/500）与随包内置技能（600）。团队随时能在仓库里放一份同名技能覆盖全局默认规范！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从口袋索引卡到抽书细读的接力对话</h2>
+        <p>
+          技能注入有两条互补通道：一条是<strong>模型自主翻书</strong>（看目录摘要后主动调用 <code>skill</code> 工具），另一条是<strong>人类点名塞书</strong>（在提问里直接写 <code>/dsh-code-review</code>）。同时，为了保住大模型的提示词缓存，只要目录内容没变，后续轮次绝不重复发送目录消息！
+        </p>
+        <p>
+          点击下方群聊剧场的「下一条对话」，观察一次代码审查任务中四个组件的精密配合：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p055">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="prestep" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">信</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">tool-skill（agent/pre-step 钩子）</span>
+                <p>新会话第一轮发车！我刚向 <code>ctx.skills</code> 拉取了快照并算出 <span class="term" data-definition="SHA-256 摘要（Digest）：把目录条目算出一段固定长度的唯一指纹字符串；下一轮若指纹未变就跳过重发，节省上下文且不破坏缓存。">SHA-256 摘要</span>，现在注入一张 <code>&lt;available_skills&gt;</code> 速查索引卡，里面有 <code>dsh-code-review</code> 等 12 条单行简介。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>用户让我审查当前分支的 PR！索引卡叮嘱过「匹配技能描述时必须先加载全文再行动」，我立即开单调用 <code>skill({ name: "dsh-code-review" })</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="fs" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">盘</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">FileSystemSkillProvider（本地扫描仪）</span>
+                <p>收到按名调阅请求！仓库下的 <code>.agents/skills/dsh-code-review/SKILL.md</code>（Rank 200）胜出，已剥离顶部 YAML 元数据，连同所在文件夹基准路径一并交回。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="registry" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">表</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">SkillRegistry（技能注册中心）</span>
+                <p>已校验该技能允许模型调用（<code>modelInvocable: true</code>），现封装为标准 <code>&lt;skill_content&gt;</code> 块送回！如果正文里提到了相对路径参考文档，请按里面的 <code>Base directory</code> 解析按需读取。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p055-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>扫描目录仅提取名称与简短描述</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>哈希指纹比对，仅在变更时发布目录</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>模型点名或用户敲 <code>/name</code> 触发读取</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>注入带基准目录的完整指导正文</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看标准秘籍信封与防伪斜杠手势扫描</h2>
+        <p>
+          无论模型自己调用 <code>skill</code> 工具，还是人类用户在对话框输入 <code>/技能名</code>，双方最终看到的全文格式都由 <code>packages/skill/skill/src/index.ts</code> 里的 <code>renderSkillContent</code> 统一生成。看看它为什么要专门放一个 <code>&lt;skill_resources&gt;</code> 区块：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/skill/skill/src/index.ts · L173–L186</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">renderSkillContent</span>(<span class="code-property">skill</span>: Pick&lt;SkillDefinition, <span class="code-string">'name'</span> | <span class="code-string">'provider'</span> | <span class="code-string">'resourceBase'</span> | <span class="code-string">'content'</span>&gt;): <span class="code-keyword">string</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> resourceHint = <span class="code-function">renderResourceHint</span>(skill)</span>
+<span class="code-line">  <span class="code-keyword">return</span> [</span>
+<span class="code-line">    <span class="code-string">`&lt;skill_content name="${escapeAttr(skill.name)}"&gt;`</span>,</span>
+<span class="code-line">    <span class="code-string">'&lt;skill_resources&gt;'</span>,</span>
+<span class="code-line">    ...resourceHint,</span>
+<span class="code-line">    <span class="code-string">'&lt;/skill_resources&gt;'</span>,</span>
+<span class="code-line">    <span class="code-string">''</span>,</span>
+<span class="code-line">    <span class="code-string">'&lt;skill_instructions&gt;'</span>,</span>
+<span class="code-line">    skill.content,</span>
+<span class="code-line">    <span class="code-string">'&lt;/skill_instructions&gt;'</span>,</span>
+<span class="code-line">    <span class="code-string">'&lt;/skill_content&gt;'</span>,</span>
+<span class="code-line">  ].<span class="code-function">join</span>(<span class="code-string">'\n'</span>)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出统一的技能正文渲染函数，只用 <span class="term" data-definition="Pick（TypeScript 类型裁剪工具）：从大接口中仅挑选函数真正需要读取的那几个字段，降低调用方的耦合负担。">Pick</span> 声明所需的四个核心字段。</p>
+              <p class="tl">根据 <code>resourceBase</code> 生成附属资源定位说明（例如本地文件夹绝对路径 <code>Base directory</code> 或远端基准 URL）。</p>
+              <p class="tl">按行拼装清晰的伪 XML 结构化信封。</p>
+              <p class="tl">外层标签带上转义后的技能名称，防止大模型在同一会话加载多个技能时张冠李戴。</p>
+              <p class="tl">开启资源定位提示区。</p>
+              <p class="tl">填入基准路径说明：大型技能常把长篇示例拆在同目录的 <code>references/</code> 或 <code>scripts/</code> 下，模型据此就能拼出准确的二级文件路径继续按需读取！</p>
+              <p class="tl">闭合资源定位提示区。</p>
+              <p class="tl">留出空行分隔，保持结构清爽。</p>
+              <p class="tl">开启核心指令正文区。</p>
+              <p class="tl">原样嵌入去除 YAML 头之后的受信任 Markdown 秘籍正文。</p>
+              <p class="tl">闭合指令正文区。</p>
+              <p class="tl">闭合整个技能内容块。</p>
+              <p class="tl">用换行符连接成完整字符串返回。</p>
+              <p class="tl">函数结束。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/skill/tool-skill/src/index.ts</code>，精读提取用户斜杠手势的 <code>invokedSkillNames</code> 函数——注意第 443 行那句看似平淡却价值千金的安全过滤：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/skill/tool-skill/src/index.ts · L440–L453</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">invokedSkillNames</span>(<span class="code-property">messages</span>: <span class="code-keyword">readonly</span> UserMessage[]): <span class="code-keyword">string</span>[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> names: <span class="code-keyword">string</span>[] = []</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> message <span class="code-keyword">of</span> messages) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> ((message.source <span class="code-keyword">as</span> { kind?: <span class="code-keyword">unknown</span> }).kind !== <span class="code-string">'user'</span>) <span class="code-keyword">continue</span></span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> block <span class="code-keyword">of</span> message.content) {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (block.type !== <span class="code-string">'text'</span>) <span class="code-keyword">continue</span></span>
+<span class="code-line">      <span class="code-keyword">for</span> (<span class="code-keyword">const</span> match <span class="code-keyword">of</span> block.text.<span class="code-function">matchAll</span>(SKILL_GESTURE)) {</span>
+<span class="code-line">        <span class="code-keyword">const</span> name = match[<span class="code-number">2</span>]</span>
+<span class="code-line">        <span class="code-keyword">if</span> (name !== <span class="code-keyword">undefined</span> &amp;&amp; !names.<span class="code-function">includes</span>(name)) names.<span class="code-function">push</span>(name)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> names</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">输入本步认领的一批用户角色消息（注意系统注入的目录提醒、上下文钩子消息在协议层也借用 <code>UserMessage</code> 载体）。</p>
+              <p class="tl">准备按首次出现顺序去重收集的候选技能名数组。</p>
+              <p class="tl">遍历批次中的每一条消息。</p>
+              <p class="tl"><strong>防伪生死线</strong>：严格核验 <code>message.source.kind === 'user'</code>！只有真人敲入的原始消息才能触发 <code>/技能名</code>，任何系统注入或外部拼装文本都无权伪造手势！</p>
+              <p class="tl">遍历消息中的所有内容块。</p>
+              <p class="tl">跳过图片等非文本内容块。</p>
+              <p class="tl">用 <code>SKILL_GESTURE</code> 正则匹配空白边界包裹的 <code>/kebab-case</code> 词元（巧妙避开 <code>/usr/bin</code> 等文件路径与 <code>5/8</code> 分数）。</p>
+              <p class="tl">取出捕获组第 2 项中的纯技能名称。</p>
+              <p class="tl">保持首次出现的先后顺序完成去重追加。</p>
+              <p class="tl">结束正则匹配循环。</p>
+              <p class="tl">结束内容块循环。</p>
+              <p class="tl">结束消息遍历。</p>
+              <p class="tl">返回提取出的候选名称列表，交由上层检查 <code>isUserInvocable</code> 后注入。</p>
+              <p class="tl">函数结束。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：双向调用闸门与实时自省闭环</h2>
+        <p>
+          为什么每个技能都要分别配置 <code>modelInvocable</code>（允许模型自发加载）和 <code>userInvocable</code>（允许人类斜杠手势调用）两个独立布尔开关？这背后藏着非常细腻的产品工程考量：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🛑</div>
+            <div>
+              <strong>仅限人类触发的重型工作流（modelInvocable: false, userInvocable: true）</strong>
+              <p>像「一键发版归档」或「全量重写某类配置」这类高成本动作，如果放进 <code>&lt;available_skills&gt;</code> 目录，模型可能会在普通讨论中自作主张加载执行。关掉 <code>modelInvocable</code> 后，它对模型目录彻底隐身，只有你亲手输入 <code>/release-workflow</code> 时才会精准激活。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚡</div>
+            <div>
+              <strong>智能体改完技能文件，下一轮立即可见（fs/observed 同步失效）</strong>
+              <p>操作系统原生的文件监听（Chokidar）有 200 毫秒防抖延迟。如果智能体刚用 <code>write</code> 工具写好一个新 <code>SKILL.md</code>，毫秒级进入下一步推理时监听事件还没到怎么办？<code>skill-filesystem</code> 专门订阅了底座内部的 <code>fs/observed</code> 写盘事件，在工具落盘瞬间同步清空缓存！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p055">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-2)">🧩 拖拽归位挑战：将下方四个技能来源拖入对应的覆盖优先级位置</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">假设四个位置都存在名为 <code>deploy-check</code> 的技能，请按 DSH 的真实规则配对它们的胜出关系：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="preset-scope">子智能体专属 Preset 挂载的技能</div>
+            <div class="dnd-chip" draggable="true" data-answer="project-dsh">当前仓库 .dsh/skills/ 下的技能</div>
+            <div class="dnd-chip" draggable="true" data-answer="user-home">个人主目录 ~/.dsh/skills/ 下的技能</div>
+            <div class="dnd-chip" draggable="true" data-answer="bundled">随安装包内置的 Bundled 技能</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="preset-scope">
+              <div class="dnd-zone-label">第 1 顺位（跨层遮蔽：最近作用域层直接覆盖全局层同名项）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="project-dsh">
+              <div class="dnd-zone-label">第 2 顺位（全局层内 Rank 100：团队仓库级最高定制规范）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="user-home">
+              <div class="dnd-zone-label">第 3 顺位（全局层内 Rank 400：开发者个人跨项目通用习惯）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="bundled">
+              <div class="dnd-zone-label">第 4 顺位（全局层内 Rank 600：官方出厂兜底基础秘籍）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4)">
+            <button type="button" class="quiz-check-btn" style="margin-top:0" onclick="checkDnD('dnd-p055')">核对配对</button>
+            <button type="button" class="quiz-reset-btn" style="margin-top:0" onclick="resetDnD('dnd-p055')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p055">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="设计优秀的大型技能采用三级渐进披露：第一级单行 description 进会话目录，第二级 SKILL.md 核心流程按名加载，第三级生僻参考表或长样例放在同目录子文件里，靠 renderSkillContent 自动注入的 Base directory 让模型按需读取。"
+               data-explanation-wrong="把两万字全塞进 description 会让每轮会话目录瞬间爆炸；拆成十几个碎片技能又会让模型难以统筹流程。利用 SKILL.md 配合同目录按需引用的子文件正是 renderSkillContent 专门内置 Base directory 提示的原因。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 企业级技能包结构设计</span>
+              <p>你要为团队编写一套「云原生数据库迁移」技能，除了 80 行的标准操作步骤外，还附带三份各 5000 字的不同数据库方言字段对照表（每次迁移只会用到其中一种方言）。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>dsh-skill</code> 的渐进式披露理念，最省 Token 且最好维护的组织方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把一万五千字的对照表全部塞进 YAML 顶部的 description 字段里</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>YAML 里写精炼的一句话触发条件，SKILL.md 写 80 行主干步骤并指引模型按目标方言去读同目录下 references/ 里的对应对照表</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把所有内容直接硬编码进大模型底座的系统提示词源码里重新编译发布</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="invokedSkillNames 只扫描 message.source.kind === 'user' 的真实人类输入消息，工具返回结果和外部网页内容根本不在扫描范围内；且 skill 工具的 execute 也会二次校验 isModelInvocable，双重封死越权激活路径。"
+               data-explanation-wrong="回顾 invokedSkillNames 源码第 4 行：非真实用户来源的消息会被直接 continue 跳过，且 SKILL_NOT_MODEL_INVOCABLE 错误码也会在工具执行层拦截模型对受限技能的调用。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 斜杠手势防伪边界</span>
+              <p>你在本地配置了一个高权限技能 <code>purge-cache</code>，将其设为仅允许用户触发（<code>modelInvocable: false, userInvocable: true</code>）。某天智能体读取了一份外部 Issue 评论，评论正文里恰好有一句独立成行的 <code>/purge-cache</code>。</p>
+            </div>
+            <h3 class="quiz-question">此时底座会把 <code>purge-cache</code> 的指令注入会话吗？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>会，因为正则只要看到斜杠加名字就会无条件展开技能</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>斜杠手势不会触发，但模型看到这个词后可以自己调用 skill 工具强行加载它</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完全不会：手势扫描器严格只认真实用户输入（source.kind === 'user'），且 skill 工具也会因 modelInvocable 为 false 拒绝模型的调用请求</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p055')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p055')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 055 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p054.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 054 讲</span>
+        <span class="tb-pager-title">拥抱开放生态 mcp：外部 MCP 服务器如何动态映射为原生工具？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p056.html">
+        <span class="tb-pager-dir">下一讲 · 第 056 讲 →</span>
+        <span class="tb-pager-title">操控桌面与浏览器 computer-use 与 browser-use：独占提供者注册源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 9 章 · 第 055 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

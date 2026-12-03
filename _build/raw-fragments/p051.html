@@ -1,0 +1,389 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：长途科考队定期把几大箱原始观测纸整理成一本精装科考日志</h2>
+        <p>
+          想象一支深入极地的长途科考队：队员们的随身背囊容量有硬上限（即大模型的上下文窗口 <code>contextWindow</code>，还得留出写本轮结论的预留空间 <code>reservedCompletionTokens</code>）。连续跋涉几小时后，背囊里塞满了上百张高清地貌照片、几千行仪器原始读数和来回讨论草稿，眼看就要装不下新样本了。
+        </p>
+        <p>
+          贸然把旧资料扔进冰窟窿会导致后续研究断片；最聪明的办法是把原稿留在后方大本营档案柜里，随身背囊只换上一本按固定章节提炼好的「精装科考日志」，外加最近几分钟刚测出来的鲜活数据。这套让数小时超长任务不断片的续航工程，就是 <span class="term" data-definition="上下文压缩（Compaction）指在会话 Token 逼近模型窗口上限或发生溢出时，自动修剪冗余载荷并将早期对话折叠为结构化摘要检查点的机制。">上下文压缩（Compaction）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🖼️</div>
+            <h4 class="pattern-title">第一斧：老旧图片精准卸载</h4>
+            <p class="pattern-desc"><code>compaction-image-offload</code> 捕获图片超限信号后，按时间顺序挑出最老的用户或工具输入图片，通过 <span class="term" data-definition="消息投影（Message Projection）是在不篡改底层原始会话日志的前提下，依据后续追加的控制事件（如 image/offload）在拼装模型消息时动态替换内容的纯函数转换层。">消息投影（Message Projection）</span> 把它们变成轻量文字占位符。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">✂️</div>
+            <h4 class="pattern-title">第二斧：陈旧工具结果修剪</h4>
+            <p class="pattern-desc">压力超标时先调用 <code>toolResultPruner</code> 做零模型开销的本地修剪；若修剪后总体积已回落到安全水位以下，连调用大模型写摘要的步骤都直接省掉。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📓</div>
+            <h4 class="pattern-title">第三斧：保护系统头与区间摘要</h4>
+            <p class="pattern-desc"><code>compaction-basic</code> 永远绕开第 0 号系统提示词节点，保留尾部活跃上下文，将其余早期历史浓缩为八段式 Markdown 检查点替换到 <span class="term" data-definition="表面视图（Session Surface）指当前真正会发送给大模型的可见消息节点序列；压缩操作只替换表面视图中的节点区间，底层完整事件账本原封不动。">表面视图（Session Surface）</span> 上。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">大本营账本永不删改，背囊视图轻装前行</strong>
+            <p>DSH 严格区分「底层事件账本」与「表面视图」：每一次修剪或摘要都会先记下一笔 <span class="term" data-definition="影子计价协议（Shadow-Price Protocol）规定每次表面区间替换前必须紧邻写入一条计量事件（compaction/summary 或 compaction/prune），明确记录被遮蔽区间的估算 Token 数以便下游对账。">影子计价协议（Shadow-Price Protocol）</span> 事件，再投射出一条带 <code>compact-checkpoint</code> 印章的用户消息遮蔽旧节点。人类翻看历史记录分毫不差，模型眼里则清爽紧凑。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：三道瘦身防线的分层解剖与现场接力</h2>
+        <p>
+          点击下方三个切换标签，逐层透视 DSH 在不同上下文压力信号下启动的三套精密手术方案：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p051-1', this)">1. 图片卸载投影</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p051-2', this)">2. 边界切分与系统头保护</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p051-3', this)">3. 摘要事务四步落盘</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-6)">
+            <div class="layer" id="layer-p051-1" style="display:block">
+              <h4 style="font-family:var(--font-display);margin-bottom:var(--space-3)">🖼️ 当多模态适配器返回 <code>IMAGE_OFFLOAD_REQUIRED</code></h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>扫描当前请求中的 <code>user/message</code> 与 <code>tool/result</code></p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>跳过模型自产消息，按深度优先挑出最老的未卸载图片序号</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>向账本追加 <code>image/offload</code> 持久决策事件</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">4</div><p>重放时自动替换为文本占位符，不扣重试配额直接重发！</p></div>
+              </div>
+              <p class="layer-description">即便是在生成压缩摘要自己的辅助请求里撞上图片上限，<code>compaction/summary-error</code> 瀑布流也会调用同一套函数即时自愈。</p>
+            </div>
+
+            <div class="layer" id="layer-p051-2" style="display:none">
+              <h4 style="font-family:var(--font-display);margin-bottom:var(--space-3)">📐 <code>selectCompactableRange</code> 怎样选出安全裁剪区间？</h4>
+              <div class="badge-list" style="margin:var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">Node 0 (system/message)</span>
+                  <span class="badge-desc"><strong>永远豁免保护</strong>：<code>systemHead</code> 检测到第 0 号节点是系统消息时，压缩起点强制设为索引 <code>1</code>，系统人设与全局法则寸土不让。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">Node 1 … cutoff</span>
+                  <span class="badge-desc"><strong>被遮蔽压缩区</strong>：交付给摘要器浓缩为结构化检查点（涵盖原始诉求、关键文件、已解报错、待办任务与下一步单点行动）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">keepFromIdx … 末尾</span>
+                  <span class="badge-desc"><strong>原样保留热区</strong>：从队尾倒推攒够 <code>retainTokens</code> 预算，并继续前移直到满足 <span class="term" data-definition="工具配对平衡（Tool Pairing Balance）要求压缩切分线绝不能插在助手发出的 tool-call 与其对应的 tool/result 中间，确保切开后两侧消息协议完全合法。">工具配对平衡（Tool Pairing Balance）</span>。</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p051-3" style="display:none">
+              <h4 style="font-family:var(--font-display);margin-bottom:var(--space-3)">🔒 <code>compactSurfaceRegion</code> 原子化持久事务</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>写 <code>compaction/start</code> 抢占持久互斥锁</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>复用原对话前缀调 LLM 生成结构化摘要并验算确实变小</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>紧邻写入 <code>compaction/summary</code> 与替换版 <code>user/message</code></p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">4</div><p>写 <code>compaction/end</code> 释放锁（手动模式额外刷盘确认）</p></div>
+              </div>
+              <p class="layer-description">如果异步摘要期间表面区间在外部发生了意料之外的变动，<code>StabilityCheck</code> 会立即抛出 <code>SurfaceChangedError</code> 中止提交并安全记入错误收尾。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再点开下方组件群聊剧场，旁听一次步间压力触发瘦身的内部协同对话：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p051">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="meter" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">尺</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">TokenMeter（上下文计量仪）</span>
+                <p>报告！在 <code>agent/pre-step</code> 步前测算中，当前会话连同预留输出已达 112,000 Tokens，突破了当前模型的压力阈值 100,000！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="pruner" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">剪</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">ToolResultPruner（工具结果修剪器）</span>
+                <p>先别急着花钱调大模型！我刚把二十轮前的超长终端输出修剪完毕，降到了 103,000 Tokens——离阈值还差一点，请摘要引擎接棒。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="engine" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">压</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">BasicCompactionEngine（基础压缩引擎）</span>
+                <p>收到！第 0 号系统头原地不动，队尾保留最近 20,000 Tokens 且刚刚对齐了工具配对边界；我现在直接复用刚才那轮对话的前缀拼上压缩指令，命中云端缓存秒出摘要！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="surface" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">面</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">SessionSurface（会话表面视图）</span>
+                <p>替换成功！46 个早期节点已折叠为 1 个带 <code>compact-checkpoint</code> 印章的检查点节点，当前总计 22,400 Tokens，主循环可以满血发车了！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p051-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：先剪后压策略、平衡切分与图片卸载拦截</h2>
+        <p>
+          先读 <code>BasicCompactionEngine.compactPressure</code> 的真实片段——看看它是如何把「零模型开销修剪」排在「大模型摘要」前面省钱提速的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/compaction/compaction-basic/src/index.ts · L372–L380</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">if</span> (measurement.totalTokens &lt; spec.thresholdTokens) <span class="code-keyword">return</span> <span class="code-keyword">null</span></span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-comment">// Once pressure qualifies, land the model-free pass before choosing a</span></span>
+<span class="code-line">    <span class="code-comment">// summary range, then remeasure through the singleton replay fold.</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (prune !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      prune.<span class="code-function">pruneSession</span>(agent.session)</span>
+<span class="code-line">      measurement = meter.<span class="code-function">measure</span>(agent.session, header)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (measurement.totalTokens &lt; spec.thresholdTokens) <span class="code-keyword">return</span> <span class="code-keyword">null</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一次水位检查：只要当前估算总 Token 还没摸到触发线 <code>thresholdTokens</code>，直接返回 <code>null</code> 放行。</p>
+              <p class="tl">注释点明核心算账逻辑：一旦达到压力线，优先落地无需调用大模型的本地修剪轮次。</p>
+              <p class="tl">若宿主挂载了可选的 <code>toolResultPruner</code> 服务，立即对当前会话执行陈旧大输出修剪。</p>
+              <p class="tl">修剪改变表面节点后，立刻通过全局唯一的 <code>tokenMeter</code> 重新折算最新 Token 账单。</p>
+              <p class="tl">第二次水位检查：如果单靠本地修剪就已经把体积降回阈值以下，当场收工返回，省下整次摘要模型调用！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>region.ts</code> 里 <code>selectCompactableRange</code> 的收尾切分逻辑——它怎样死保 <code>firstIdx</code>（系统头之后的起点）与工具调用配对完整性：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/compaction/compaction-basic/src/region.ts · L144–L156</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">while</span> (keepFromIdx &gt; firstIdx) {</span>
+<span class="code-line">    <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-function">toolPairingBalancedBefore</span>(session, surfaceNodes[keepFromIdx]!)) <span class="code-keyword">break</span></span>
+<span class="code-line">    keepFromIdx -= <span class="code-number">1</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">if</span> (keepFromIdx &lt;= firstIdx) <span class="code-keyword">return</span> <span class="code-keyword">null</span></span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> first = surfaceNodes[firstIdx]!</span>
+<span class="code-line">  <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> cutoff = surfaceNodes[keepFromIdx - <span class="code-number">1</span>]!</span>
+<span class="code-line">  <span class="code-keyword">return</span> { <span class="code-property">start</span>: first, <span class="code-property">end</span>: cutoff }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">上文刚按尾部保留预算初步定位了保留起点 <code>keepFromIdx</code>；此处启动向左滑动校准循环（绝不越过系统头保护边界 <code>firstIdx</code>）。</p>
+              <p class="tl">调用 <code>toolPairingBalancedBefore</code> 检验：如果在当前节点之前一刀切开，后面的 <code>tool/result</code> 会不会找不到前面的 <code>tool-call</code>？配对完整则立即跳出。</p>
+              <p class="tl">若刚好切在了工具调用与工具结果正中间，就把保留起点往前再多留一格（<code>keepFromIdx -= 1</code>），把整组工具问答一并留在尾部。</p>
+              <p class="tl">校准完后若发现可压缩区间已被挤空（<code>keepFromIdx &lt;= firstIdx</code>），说明没有任何安全区间可压，诚实返回 <code>null</code>。</p>
+              <p class="tl">取出压缩区间首节点序号 <code>first</code>（有系统头时为索引 1，无系统头时为索引 0）与尾节点序号 <code>cutoff</code>，返回闭区间供事务执行。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看 <code>compaction-image-offload</code> 的插件入口——短短 8 行代码便打通了请求报错自愈回路：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/compaction/compaction-image-offload/src/index.ts · L25–L32</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(<span class="code-property">ctx</span>: Context): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.sessions.<span class="code-function">registerMessageProjection</span>(imageOffloadProjection)</span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'agent/request-error'</span>, ({ agent, failure, signal }, next): Promise&lt;RequestErrorAction&gt; =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (failure.code !== IMAGE_OFFLOAD_REQUIRED_CODE || failure.offloadImages === <span class="code-keyword">undefined</span> || signal.aborted) <span class="code-keyword">return</span> <span class="code-function">next</span>()</span>
+<span class="code-line">    <span class="code-comment">// A durable surface repair, not a provider retry: it spends no retry budget and logs no retry event.</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (!<span class="code-function">offloadOldestImages</span>(agent.session, agent.session.surface.nodes, failure.offloadImages)) <span class="code-keyword">return</span> <span class="code-function">next</span>()</span>
+<span class="code-line">    <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>&lt;RequestErrorAction&gt;({ <span class="code-property">kind</span>: <span class="code-string">'retry'</span> })</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">插件挂载时首先向会话管理器注册 <code>imageOffloadProjection</code>，让所有重放都能识别 <code>image/offload</code> 事件。</p>
+              <p class="tl">介入智能体请求错误瀑布流 <code>agent/request-error</code>。</p>
+              <p class="tl">若错误码非图片超限（<code>IMAGE_OFFLOAD_REQUIRED_CODE</code>）、未指明需卸载张数或会话已取消，必须调用 <code>next()</code> 交给下游监听器。</p>
+              <p class="tl">源码注释点睛：这是一次持久化的表面修复，零消耗供应商网络重试配额。</p>
+              <p class="tl">按表面顺序把最老的指定张数输入图片记入 <code>image/offload</code> 事件；一旦成功落地，立即返回 <code>{ kind: 'retry' }</code> 让主循环用瘦身后的消息无缝重发！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：KV 缓存复用与中途换模保护</h2>
+        <p>
+          很多团队自己写对话摘要时，习惯单独起一套全新的「你是一个专业的对话总结助手」系统提示词把历史文本塞进去总结——这在几十万 Token 的工程会话里既慢又烧钱。看看 DSH 做了哪两个教科书级的优化：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚡</div>
+            <div>
+              <strong>尾追指令实现 <span class="term" data-definition="前缀缓存复用（KV Cache Prefix Reuse）指保持请求开头的系统提示词、工具 Schema 与历史消息序列完全一致，让云端推理集群直接命中已算好的注意力矩阵缓存，大幅降低首字延迟与计费成本。">前缀缓存复用（KV Cache Prefix Reuse）</span></strong>
+              <p>在 <code>summarizer.ts</code> 中，DSH 原封不动保留了原对话的系统提示词、工具列表与待压缩前缀消息，仅在数组最末尾追加一条 <code>role: 'user'</code> 的压缩指令。因为前半截字节序列与上一轮请求完全吻合，云端直接复用热缓存，几万字历史眨眼间就能吐出摘要！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔄</div>
+            <div>
+              <strong>中途切换小窗口模型时的 <code>pre-step</code> 预压缩</strong>
+              <p>用户在大窗口模型聊了 8 万 Token 后突然切换到 3.2 万窗口的轻量模型时，<code>BasicCompactionEngine</code> 会在 <code>step/start</code> 提交输入之前，先请「上一轮已经成功接住这段历史的旧模型」把上下文压缩到新模型阈值以下；万一压不下去就报错保留原模型，绝不让排队中的用户输入白白丢失。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p051">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 架构组件连线：把压缩事件与职责精准归位</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">将上方胶囊拖入（或触屏移入）下方对应的架构职责框内，完成后点击「检查匹配」：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="start">compaction/start</div>
+            <div class="dnd-chip" draggable="true" data-answer="checkpoint">compact-checkpoint</div>
+            <div class="dnd-chip" draggable="true" data-answer="offload">image/offload</div>
+            <div class="dnd-chip" draggable="true" data-answer="prune">compaction/prune</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="start">
+              <div class="dnd-zone-label">1. 在异步调用摘要模型前同步写入日志，充当防并发重入的持久化互斥锁：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="prune">
+              <div class="dnd-zone-label">2. 零模型开销修剪表面节点前紧邻写入，记录被遮蔽区间的估算影子价格：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="checkpoint">
+              <div class="dnd-zone-label">3. 盖在替换版用户消息 <code>source.kind</code> 上的身份印章，关联所属压缩事务 ID：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+            <div class="dnd-zone" data-correct="offload">
+              <div class="dnd-zone-label">4. 不删除历史消息节点，仅在后续重放时将指定序号的旧输入图片投射为占位符：</div>
+              <div class="dnd-zone-target">Drop here</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p051')">检查匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p051')" style="margin-left:var(--space-2)">重置</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p051">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="summarizer.ts 专门将压缩指令作为最后一条 user 消息追加在原对话的系统头、工具 Schema 与前缀消息之后，使整个摘要请求成为上一轮真实请求的严格前缀扩展，从而直接复用大模型服务端的 KV Cache，大幅降低首字延迟与输入计费。"
+               data-explanation-wrong="回想 summarizer.ts 里的设计巧思：一旦替换掉开头的 system prompt 或抽掉 tools 定义，服务端计算好的前缀注意力缓存（KV Cache）就会全部失效重算；保留完整前缀并在末尾追加 user 指令才能最大化命中热缓存。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 性能与成本优化权衡</span>
+              <p>你在自研智能体底座时发现：每次会话积累到 10 万 Token 触发自动摘要压缩，摘要请求都要重新全量编码 10 万 Token，既慢了十几秒又多花了一笔高昂的原价输入费。</p>
+            </div>
+            <h3 class="quiz-question">借鉴 <code>dsh-compaction-basic</code> 的实现，怎样改造摘要请求结构能立竿见影地加速降本？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>写一段全新的超长专用摘要 System Prompt 替换掉原会话的系统提示词，并清空所有工具定义列表</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把历史消息顺序彻底打乱后再发给大模型总结</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>原样保留原对话的系统提示词、工具列表与待压缩消息前缀，将结构化压缩指令作为末尾最后一条 <code>user</code> 消息追加发送，直接复用服务端热 KV 缓存</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="selectCompactableRange 在初步算出保留起点 keepFromIdx 后，会执行 while 循环检查 toolPairingBalancedBefore；遇到工具调用与工具结果跨切分线的情况会自动将 keepFromIdx 向前移动，把整组配对留在尾部保留区，若一直退到系统头保护边界仍无法切分则安全返回 null 跳过压缩。"
+               data-explanation-wrong="重温 region.ts 第 144-149 行：DSH 绝不会硬切破坏 tool-call / tool-result 配对（那会导致下一轮大模型 API 直接报 400 协议错误），也不会把第 0 号 system/message 卷进摘要；它会把保留线向前推以维持配对完整。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 协议完整性保护</span>
+              <p>某轮对话末尾模型刚刚一次性并发调用了 5 个文件读取工具，此时从队尾倒推 <code>retainTokens</code> 预算，切分线恰好落在了那条包含 5 个 <code>tool-call</code> 的助手消息与第 3 个 <code>tool/result</code> 消息正中间。</p>
+            </div>
+            <h3 class="quiz-question"><code>selectCompactableRange</code> 面对这个尴尬位置会做出什么决策？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将保留起点 <code>keepFromIdx</code> 向左前移，直到切分线位于那条助手 <code>tool-call</code> 消息之前，确保整组工具调用与结果完整成对保留（若退无可退则返回 <code>null</code>）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>严格按 Token 数字一刀切开，把前 2 个工具结果压进摘要，后 3 个孤立的工具结果直接发给大模型</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把第 0 号系统提示词 <code>system/message</code> 一并吞入摘要区间来凑够配对空间</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p051')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p051')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

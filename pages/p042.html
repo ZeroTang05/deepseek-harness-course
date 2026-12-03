@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 042 讲：给进程戴上紧箍咒 sandbox：Seatbelt、Landlock 与 bwrap 沙盒源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p042" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 042 讲 · 给进程戴上紧箍咒 sandbox：Seatbelt、Landlock 与 bwrap 沙盒源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 7 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/sandbox/sandbox/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/sandbox/sandbox-local/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/sandbox/sandbox-policy/src</span>
+        </div>
+        <span class="module-number">042</span>
+        <h1 class="module-title">给进程戴上紧箍咒 sandbox：Seatbelt、Landlock 与 bwrap 沙盒源码</h1>
+        <p class="module-subtitle">拆解操作系统内核级进程限制如何在 spawn 前包裹命令行参数，锁死越界文件写入与网络外联</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>汽车碰撞实验室里带防爆钢化玻璃围栏的测试跑道</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：汽车碰撞实验室里带防爆钢化玻璃的测试跑道</h2>
+        <p>
+          让智能体在本机执行复杂的构建脚本或第三方测试套件，就像在实验室里试驾一辆马力凶猛的自动驾驶原型车。就算你在系统提示词里写上一百遍「请小心驾驶、严禁触碰系统目录」，只要某行脚本里一个未赋值的路径变量展开为空，或者某个外部 npm 包夹带了越界写盘逻辑，口头叮嘱瞬间形同虚设。
+        </p>
+        <p>
+          DeepSeek Harness 的 <code>sandbox</code> 子系统就像沿着项目工作区修筑的一圈<strong>内核级防爆钢化玻璃围栏</strong>。在原型车点火启动（<code>spawn</code>）之前，底座直接把原本的命令参数包裹进操作系统内核提供的强制隔离外壳中：车轮在跑道内可以全速测试，一旦任何子孙进程试图把文件写到防爆围栏之外（如宿主 <code>~/.ssh</code> 或系统目录），操作系统内核当场拦截并驳回系统调用！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📜</div>
+            <h4 class="pattern-title">统一策略中枢（<code>dsh-sandbox-policy</code>）</h4>
+            <p class="pattern-desc">全系统唯一的策略来源：默认从最严格的 <code>read-only</code>（只读）起步，结合会话日志中的 <code>sandbox/mode</code> 事件折叠与工作区根目录，为文件工具、单次 <code>bash</code> 和持久终端提供完全一致的按次策略快照。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔒</div>
+            <h4 class="pattern-title">纯参数包裹与闭锁失败（<code>dsh-sandbox</code>）</h4>
+            <p class="pattern-desc"><code>ctx.sandbox.confine(argv, policy)</code> 接收即将派生的精确参数数组，返回套上内核沙盒启动器的 <code>ConfinedArgv</code>；若当前宿主机没有任何可用沙盒后端，严格执行<span class="term" data-definition="闭锁失败（Fail-Closed）是安全工程的铁律：当安全防护组件自身故障、缺失或无法初始化时，系统必须直接拒绝执行目标操作并报错，绝不允许静默退化为无防护裸奔状态。">闭锁失败（Fail-Closed）</span>抛出 <code>SANDBOX_UNAVAILABLE</code>，绝不无锁放行！</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛡️</div>
+            <h4 class="pattern-title">多平台内核执行链（<code>dsh-sandbox-local</code>）</h4>
+            <p class="pattern-desc">因地制宜调用各大操作系统的原生隔离原语：macOS 启用 <span class="term" data-definition="Seatbelt（安全带）是 macOS 内核内置的强制访问控制沙盒机制，通过 sandbox-exec 命令行工具传入 SBPL（Scheme 风格的沙盒策略语言）规则，在内核层拦截违规文件读写。">Seatbelt</span>，Linux 择优探测 <span class="term" data-definition="Bubblewrap（简称 bwrap）是 Linux 上基于非特权用户命名空间与挂载命名空间的轻量沙盒工具，可将整个根目录只读挂载，再单独把工作区目录可写绑定进去。">Bubblewrap (bwrap)</span> 与 <span class="term" data-definition="Landlock 是 Linux 内核（5.13+）原生提供的无特权安全模块，允许进程在执行目标程序前通过系统调用给自己及所有后代戴上不可撤销的文件路径访问白名单。">Landlock</span>，Windows 启用低完整性受限令牌与独立临时目录 ACL。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">三级权限阶梯与人工提权闭环</strong>
+            <p>DSH 定义了清晰的三档模式：<code>read-only</code>（仅放行 <code>/dev/null</code> 等黑洞设备，禁止一切落盘修改）、<code>workspace-write</code>（仅允许修改当前工作区、显式授权目录与受管临时目录）以及 <code>danger-full-access</code>（解除文件沙盒）。当命令确实需要跨出边界（例如全局安装依赖）时，模型必须在工具参数中附上明确的中文或用户语言理由 <code>justification</code>，经 <code>approveEscalation</code> 弹窗获人类批准后，仅对该单次调用放宽策略！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流与内核方言：一条命令在 <code>spawn</code> 前如何被套上紧箍咒？</h2>
+        <p>
+          沙盒服务自己从不直接启动进程——它只做一件事：把调用方原本准备执行的 <code>['bash', '-c', 'npm test']</code> 改写成带内核隔离外壳的新参数数组。点击下方选项卡，亲眼看看同一条命令在三大平台下被改写后的真实长相：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p042-mac', this)">1. macOS：Seatbelt (sandbox-exec)</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p042-bwrap', this)">2. Linux 首选：Bubblewrap (bwrap)</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p042-landlock', this)">3. Linux 备选 Landlock 与 Windows ACL</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p042-mac" style="display: block">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">sandbox-exec -p "(version 1) ..." -- bash -c "npm test"</span><span class="badge-desc">通过 <code>(deny file-write*)</code> 先一刀切封死全盘写入，再用 <code>(allow file-write* (subpath "/path/to/workspace"))</code> 精确豁免规范化后的工作区真实物理路径与系统临时目录。</span></div>
+                <div class="badge-item"><span class="badge-code">拒绝方言：operation not permitted</span><span class="badge-desc">越界写盘时 XNU 内核返回 <code>EPERM</code>，标准错误流出现 <code>Operation not permitted</code>，执行完整性标记为 <code>enforcement: 'full'</code>。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p042-bwrap" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">bwrap --ro-bind / / --tmpfs /tmp --bind &lt;ws&gt; &lt;ws&gt; -- bash -c ...</span><span class="badge-desc">在独立挂载命名空间里先把整个根文件系统 <code>/</code> 设为只读挂载（<code>--ro-bind</code>），挂载全新内存 <code>/tmp</code>，最后只把工作区目录可写绑定回来，并附带 <code>--die-with-parent</code> 防残留。</span></div>
+                <div class="badge-item"><span class="badge-code">拒绝方言：read-only file system</span><span class="badge-desc">越界写盘撞上只读挂载点，Linux 内核返回 <code>EROFS</code>，标准错误流出现 <code>Read-only file system</code>，执行完整性同样为 <code>'full'</code>。</span></div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p042-landlock" style="display: none">
+              <div class="badge-list" style="margin: 0">
+                <div class="badge-item"><span class="badge-code">landlock-run &lt;grants&gt; -- bash -c ...</span><span class="badge-desc">当容器环境禁用了 <code>bwrap</code> 所需的命名空间时，功能探针自动切换到内置原生启动器 <code>landlock-run</code>（根据宿主机内核 Landlock ABI 版本诚实汇报 <code>'full'</code> 或 <code>'partial'</code> 完整性，拒绝方言为 <code>permission denied</code>）。</span></div>
+                <div class="badge-item"><span class="badge-code">Windows：windows-acl 受限令牌启动器</span><span class="badge-desc">为工作区派生持久写入安全标识符（SID），并为每个会话分配随机私有临时目录，汇报 <code>enforcement: 'partial'</code>（诚实披露硬链接别名等平台边界）。</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="layer-description">提示：切换上方选项卡，注意每个后端不仅包裹命令不同，连内核拦截报错的「拒绝方言（Denial Dialect）」也各不相同！</p>
+        </div>
+
+        <p>
+          当包裹后的进程以非零状态码退出时，底座怎么分辨到底是「沙盒启动器自己坏了没跑起来」，还是「业务命令跑起来了但越界写文件被沙盒正常拦住了」？点击下方动画「下一步」追踪完整诊断闭环：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p042-policy","label":"1. 工具调用开始，ctx.sandboxPolicy.resolve({ session }) 折叠会话模式并解析出绝对工作区根目录"},
+          {"highlight":"flow-p042-confine","label":"2. 执行器调用 ctx.sandbox.confine(argv, policy)，首次运行时按平台链执行一次性功能探针选定最佳启动器","packet":true,"from":"p042-policy","to":"p042-confine"},
+          {"highlight":"flow-p042-sub","label":"3. confine 返回包裹后的新 argv、执行完整性 enforcement、启动器故障规则与该内核专属的 denialSignatures","packet":true,"from":"p042-confine","to":"p042-sub"},
+          {"highlight":"flow-p042-diag","label":"4. 子进程在内核紧箍咒下运行并报错退出，结果诊断器先拿 stderr 比对 runnerFailureRules（排除良性提示行）","packet":true,"from":"p042-sub","to":"p042-diag"},
+          {"highlight":"flow-p042-diag","label":"5. 确认启动器本身健康无故障后，再匹配当前后端专属的 denialSignatures（如 Seatbelt 的 operation not permitted）"},
+          {"highlight":"flow-p042-policy","label":"6. 精准盖章 sandbox: { mode, denied: true } 并向大模型输出明确的策略拦截标记，提示按规矩申请提权或调整路径！","packet":true,"from":"p042-diag","to":"p042-policy"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p042-policy">
+              <div class="flow-actor-icon">🧭</div>
+              <span>策略中枢与工具<br>(sandboxPolicy)</span>
+            </div>
+            <div class="flow-actor" id="flow-p042-confine">
+              <div class="flow-actor-icon">⛓️</div>
+              <span>沙盒包裹服务<br>(sandbox.confine)</span>
+            </div>
+            <div class="flow-actor" id="flow-p042-sub">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>受限内核子进程<br>(Confined Spawn)</span>
+            </div>
+            <div class="flow-actor" id="flow-p042-diag">
+              <div class="flow-actor-icon">🔍</div>
+              <span>双层错误诊断器<br>(Failure / Denial)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍沙盒包裹与越界拦截诊断的 6 个步骤</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：8 行代码看懂 Linux 与 macOS 沙盒规则生成</h2>
+        <p>
+          打开 <code>packages/sandbox/sandbox-local/src/profiles.ts</code>，你会惊叹内核级文件隔离规则竟然写得如此干净透彻！先看第 16 行的 Linux <code>bwrapProfileArgs</code> 函数：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/sandbox/sandbox-local/src/profiles.ts · L16–L23</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">bwrapProfileArgs</span>(policy: SandboxPolicy): <span class="code-keyword">string</span>[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> args = [<span class="code-string">'--ro-bind'</span>, <span class="code-string">'/'</span>, <span class="code-string">'/'</span>, <span class="code-string">'--dev'</span>, <span class="code-string">'/dev'</span>, <span class="code-string">'--unshare-pid'</span>, <span class="code-string">'--proc'</span>, <span class="code-string">'/proc'</span>, <span class="code-string">'--die-with-parent'</span>]</span>
+<span class="code-line">  <span class="code-keyword">if</span> (policy.mode === <span class="code-string">'workspace-write'</span>) {</span>
+<span class="code-line">    args.<span class="code-function">push</span>(<span class="code-string">'--tmpfs'</span>, <span class="code-string">'/tmp'</span>)</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> root <span class="code-keyword">of</span> <span class="code-function">workspaceWritableRoots</span>(policy)) args.<span class="code-function">push</span>(<span class="code-string">'--bind'</span>, root, root)</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> args</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出 Bubblewrap 规则构造器，接收当次调用的确定策略 <code>policy</code>。</p>
+              <p class="tl">起手五连招：<code>--ro-bind / /</code> 把整块硬盘变成只读视图（工具仍可正常读取编译器和依赖库）；挂载最小安全 <code>/dev</code>；<code>--unshare-pid</code> 隔离进程命名空间（沙盒内连宿主机其他进程都看不见）并配齐新 <code>/proc</code>；<code>--die-with-parent</code> 确保父进程一退内核自动清理沙盒内一切进程！</p>
+              <p class="tl">如果是默认的 <code>read-only</code> 模式，到这里就已经大功告成了——全盘无一处普通目录可写！只有当模式为 <code>workspace-write</code> 时才进入放行分支：</p>
+              <p class="tl"><code>--tmpfs /tmp</code> 挂载一块干净隔离的内存临时盘供编译器写中间产物。</p>
+              <p class="tl">遍历经 <code>workspaceWritableRoots(policy)</code> 严格校验过真实物理路径（解析符号链接并拒绝非法软链目录）的工作区与附加可写目录，逐个用 <code>--bind root root</code> 重新打开读写天窗！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          紧接着往下看同一文件第 53 行的 macOS <code>seatbeltProfileArgs</code>——看它如何用极简的 S-表达式与进程内文件沙盒保持零偏差对齐：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/sandbox/sandbox-local/src/profiles.ts · L53–L60</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">seatbeltProfileArgs</span>(policy: SandboxPolicy): <span class="code-keyword">string</span>[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> forms = [<span class="code-string">'(version 1)'</span>, <span class="code-string">'(allow default)'</span>, <span class="code-string">'(deny file-write*)'</span>, <span class="code-string">`(allow file-write* (literal ${<span class="code-function">sbplString</span>(<span class="code-string">'/dev/null'</span>)}))`</span>]</span>
+<span class="code-line">  <span class="code-keyword">const</span> roots = <span class="code-function">writableRoots</span>(policy)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (roots.length &gt; <span class="code-number">0</span>) {</span>
+<span class="code-line">    forms.<span class="code-function">push</span>(<span class="code-string">`(allow file-write* ${roots.<span class="code-function">map</span>(root =&gt; <span class="code-string">`(subpath ${<span class="code-function">sbplString</span>(root)})`</span>).<span class="code-function">join</span>(<span class="code-string">' '</span>)})`</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> [<span class="code-string">'-p'</span>, forms.<span class="code-function">join</span>(<span class="code-string">' '</span>)]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出 macOS Seatbelt 规则构造器，生成传给系统 <code>sandbox-exec</code> 的参数。</p>
+              <p class="tl">声明 SBPL 规则基础四句：启用版本 1、允许常规读取与进程执行、<strong><code>(deny file-write*)</code> 一票否决全局一切文件写操作（含新建、覆盖、重命名、删除、改属性）</strong>，最后仅单点放行写入 <code>/dev/null</code> 空设备。</p>
+              <p class="tl">调用与内置文件工具沙盒共享的同一个 <code>writableRoots(policy)</code> 辅助函数获取去重且解析过真实路径（例如 macOS 上 <code>/var</code> 软链到 <code>/private/var</code>）的可写根目录列表（<code>read-only</code> 下返回空数组）。</p>
+              <p class="tl">若存在可写目录（即 <code>workspace-write</code> 模式），通过安全转义函数 <code>sbplString</code> 将每个目录拼成 <code>(subpath "...")</code> 子树放行规则，防止路径中包含特殊引号破坏策略语法。</p>
+              <p class="tl">最终返回 <code>['-p', 完整规则文本]</code>，交由外层拼上 <code>'--'</code> 分隔符与目标命令参数数组。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：诚实的边界与按次传参哲学</h2>
+        <p>
+          纵观第 7 章上半场的四个子系统（<code>subprocess</code>、<code>shell</code>、<code>terminal</code>、<code>sandbox</code>），你会看到一条贯穿始终的工程主线：<strong>每一层只做纯粹、诚实、无隐藏状态的一件事</strong>。在沙盒子系统中，这种诚实体现在两个极易被同类开源项目忽视的细节上：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔍</div>
+            <div>
+              <strong>诚实汇报<span class="term" data-definition="执行完整性（SandboxEnforcement）取值为 'full' 或 'partial'：当旧版 Linux 内核 Landlock ABI 或 Windows 低完整性 ACL 无法拦截全部文件副作用（如硬链接别名）时，提供者必须如实标记 'partial'，绝不虚报满分防护。">执行完整性（SandboxEnforcement）</span>与专属<span class="term" data-definition="拒绝方言（Denial Dialect）指不同沙盒内核拦截写入时产生的特定错误短语集合（如 bwrap 产出的 read-only file system 与 Seatbelt 产出的 operation not permitted）；按当前实际选中的后端精准匹配，避免跨平台大杂烩误判。">拒绝方言</span></strong>
+              <p>如果把所有平台的错误词混成一个大正则，Linux 上某个业务脚本自己打印了一句无关提示就可能被误报为沙盒拦截。<code>ConfinedArgv</code> 坚持返回当前选中后端专属的 <code>denialSignatures</code>，并且必须先通过 <code>runnerFailureRules</code> 确认沙盒启动器自身没有崩溃（如 Landlock 启动器专属退出码 125），才做拦截归因。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📦</div>
+            <div>
+              <strong>按次携带策略（Per-Call Policy），告别全局锁竞争</strong>
+              <p><code>ctx.sandbox.confine(argv, policy)</code> 不把模式存在服务自己的成员变量里：主智能体用 <code>read-only</code> 跑查询命令的同一毫秒，另一个经过用户批准的子任务可以用 <code>workspace-write</code> 写构建产物，两次调用互不干扰！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构师火眼金睛：揪出违背「闭锁失败（Fail-Closed）」铁律的高危代码</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">某团队模仿 DSH 写了一个简化版 Linux 沙盒包裹函数，号称「兼容性极好、在任何精简容器里都不报错」。请点击下方埋下灾难性安全漏洞的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="先探测宿主机上的 bwrap 是否可用是合理的步骤，继续往下看探测失败时的处理！">
+              <span class="line-num">1</span>
+              <code>function wrapLinuxSandbox(argv, policy) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="探测函数调用本身没问题，紧盯下一行当 probeBwrap() 返回 false 时的动作！">
+              <span class="line-num">2</span>
+              <code>  if (!probeBwrap()) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓获高危漏洞！当用户明确要求在 read-only 或 workspace-write 受限模式下运行命令，而宿主机缺少可用沙盒后端时，静默返回原始未包裹的 argv 就等于偷偷撤掉了防爆玻璃让危险命令在宿主机上裸奔！真实源码 LocalSandboxProvider.selectRunner 严格遵守 Fail-Closed 铁律，无可用后端时立即抛出 SandboxUnavailableError 拒绝执行。">
+              <span class="line-num">3</span>
+              <code>    return { argv: [...argv], enforcement: 'partial' }</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="正常包裹 bwrap 参数并返回 full 完整性是正确的，问题出在第 3 行的失败回退分支！">
+              <span class="line-num">4</span>
+              <code>  }</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行是正常的沙盒包裹返回，往上看第 3 行探测失败时干了什么！">
+              <span class="line-num">5</span>
+              <code>  return { argv: ['bwrap', ...bwrapProfileArgs(policy), '--', ...argv], enforcement: 'full' }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p042">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="仔细体会『启动器故障』与『沙盒策略拦截』的天壤之别：启动器故障意味着连沙盒环境都没建起来，用户的业务命令一行都没跑；策略拦截则意味着沙盒工作正常，业务命令跑到了越界写盘那一步被内核成功拦下。先验 runnerFailureRules 才能给模型和用户提供完全真实的诊断事实！"
+               data-explanation-wrong="设想一下：如果沙盒启动器因为系统配置缺失直接报错退出了（业务脚本压根没跑），却被误判成『你的业务脚本试图越界写文件被拒』，大模型就会去拼命修改无辜的业务脚本，陷入死胡同！因此必须优先识别 runnerFailureRules。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 故障归因顺序</span>
+              <p>在阅读 <code>ConfinedArgv</code> 接口源码时，你注意到它同时携带了 <code>runnerFailureRules</code>（启动器故障规则）和 <code>denialSignatures</code>（内核拒绝特征词），且注释强调消费端必须先检查前者再检查后者。</p>
+            </div>
+            <h3 class="quiz-question">为什么必须严格遵守「先验启动器故障，后验拒绝特征词」的判别顺序？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为启动器故障代表沙盒自身未能建起、目标命令压根没有运行；而命中拒绝特征词代表沙盒正常工作并成功拦截了运行中命令的越界文件操作，两者的修复方向截然不同</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>单纯为了按字母表顺序排列属性名</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>一旦检测到启动器故障，系统就会自动帮用户静默切换成无沙盒模式重跑一遍</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="macOS 上 /tmp 和 /var 实际上是指向 /private/tmp 和 /private/var 的符号链接，而内核 Seatbelt 匹配的是底层解析后的真实物理路径；同时共享同一个 writableRoots(policy) 函数确保了进程级 Seatbelt 沙盒与内置文件读写工具沙盒的放行边界分毫不差！"
+               data-explanation-wrong="回看 profiles.ts 中 seatbeltProfileArgs 的注释：共享 writableRoots(policy) 一方面会自动对路径做 canonicalPath 规范化（消除 macOS 符号链接目录导致的内核拒写坑），另一方面从根源上防止了 bash 沙盒和文件工具沙盒出现两套不一致的白名单。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 跨工具边界一致性</span>
+              <p>在 macOS 上，系统临时目录或部分开发目录带有多层符号链接（例如 <code>/var/folders/...</code> 实际指向 <code>/private/var/folders/...</code>）。<code>seatbeltProfileArgs</code> 没有自己手拼工作区字符串，特意调用了 <code>dsh-sandbox</code> 导出的共享函数 <code>writableRoots(policy)</code>。</p>
+            </div>
+            <h3 class="quiz-question">这一共享设计同时解决了哪两个关键工程痛点？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>让只读模式也能偷偷往工作区根目录写文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>统一完成物理路径规范化与非法软链校验（避免内核因符号链接路径不匹配而误拦合法写入），并确保进程级 Seatbelt 沙盒与进程内文件工具护栏（<code>dsh-fs-sandbox</code>）的可写边界永远保持零偏差同步</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动扫描用户整块硬盘上的所有 Git 仓库并全部开放写入权限</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p042')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p042')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 042 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p041.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 041 讲</span>
+        <span class="tb-pager-title">持久伪终端 terminal：跨轮次保留现场的交互式 PTY 是如何管理的？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p043.html">
+        <span class="tb-pager-dir">下一讲 · 第 043 讲 →</span>
+        <span class="tb-pager-title">乾坤大挪移 ssh：换一套 Provider 让全套工具瞬移到远程服务器</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 7 章 · 第 042 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

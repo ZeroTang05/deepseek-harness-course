@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 007 讲：按下回车的那一毫秒：从用户输入到收件箱认领的数据起点 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p007" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 007 讲 · 按下回车的那一毫秒：从用户输入到收件箱认领的数据起点</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 2 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent/src</span>
+        </div>
+        <span class="module-number">007</span>
+        <h1 class="module-title">按下回车的那一毫秒：从用户输入到收件箱认领的数据起点</h1>
+        <p class="module-subtitle">看清消息排队、唤醒信号与 turn/start 开启，理解为什么并发发消息也绝不会乱序丢包</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>银行叫号大厅的取号票箱与窗口认领屏</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：银行叫号大厅的取号票箱与窗口认领屏</h2>
+        <p>
+          当你对着聊天框连续敲下两句指令并按下回车时，智能体正在后台忙着读文件、跑测试。如果新发出的话直接硬塞进正在飞驰的网络请求里，上下文顺序瞬间就会错乱崩盘。
+        </p>
+        <p>
+          DeepSeek Harness 在用户输入与主循环之间修了一座秩序井然的「银行叫号大厅」：你按回车拿到的是一张落盘存档的排队号票，投进<span class="term" data-definition="收件箱（Inbox）是智能体托管待处理消息的持久化双队列缓冲区，所有入队、插队、认领与撤回动作都通过会话事件严格记录。">收件箱（Inbox）</span>；只有当柜台窗口空闲或走到安全间隙时，业务员才会按规矩叫号<span class="term" data-definition="认领（Claim）指主循环在准备开启新一步推理前，从收件箱队列中原子性地取走本步应处理的消息批次，并对外广播认领通知。">认领（Claim）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎫</div>
+            <h4 class="pattern-title">普通追问号票（followup）</h4>
+            <p class="pattern-desc">投入 <code>next-turn</code>（下一回合队列）并拉响<span class="term" data-definition="唤醒信号（Wakeup）用于通知处于空闲（idle）状态的驱动器启动主循环；若驱动器已在运行，新票据会安静排队等待后续边界。">唤醒信号（Wakeup）</span>。每张普通号票独占一个完整的独立<span class="term" data-definition="回合（Turn）指智能体围绕一次用户任务发起的完整工作周期，以 turn/start 事件开启，包含零到多个推理步，最终以 turn/end 收尾。">回合（Turn）</span>，绝不和别人的业务混办。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚡</div>
+            <h4 class="pattern-title">加急纠偏纸条（steer）</h4>
+            <p class="pattern-desc">投入 <code>next-step</code>（下一步队列）并同样具备唤醒能力。如果智能体正在干活，它干完手头这一<span class="term" data-definition="步（Step）指回合内部的一次「大模型请求 + 工具执行」往返单元；一个长任务回合通常由多个连续的步串联而成。">步（Step）</span>就会立刻抬头读这张纸条，及时调整方向。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📎</div>
+            <h4 class="pattern-title">静默背景便签（inject）</h4>
+            <p class="pattern-desc">同样放入 <code>next-step</code> 队列，但保持静默不按呼叫铃。智能体空闲时它安静躺着，等下次真正有人发起对话时再顺道一起带进上下文。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🏦</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么「先开窗、后叫号」是防丢包的关键？</strong>
+            <p>主循环被唤醒后，第一步先在账本上写下 <code>turn/start</code> 正式开张，第二步才从收件箱领票；万一领完票还没来得及发给模型就遭遇中断，系统能凭账本上的认领记录把号票原封不动退回队列头部。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：跟拍按下回车后的第一毫秒</h2>
+        <p>
+          从你在界面敲下回车调用 <code>agent.followup(message)</code>，到这条消息真正准备进入大模型上下文，中间依次穿过收件箱落盘、驱动器唤醒、回合开启与窗口领票四个精密节点。
+        </p>
+        <p>
+          点击下方分步动画的「下一步」，观察号票是如何在不乱序、不丢包的前提下完成交接的：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p007-user","label":"1. 用户按下回车调用 agent.followup(msg)，携带唯一 MessageId 准备入队"},
+          {"highlight":"flow-p007-inbox","label":"2. 收件箱向会话日志追加 agent/inbox/spliced 事件，消息稳稳落入 next-turn 队列并广播 inserted","packet":true,"from":"p007-user","to":"p007-inbox"},
+          {"highlight":"flow-p007-driver","label":"3. wakeup=true 唤醒空闲驱动器，状态切换为 running 并对外发出 agent/status 信号","packet":true,"from":"p007-inbox","to":"p007-driver"},
+          {"highlight":"flow-p007-session","label":"4. 驱动器先向 Session 账本追加 turn/start 事件，正式开启第 N 回合边界","packet":true,"from":"p007-driver","to":"p007-session"},
+          {"highlight":"flow-p007-inbox","label":"5. 驱动器调用 inbox.claim(\"next-turn\", turn)，一次性领走全部 next-step 纸条与队首 1 张 next-turn 号票","packet":true,"from":"p007-driver","to":"p007-inbox"},
+          {"highlight":"flow-p007-prestep","label":"6. 领出的消息批次送入 preStep 准备室，等待披挂系统提示词与工具清单！","packet":true,"from":"p007-inbox","to":"p007-prestep"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p007-user">
+              <div class="flow-actor-icon">⌨️</div>
+              <span>用户回车<br>(followup)</span>
+            </div>
+            <div class="flow-actor" id="flow-p007-inbox">
+              <div class="flow-actor-icon">📥</div>
+              <span>双队列收件箱<br>(ReactLoopInbox)</span>
+            </div>
+            <div class="flow-actor" id="flow-p007-driver">
+              <div class="flow-actor-icon">🚦</div>
+              <span>循环驱动器<br>(wakeDriver)</span>
+            </div>
+            <div class="flow-actor" id="flow-p007-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>会话事件账本<br>(turn/start)</span>
+            </div>
+            <div class="flow-actor" id="flow-p007-prestep">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>步前准备室<br>(preStep)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍号票从入箱到窗口认领的完整轨迹</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          收件箱内部并非简单的内存数组，它是由<span class="term" data-definition="事件投影（Session Projection）指通过对会话日志中的历史事件按顺序折叠计算（fold），实时还原出当前业务状态的只读视图机制。">事件投影（Session Projection）</span>实时折叠出来的状态机。点击下方架构图中的各个模块，查看它们各自的职责边界：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">InboxProjectionState（收件箱持久化投影状态）</div>
+            <div class="arch-component" data-desc="queues['next-turn']：存放普通追问（followup）。每次开启新回合时，窗口只从队首认领 1 条消息，其余追问严格排队等候后续回合。">
+              <span class="arch-icon">🎟️</span>
+              <strong>next-turn 队列</strong>
+            </div>
+            <div class="arch-component" data-desc="queues['next-step']：存放中途纠偏（steer）与插件背景注入（inject）。每到步边界认领时，会一次性清空并带走该队列里的全部消息。">
+              <span class="arch-icon">⚡</span>
+              <strong>next-step 队列</strong>
+            </div>
+            <div class="arch-component" data-desc="claim.pending：窗口认领屏暂存区！消息从队列移出后先记入 pending，等真正写下 step/start 进入推理步后才清空；若半路中断可据此安全退票。">
+              <span class="arch-icon">🖥️</span>
+              <strong>claim.pending 认领暂存</strong>
+            </div>
+            <div class="arch-component" data-desc="wakeDriver 闸门：检查当前相位（idle / maintenance / running）。空闲时立即点火发车；维护或取消收敛期则挂起 wakeRequested 锁存位，绝不并发启动两个主循环。">
+              <span class="arch-icon">🔐</span>
+              <strong>单实例唤醒闸门</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意组件，查看它在高并发发消息时如何守住秩序</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：三行预设别名与七行原子认领</h2>
+        <p>
+          打开 <code>packages/core/agent-loop/src/agent.ts</code>，你会发现对外暴露的三个高频投递方法 <code>followup</code>、<code>steer</code>、<code>inject</code>，底层全部收敛到同一个 <code>send(message, target, wakeup)</code> 入口：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L176–L186</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">followup</span>(<span class="code-property">input</span>: UserMessage): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">send</span>(input, <span class="code-string">'next-turn'</span>, <span class="code-keyword">true</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-function">steer</span>(<span class="code-property">input</span>: UserMessage): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">send</span>(input, <span class="code-string">'next-step'</span>, <span class="code-keyword">true</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-function">inject</span>(<span class="code-property">input</span>: UserMessage): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">send</span>(input, <span class="code-string">'next-step'</span>, <span class="code-keyword">false</span>)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>followup</code>：日常聊天追问入口，接收带唯一身份的 <code>UserMessage</code>。</p>
+              <p class="tl">路由至 <code>'next-turn'</code> 队列，并将 <code>wakeup</code> 设为 <code>true</code>（若主循环空闲则立即唤醒开跑）。</p>
+              <p class="tl">方法结束——没有任何多余分支，语义干净透明。</p>
+              <p class="tl"><code>steer</code>：运行中途紧急插话纠偏入口。</p>
+              <p class="tl">路由至更近的 <code>'next-step'</code> 边界，同样传 <code>true</code>（空闲时直接开新回合，运行时在下一步开头插队生效）。</p>
+              <p class="tl"><code>inject</code>：供外围插件挂载环境通知或补充上下文使用。</p>
+              <p class="tl">放入 <code>'next-step'</code> 队列，但 <code>wakeup</code> 传 <code>false</code>——绝不因为后台多了一条提示就擅自唤醒模型烧钱。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开同目录下的 <code>inbox.ts</code>，精读 <code>ReactLoopInbox.claim</code> 方法——短短 7 行代码定下了整个运行底座雷打不动的「窗口叫号规矩」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/inbox.ts · L201–L207</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">claim</span>(<span class="code-property">target</span>: InboxTarget, <span class="code-property">turn</span>: <span class="code-keyword">number</span>): UserMessage[] {</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">claimDiscarded</span> = <span class="code-keyword">false</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> claimed = <span class="code-keyword">this</span>.<span class="code-function">mutate</span>(<span class="code-string">'next-step'</span>, <span class="code-number">0</span>, <span class="code-keyword">this</span>.<span class="code-property">nextStep</span>.<span class="code-property">length</span>, [], <span class="code-keyword">false</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (target === <span class="code-string">'next-turn'</span>) claimed.<span class="code-function">push</span>(...<span class="code-keyword">this</span>.<span class="code-function">mutate</span>(<span class="code-string">'next-turn'</span>, <span class="code-number">0</span>, <span class="code-number">1</span>, [], <span class="code-keyword">false</span>))</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> message <span class="code-keyword">of</span> claimed) <span class="code-keyword">this</span>.<span class="code-property">dispatch</span>.<span class="code-function">emit</span>(<span class="code-string">'agent/inbox/claimed'</span>, { message, turn })</span>
+<span class="code-line">    <span class="code-keyword">return</span> claimed</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>claim</code> 接收本次认领的目标边界 <code>target</code> 与当前所属回合号 <code>turn</code>。</p>
+              <p class="tl">重置 <code>claimDiscarded</code> 标记，确保万一本步未开启就中断时允许安全退票。</p>
+              <p class="tl">先清空并取出 <code>'next-step'</code> 中的全部待办消息（第 5 个参数 <code>false</code> 表示这是正常认领，记入 <code>claim.pending</code>）。</p>
+              <p class="tl">如果当前是新回合的第一步（<code>target === 'next-turn'</code>），再从 <code>'next-turn'</code> 队首精确取出 <code>1</code> 条主消息拼在后面！</p>
+              <p class="tl">逐条触发 <code>agent/inbox/claimed</code> 实时事件，前端聊天框看到它就知道「这条排队消息已经被主循环接单了」。</p>
+              <p class="tl">返回拼装好的本步待检消息数组，正式移交 <code>preStep</code> 准备环节。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：用持久化队列消灭并发竞态</h2>
+        <p>
+          很多简易智能体框架把用户消息直接塞进内存变量，一旦用户在模型执行耗时命令期间连发三条补充需求，或者刷新了浏览器页面，排队的输入就会彻底蒸发或乱成一锅粥。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>单驱动器串行消费（Single-Driver Drain）</strong>
+              <p>无论外界一秒内调用多少次 <code>followup</code>，<code>wakeDriver</code> 保证同一个智能体同一时刻最多只有一个运行中的驱动循环，从根源上杜绝两个请求同时篡改会话上下文。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔄</div>
+            <div>
+              <strong>排队状态可跨重启恢复（Durable Splices）</strong>
+              <p>每次入队和认领都会写入 <code>agent/inbox/spliced</code> 会话事件；进程意外退出再恢复时，未认领的排队消息依然完好无损地躺在收件箱里。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">日常使用与架构设计启发</strong>
+            <p>当智能体正在跑测试而你想顺手交代「做完这个顺便把文档也更新了」，用普通发送（<code>followup</code>）让它排在下一回合；当你发现它找错了目录想立刻喊停改道，用加急纠偏（<code>steer</code>）让它在当前工具一步跑完时马上转向！</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p007">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-3)">🧩 动手匹配：把三种消息投递方式放到正确的工程场景中</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">将下方的彩色方法胶囊拖入（或点击放置到）对应的业务需求虚线框中，再点击「核对匹配」：</p>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="followup">agent.followup(msg)</div>
+            <div class="dnd-chip" draggable="true" data-answer="steer">agent.steer(msg)</div>
+            <div class="dnd-chip" draggable="true" data-answer="inject">agent.inject(msg)</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="inject">
+              <div class="dnd-zone-label">场景 A：代码编辑器监听到用户刚刚切换了 Git 分支，希望下次对话时模型能知晓最新分支名，但现在绝不要打扰或唤醒空闲的智能体。</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="steer">
+              <div class="dnd-zone-label">场景 B：智能体正在第 1 步调用搜索工具排查问题，你一眼看出它在查旧版目录，希望它这一步工具返回后立刻改去查 src/v2 目录。</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="followup">
+              <div class="dnd-zone-label">场景 C：智能体正在全力修复登录页样式，你先把第二个独立任务「帮我给注册接口补单元测试」挂上号，等当前回合彻底完工后再独立开启新回合处理。</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4)">
+            <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p007')">核对匹配</button>
+            <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p007')">重置拖拽</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p007">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="回顾 inbox.claim('next-turn', turn) 的源码：开启新回合的第一步会先清空取出全部 next-step 消息，再从 next-turn 队首精确取出 1 条消息（deleteCount 为 1），因此背景便签 X 与第一条追问 M1 进入第 1 回合，M2 留在队列等待第 2 回合。"
+               data-explanation-wrong="再看一眼 inbox.ts 中 claim 方法的第 4 行：this.mutate('next-turn', 0, 1, [], false) 每次只取 1 条 next-turn 消息，同时第 3 行会把当前积压在 next-step 里的背景消息 X 一并带出。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 队列认领顺序推演</span>
+              <p>智能体处于空闲（<code>idle</code>）状态时，某个后台监控插件先调用 <code>inject(X)</code> 塞入了一条环境提醒，紧接着你连续快速发送了两条普通追问 <code>followup(M1)</code> 和 <code>followup(M2)</code>。</p>
+            </div>
+            <h3 class="quiz-question">第 1 个回合（Turn 1）开启并执行第一次 <code>inbox.claim('next-turn', 1)</code> 时，认领出来的消息数组里包含什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只包含 <code>[M1, M2]</code>，因为普通追问优先级最高且会一次性合并打包</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>按顺序包含 <code>[X, M1]</code>，而 <code>M2</code> 继续留在 <code>next-turn</code> 队列中等待第 2 个独立回合</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只包含 <code>[X]</code>，因为在空闲期间调用 <code>inject</code> 已经提前单独跑完了一个回合</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="认领动作把消息放进了投影的 claim.pending 暂存区，直到 step/start 事件落盘才算真正进入推理步；若在 preStep 异步阶段发生异常或非清空式中断，turn() 的收尾逻辑会调用 inbox.returnClaims() 把未开步的消息退回 next-turn 队首。"
+               data-explanation-wrong="思考一下银行窗口认领屏的作用：inboxProjectionDefinition 在收到删除型 splice 时会把消息暂存进 claim.pending，并在 step/start 时才核销；若还未走到 step/start 就意外报错退出，returnClaims() 会将这批消息退回队首防止丢失。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 异常边界防丢包排障</span>
+              <p>主循环刚刚写完 <code>turn/start</code> 并调用 <code>inbox.claim</code> 领出了你的提问，但在接下来的异步 <code>preStep</code> 准备阶段（尚未写入 <code>step/start</code>），某个自定义前置钩子突然抛出了未捕获异常导致本回合报错终止。</p>
+            </div>
+            <h3 class="quiz-question">此时你刚刚被领走的那条提问会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为已经从队列移除，这条消息彻底消失，用户只能重新手打一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>系统会跳过报错直接强行把残缺请求发给远端大模型</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在写入 <code>turn/end</code> 结算前，<code>inbox.returnClaims()</code> 会依据 <code>claim.pending</code> 记录把该消息安全退回 <code>next-turn</code> 队列头部</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p007')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p007')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 007 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p006.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 006 讲</span>
+        <span class="tb-pager-title">积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p008.html">
+        <span class="tb-pager-dir">下一讲 · 第 008 讲 →</span>
+        <span class="tb-pager-title">上场前的全身披挂：系统提示词与工具清单的动态组装</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 2 章 · 第 007 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

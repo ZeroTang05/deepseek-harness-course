@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 093 讲：哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p093" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 093 讲 · 哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 16 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/cordis-primer.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+        </div>
+        <span class="module-number">093</span>
+        <h1 class="module-title">哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？</h1>
+        <p class="module-subtitle">剖析传统面向对象框架越演进核心越臃肿的宿命，看对称插件树如何让第 100 个功能像第 1 个一样干净</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>用标准集装箱码头替代焊死为一体的巨型特种货轮</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：用标准集装箱码头替代焊死为一体的巨型特种货轮</h2>
+        <p>
+          很多软件项目刚起步时清爽利落，可每多加十个新需求，核心主文件就膨胀一圈。开发者习惯建一个包揽全局调度的<span class="term" data-definition="上帝类（God Class）指软件中体积失控、掌握过多全局状态与业务分支的巨型中心类；任何新需求都要去修改它，最终变成全团队合并代码冲突的重灾区。">上帝类（God Class）</span>，再让新功能一层层继承它，不出半年整艘船就被焊死成了改一行崩一片的巨型特种货轮。
+        </p>
+        <p>
+          DeepSeek Harness 从第一行代码起就换了一套造船法则：建造一座<strong>标准集装箱码头</strong>。底层框架 Cordis 只提供带标准锁扣的码头甲板——即共享的<span class="term" data-definition="上下文容器（Context，源码中常写作 ctx）是 Cordis 插件树的共享服务底座，所有插件都在这个容器上按名字注册服务、监听事件或挂载可自动清理的资源。">上下文容器（Context）</span>，大语言模型适配器、工具注册表、会话账本乃至智能体主循环自己，全都是尺寸统一的独立集装箱。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🚢</div>
+            <h4 class="pattern-title">零特权核心（No Privileged Core）</h4>
+            <p class="pattern-desc">系统里不存在任何享受特殊后门的「皇室代码」。主循环 <code>dsh-agent-loop</code> 与第 100 个外围小插件站在完全平级的甲板上，遵循同一套挂载规矩。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔗</div>
+            <h4 class="pattern-title">按锁扣寻址（Service Injection）</h4>
+            <p class="pattern-desc">插件之间绝不硬编码导入对方的具体实现类，统一通过<span class="term" data-definition="依赖注入（Dependency Injection，在 Cordis 中通过 static inject 数组声明）指插件只声明自己需要哪个服务槽位（如 'llm' 或 'tools'），待对应服务就绪后由框架自动注入运行。">依赖注入（inject）</span>认领 <code>ctx.llm</code>、<code>ctx.tools</code> 等标准槽位。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">♻️</div>
+            <h4 class="pattern-title">吊走即净空（Reversible Effects）</h4>
+            <p class="pattern-desc">每一次工具注册、提示词注入与事件监听都封装为<span class="term" data-definition="可逆副作用（Reversible Effect，通过 ctx.effect() 注册）指每一次向系统挂载功能时同步返回清理函数；当插件热重载或卸载时，框架按逆序自动撤回所有痕迹，杜绝内存泄漏与幽灵监听。">可逆副作用（ctx.effect）</span>，集装箱一吊走，甲板瞬间恢复原状。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">第一性原理洞察：为什么可替换性高于继承？</strong>
+            <p>继承会把子类死死绑在父类的内部实现细节上；而<span class="term" data-definition="对称插件架构（Symmetric Plugin Architecture）指核心底座能力与外围扩展能力使用完全一致的插件协议装载，任意一层都能在配置文件中被平级替换。">对称插件架构</span>把「修改核心代码」变成了「在配置表里换掉一只集装箱」，让第 100 个功能像第 1 个功能一样干净独立。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流与架构追踪：连主循环自己都是一只可插拔集装箱</h2>
+        <p>
+          口说无凭，我们来拆解智能体最核心的发动机——主循环 <code>AgentLoop</code> 在启动时是如何上船工作的。先点击下方码头甲板上的各个集装箱，观察它们各自占用的 <code>ctx</code> 槽位：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">Cordis Shared Context（标准集装箱码头甲板 · 平级挂载区）</div>
+            <div class="arch-component active" data-desc="ctx.sessions（dsh-session）：管理只追加写入的 SessionEvent 事件账本与内存会话仓，不依赖任何具体模型或循环实现。">
+              <span class="arch-icon">📒</span>
+              <strong>ctx.sessions</strong>
+              <small>会话账本箱</small>
+            </div>
+            <div class="arch-component" data-desc="ctx.llm（dsh-llm）：提供统一的消息流词汇表与模型适配器注册槽，挂载 DeepSeek 或其他供应商插件即可发车。">
+              <span class="arch-icon">🧠</span>
+              <strong>ctx.llm</strong>
+              <small>模型适配箱</small>
+            </div>
+            <div class="arch-component" data-desc="ctx.tools（dsh-tools）：托管按作用域隔离的工具注册表与统一安全执行管线。">
+              <span class="arch-icon">🛠️</span>
+              <strong>ctx.tools</strong>
+              <small>工具管线箱</small>
+            </div>
+            <div class="arch-component" data-desc="ctx.agents（dsh-agent）：只定义活体 Agent 接口、在线花名册与 agent/* 事件，本身留出空的 Factory 驱动槽等待实现者认领。">
+              <span class="arch-icon">🪪</span>
+              <strong>ctx.agents</strong>
+              <small>智能体契约箱</small>
+            </div>
+            <div class="arch-component" data-desc="ctx.agentLoop（dsh-agent-loop）：默认主循环驱动器！它像普通插件一样等待前四个箱子就位，然后调用 ctx.agents.setFactory(this) 挂入驱动槽；你在配置里换掉它，外围 UI 与工具毫无感知。">
+              <span class="arch-icon">⚙️</span>
+              <strong>ctx.agentLoop</strong>
+              <small>默认循环驱动箱</small>
+            </div>
+            <div class="arch-component" data-desc="你的第 100 个业务插件：并排挂载在同一个甲板上，监听 agent/* 或注册工具，零侵入扩展整套智能体行为。">
+              <span class="arch-icon">📦</span>
+              <strong>Custom Plugin</strong>
+              <small>任意扩展业务箱</small>
+            </div>
+          </div>
+          <div class="arch-description">ctx.sessions（dsh-session）：管理只追加写入的 SessionEvent 事件账本与内存会话仓，不依赖任何具体模型或循环实现。</div>
+        </div>
+
+        <p>
+          再点击下方「下一步」，跟拍配置文件如何用<span class="term" data-definition="配置补丁层（Patch Overlay，如 cordis.patch.yml）指按行 ID 覆盖参数或插入新插件行的声明式配置层，无需改动源码即可重组运行树。">配置补丁层（Patch Overlay）</span>无损替换核心组件：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p093-boot","label":"1. dsh 启动器读取 Profile（如 web 或 headless），从空列表开始按顺序叠放 Bundle 配置层"},
+          {"highlight":"flow-p093-ctx","label":"2. 基础服务箱（sessions、llm、tools、agents）依次挂载到 Context 甲板，点亮各自的服务键","packet":true,"from":"p093-boot","to":"p093-ctx"},
+          {"highlight":"flow-p093-loop","label":"3. AgentLoop 检查 static inject 依赖全部就绪，通过 ctx.effect 向 ctx.agents 注册自己为默认工厂","packet":true,"from":"p093-ctx","to":"p093-loop"},
+          {"highlight":"flow-p093-patch","label":"4. 开发者传入 --patch 自定义补丁文件，按行 ID 精准指向需要替换或调参的插件槽位","packet":true,"from":"p093-boot","to":"p093-patch"},
+          {"highlight":"flow-p093-loop","label":"5. 原插件的 ctx.effect 自动逆序卸载干净，新插件无缝接管同一槽位，其余 99 个插件一行代码不动！","packet":true,"from":"p093-patch","to":"p093-loop"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p093-boot">
+              <div class="flow-actor-icon">🚀</div>
+              <span>Profile 启动器<br>(app-boot)</span>
+            </div>
+            <div class="flow-actor" id="flow-p093-ctx">
+              <div class="flow-actor-icon">⚓</div>
+              <span>共享码头容器<br>(Cordis Context)</span>
+            </div>
+            <div class="flow-actor" id="flow-p093-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>循环驱动槽位<br>(AgentFactory)</span>
+            </div>
+            <div class="flow-actor" id="flow-p093-patch">
+              <div class="flow-actor-icon">🩹</div>
+              <span>声明式补丁层<br>(cordis.patch.yml)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察对称插件树的装载与无损热替换</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：亲眼验证「主循环也没有特权」</h2>
+        <p>
+          我们先打开架构总纲 <code>docs/architecture.md</code> 的开篇宣言，看看 DeepSeek Harness 对全插件对称性的明文规定：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/architecture.md · L7–L11</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">## Cordis</span>
+<span class="code-line"></span>
+<span class="code-line">[Cordis](cordis-primer.md) is the framework under dsh: plugins contribute services, typed events, and reversible effects to a shared context. Every part of the product is a plugin, including the model adapter, the tool registry, the session log, and the agent loop itself, so each is replaceable from configuration.</span>
+<span class="code-line"></span>
+<span class="code-line">There is no privileged core to patch: you extend dsh by mounting a plugin beside the others, and registrations are effects that unwind when their plugin unloads.</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">架构总纲第一章直接点明底层基石：Cordis 插件框架。</p>
+              <p class="tl">全系统的交互只靠三样法宝：向共享容器贡献服务、派发带类型的事件、登记可逆的副作用。</p>
+              <p class="tl">产品的每一个部件都是插件——连模型适配器、工具表、会话日志乃至<strong>智能体主循环自己</strong>都不例外，因此每一块都能直接从配置文件里替换掉。</p>
+              <p class="tl">全书最硬核的一句判词：<strong>不存在需要打补丁魔改的特权核心</strong>；扩展系统只需在旁边并排挂一个新插件，插件卸载时所有注册自动回滚干净。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          这段宣言在代码里兑现了吗？打开 <code>packages/core/agent-loop/src/index.ts</code>，看主循环服务初始化时的真实源码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L327–L336</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">protected async</span> [Service.<span class="code-property">init</span>](): <span class="code-function">Promise</span>&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> ctx = <span class="code-keyword">this</span>.runtime.ctx</span>
+<span class="code-line">    <span class="code-keyword">const</span> ownership = <span class="code-keyword">this</span>.ownership</span>
+<span class="code-line">    <span class="code-comment">// Agent projections remain readable until teardown finishes.</span></span>
+<span class="code-line">    ctx.<span class="code-function">effect</span>(() =&gt; () =&gt; ownership.<span class="code-function">dispose</span>(), <span class="code-string">'agentLoop.transactions()'</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.modelProjectionHandle = <span class="code-keyword">await</span> ctx.sessionProjections.<span class="code-function">register</span>(modelSelectionProjectionDefinition)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.inboxProjectionHandle = <span class="code-keyword">await</span> ctx.sessionProjections.<span class="code-function">register</span>(inboxProjectionDefinition)</span>
+<span class="code-line">    ctx.<span class="code-function">effect</span>(() =&gt; ctx.agents.<span class="code-function">setFactory</span>(<span class="code-keyword">this</span>), <span class="code-string">'agentLoop.setFactory()'</span>)</span>
+<span class="code-line">    ctx.systemPrompt.<span class="code-function">variable</span>(<span class="code-string">'provider'</span>, context =&gt; context.modelSelection?.provider ?? context.agent?.options.provider)</span>
+<span class="code-line">    ctx.systemPrompt.<span class="code-function">variable</span>(<span class="code-string">'model'</span>, context =&gt; context.modelSelection?.model ?? context.agent?.options.model)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">Cordis 标准生命周期钩子 <code>[Service.init]()</code>：当 <code>inject</code> 声明的六大依赖服务全部就位后才会执行。</p>
+              <p class="tl">取出当前插件持有的上下文引用 <code>ctx</code> 与生命周期所有权追踪器 <code>ownership</code>。</p>
+              <p class="tl">第一条 <code>ctx.effect</code>：预先埋好卸载时的收尾动作，确保所有运行中的子任务安全停机后才释放投影状态。</p>
+              <p class="tl">向 <code>ctx.sessionProjections</code> 注册模型选择与收件箱两个状态折叠单元——用的也是公开服务接口。</p>
+              <p class="tl">核心亮点：用 <code>ctx.effect(() =&gt; ctx.agents.setFactory(this))</code> 把自己注册进 <code>ctx.agents</code> 的工厂插槽；一旦卸载，该插槽自动归还！</p>
+              <p class="tl">最后向 <code>ctx.systemPrompt</code> 贡献 <code>provider</code> 与 <code>model</code> 两个模板变量，全程零硬编码耦合、零内部私有后门。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：如何守住架构的「反腐败防线」？</h2>
+        <p>
+          对称插件架构最大的工程价值在于<strong>隔离变化爆炸半径</strong>。当业务演进到第 3 年，团队想实验一种全新的多步规划循环，或者为某个企业客户定制专属审批拦截，老代码一行都不用改。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧱</div>
+            <div>
+              <strong>业务能力自我拥有（A Business Capability Owns Itself）</strong>
+              <p>中心管理器只负责保管注册表结构与卸载生命周期，绝不允许在中心层写 <code>if (pluginName === 'xxx')</code> 的特判分支；谁的业务谁自己在 <code>apply(ctx)</code> 里挂载。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🚫</div>
+            <div>
+              <strong>严禁翻墙偷读根容器（Never Read Cordis Root Context）</strong>
+              <p>插件必须通过自己的 <code>ctx</code> 和 <code>inject</code> 获取服务；偷读 <code>ctx[Context.root]</code> 会绕过依赖等待、作用域隔离与自动卸载清理，仓库设有 <code>verify-cordis-root</code> 门禁直接拦截。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 架构师火眼金睛：点击下方违背「对称无特权与可逆挂载」原则的腐败代码行</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="声明 inject 等待依赖服务就绪是标准的 Cordis 对称协作写法，继续往下看！">
+              <span class="line-num">1</span>
+              <code>export const inject = ['tools', 'agents']</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="标准插件入口函数签名完全合规，问题藏在内部挂载方式里。">
+              <span class="line-num">2</span>
+              <code>export function apply(ctx: Context) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="通过当前插件自身的 ctx.on 注册监听会自动绑定生命周期，卸载时自动清理，没有问题。">
+              <span class="line-num">3</span>
+              <code>  ctx.on('agent/turn-stopping', ({ agent }) =&gt; auditTurn(agent))</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="偷读 ctx[Context.root] 翻越了插件自身的作用域隔离墙！这不仅跳过了 inject 依赖就绪检查，更致命的是挂载在 root 上的监听器在当前插件热重载或卸载时永远不会被自动清除，造成幽灵回调泄漏。">
+              <span class="line-num">4</span>
+              <code>  ctx[Context.root].on('session/event', (ev) =&gt; syncGlobalCache(ev))</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合花括号本身没有问题，看看第 4 行是在哪个对象上挂载事件的？">
+              <span class="line-num">5</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p093">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="遵循全插件对称架构与扩展点原则，新需求应作为独立插件并排挂载，监听 agent/* 或 tools/* 事件并用 ctx.effect 管理生命周期；既保持主循环纯净，又能随时通过配置开关启停。"
+               data-explanation-wrong="直接往 dsh-agent-loop 源码里塞业务专属判断，会让主循环迅速腐化为什么都管的「上帝类」，而且其他不需要该统计的运行形态（如 sdk-minimal）也会被迫背上冗余逻辑。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 新需求落点决策</span>
+              <p>产品经理希望新增一项「单轮对话耗时超过 3 分钟自动向企业飞书群发送提醒」的功能。团队里有位新手提议直接打开 <code>packages/core/agent-loop/src/agent.ts</code>，在主循环结束处加一段飞书 HTTP 请求代码。</p>
+            </div>
+            <h3 class="quiz-question">按照 DSH 第一性原理，你应该如何指导他重构设计方案？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>写一个子类继承 <code>AgentLoop</code> 并重写整个 <code>runTurn</code> 方法</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>新建独立的通知插件并排挂载，通过 <code>ctx.on</code> 订阅 <code>agent/*</code> 或 <code>session/event</code> 生命周期事件，在配置层按需启用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把飞书请求塞进底层 <code>dsh-session</code> 日志写入函数里顺便触发</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="在对称插件树中，UI、钩子与工具插件只依赖抽象契约包 dsh-agent（ctx.agents）；而 dsh-agent-loop 只是实现了 AgentFactory 的一个具体插件，通过 ctx.effect 注册工厂句柄，因此替换循环驱动器不会波及任何上层消费者。"
+               data-explanation-wrong="回顾刚才精读的源码：dsh-agent-loop 内部是通过 ctx.effect(() => ctx.agents.setFactory(this)) 向抽象契约层注册自己的，上层插件全部面向 dsh-agent 编程，彼此完全解耦。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 核心可替换性验证</span>
+              <p>架构评审会上，架构师准备在某个自动化评测 Profile 中卸载默认的 <code>dsh-agent-loop</code>，换上一个专门用于确定性步进调试的自定义 Loop 插件。同事担心这会导致所有工具插件（如 <code>tool-bash</code>、<code>tool-fs</code>）和 Web 界面全部编译报错。</p>
+            </div>
+            <h3 class="quiz-question">为什么同事担心的连锁报错在 DSH 中根本不会发生？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 TypeScript 关闭了所有的导入类型检查</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为构建脚本在打包时会自动批量替换所有的 import 字符串</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为工具与 UI 插件只依赖服务定义包 <code>dsh-agent</code> 和 <code>dsh-tools</code>，从不直接导入具体实现包 <code>dsh-agent-loop</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p093')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p093')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 093 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p092.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 092 讲</span>
+        <span class="tb-pager-title">编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p094.html">
+        <span class="tb-pager-dir">下一讲 · 第 094 讲 →</span>
+        <span class="tb-pager-title">哲学二：能力接缝（Capability Seam）三元论——拆与合的黄金边界</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 16 章 · 第 093 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

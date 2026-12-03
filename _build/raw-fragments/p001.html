@@ -1,0 +1,309 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：玻璃缸里的超级大脑与全套外骨骼机甲</h2>
+        <p>
+          想象一颗浸泡在营养液玻璃缸里的超级大脑——它博览群书、精通百种编程语言，却没有眼睛看你电脑上的报错，也没有手指去敲击键盘。这颗纯粹的大脑就是<span class="term" data-definition="大语言模型（Large Language Model, 简称 LLM）本质是一个无状态的文本预测服务：每次接收一串上下文消息，输出下一段文字或结构化工具调用意向，调用结束后本身不保留任何会话记忆。">大语言模型（LLM）</span>。
+        </p>
+        <p>
+          想让这颗大脑真正帮你读仓库、跑测试、改代码，就必须给它穿上一整套带感官、机械臂、黑匣子账本与紧急制动阀的外骨骼机甲。在软件工程里，这套包裹在模型外围的完整运行系统就叫 <span class="term" data-definition="Harness（原意为马具或安全背带，在 AI 工程中指智能体运行底座）：负责组装上下文、调度循环、执行本地或远程工具、持久化会话日志并执行安全审批的宿主基础设施。">Harness（智能体运行底座）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧠</div>
+            <h4 class="pattern-title">大语言模型（LLM）的职责</h4>
+            <p class="pattern-desc">只做纯推理计算：阅读当前喂给它的消息列表，输出思考文字，或者开出一张「我想调用某个工具」的申请纸条。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🦾</div>
+            <h4 class="pattern-title">运行底座（Harness）的双手</h4>
+            <p class="pattern-desc">接过模型开出的申请纸条，在受控<span class="term" data-definition="沙盒（Sandbox）指受操作系统严格限制的隔离执行环境，限制子进程只能读写允许的工作区目录，防止误删系统文件或泄露机密。">沙盒（Sandbox）</span>中真正读取文件、执行终端命令，再把执行结果塞回下一轮对话。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📒</div>
+            <h4 class="pattern-title">运行底座的记忆与护栏</h4>
+            <p class="pattern-desc">把每一次输入、推理与工具结果逐笔写入<span class="term" data-definition="会话日志（Session Log）是只追加写入的事件账本，保证断电重启、分支回溯或跨端同步时能丝毫不差地还原现场。">会话日志（Session Log）</span>，并在高危动作发生前挂起等待人类审批。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">重拾代码的第一个核心认知</strong>
+            <p>大模型本身是无状态的单次问答函数；你平时感受到的「AI 能连续干半小时活、自动查错重试、记住项目规范」，90% 的工程含金量都长在 DeepSeek Harness 这套运行底座里。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次「帮我查看目录文件」背后发生了什么？</h2>
+        <p>
+          当你对智能体说「看看当前目录有哪些文件」时，大模型根本碰不到你的硬盘。数据必须在<strong>收件箱、运行底座主循环、远端大模型与本地工具</strong>四个角色之间走完一趟完整的接力闭环。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，亲眼跟拍这张请求纸条的流转路径：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p001-user","label":"1. 你输入指令并按下回车，消息首先进入智能体的持久化收件箱（Inbox）排队"},
+          {"highlight":"flow-p001-loop","label":"2. AgentLoop（主循环）认领消息，拼好系统提示词与可用工具说明书，准备发车","packet":true,"from":"p001-user","to":"p001-loop"},
+          {"highlight":"flow-p001-llm","label":"3. 主循环通过网络向大语言模型发送标准消息包，等待模型流式思考","packet":true,"from":"p001-loop","to":"p001-llm"},
+          {"highlight":"flow-p001-loop","label":"4. 大模型返回一张纯文本申请单 ToolCallBlock：{ name: \"ls\", arguments: \"{}\" }","packet":true,"from":"p001-llm","to":"p001-loop"},
+          {"highlight":"flow-p001-tool","label":"5. 主循环核验权限后交给本地文件系统插件真正读取目录，拿到真实文件名列表","packet":true,"from":"p001-loop","to":"p001-tool"},
+          {"highlight":"flow-p001-llm","label":"6. 主循环把真实目录结果记入会话日志，连同前文再次发给大模型做总结回答","packet":true,"from":"p001-tool","to":"p001-llm"},
+          {"highlight":"flow-p001-user","label":"7. 大模型看到真实目录数据，生成清晰的自然语言答复呈现到你的屏幕上！","packet":true,"from":"p001-llm","to":"p001-user"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p001-user">
+              <div class="flow-actor-icon">👤</div>
+              <span>用户与收件箱<br>(Inbox)</span>
+            </div>
+            <div class="flow-actor" id="flow-p001-loop">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>底座主循环<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p001-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大语言模型<br>(LLM API)</span>
+            </div>
+            <div class="flow-actor" id="flow-p001-tool">
+              <div class="flow-actor-icon">📂</div>
+              <span>本地工具插件<br>(Filesystem)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍大脑与机甲的第一次配合</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p001">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>收到用户提问！但我被关在云端机房里摸不到他的硬盘，我只能开一张 JSON 委托单：请帮我调用 <code>read_dir</code> 查看根目录。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="harness" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">甲</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">DeepSeek Harness（运行底座）</span>
+                <p>收到委托单！我先把它记进 <code>Session</code> 账本，再检查沙盒策略确认该目录可读，现在派 <code>fs-local</code> 插件去读盘。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="tool" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">手</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Filesystem Tool（文件工具）</span>
+                <p>读取完毕！目录下有 <code>packages/</code>、<code>docs/</code> 和 <code>AGENTS.md</code>，现将结果原样交回底座。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="harness" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">甲</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">DeepSeek Harness（运行底座）</span>
+                <p>结果已落盘存证！大脑，这是刚刚查到的真实目录清单，请你继续向用户汇报吧。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p001-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看代码里如何定义「纸条」与「机甲」</h2>
+        <p>
+          打开 DeepSeek Harness 的真实源码，你会惊喜地发现代码比想象中直白得多。我们先看模型层 <code>@deepseek-ai/dsh-llm</code> 定义的<span class="term" data-definition="接口（Interface）在 TypeScript 中是一份数据结构说明书，规定一个对象必须包含哪些字段以及每个字段是什么类型。">接口（Interface）</span> <code>ToolCallBlock</code>——这就是大模型唯一能开出的「工具申请纸条」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/llm/llm/src/types.ts · L111–L119</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** A tool invocation requested by the model. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">ToolCallBlock</span> {</span>
+<span class="code-line">  <span class="code-property">type</span>: <span class="code-string">'tool-call'</span></span>
+<span class="code-line">  <span class="code-comment">/** Provider-issued call id; correlates with the matching tool result. */</span></span>
+<span class="code-line">  <span class="code-property">id</span>: ToolCallId</span>
+<span class="code-line">  <span class="code-property">name</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Raw JSON string as produced by the model. */</span></span>
+<span class="code-line">  <span class="code-property">arguments</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释直截了当：这只是模型「请求」发起的一次工具调用，模型自己并未执行它。</p>
+              <p class="tl">声明公开的数据结构 <code>ToolCallBlock</code>（工具调用数据块）。</p>
+              <p class="tl">固定标签 <code>'tool-call'</code>，用来和普通文字块、思考过程块区分开。</p>
+              <p class="tl">挂号单编号 <code>id</code>：稍后工具跑完，必须凭同一个编号把结果对号入座还给模型。</p>
+              <p class="tl"><code>name</code> 是模型想借用的工具名（例如 <code>bash</code> 或 <code>read_file</code>）。</p>
+              <p class="tl"><code>arguments</code> 是模型拼出来的原始 <span class="term" data-definition="JSON 字符串指用纯文本格式表达的键值对数据（如 '{&quot;path&quot;:&quot;README.md&quot;}'），底座收到后还需做解析和合法性校验。">JSON 字符串</span>参数，底座稍后会严格校验它。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看核心包 <code>@deepseek-ai/dsh-agent</code> 中的 <code>Agent</code> 运行态接口定义——整套外骨骼机甲的六大核心部件一目了然地挂在同一个句柄上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent/src/runtime-types.ts · L191–L204</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">interface</span> <span class="code-function">Agent</span> {</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">options</span>: AgentOptions</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">session</span>: Session</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">model</span>: Model</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">inbox</span>: Inbox</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">status</span>: AgentStatus</span>
+<span class="code-line">    <span class="code-keyword">readonly</span> <span class="code-property">ctx</span>: Context</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">扩展活体智能体 <code>Agent</code> 接口（所有属性标为 <code>readonly</code> 只读引用，防止外部随意篡改指针）。</p>
+              <p class="tl"><code>options</code>：初始模型路由与最大输出长度等兜底参数。</p>
+              <p class="tl"><code>session</code>：记忆中枢——这台智能体驱动的会话对象，里面的事件日志是唯一事实来源。</p>
+              <p class="tl"><code>model</code>：大脑选择器——管理下一步调用哪家供应商、哪个模型及推理深度。</p>
+              <p class="tl"><code>inbox</code>：收件箱——有序托管等待下一轮或下一步认领的用户输入消息。</p>
+              <p class="tl"><code>status</code>：生命体征——标明当前处于空闲（<code>'idle'</code>）还是工作中（<code>'running'</code>）。</p>
+              <p class="tl"><code>ctx</code>：局部插件挂载槽——专属于该智能体的扩展容器，智能体销毁时自动卸载全部局部能力。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：为什么要把大脑和底座切得这么干净？</h2>
+        <p>
+          很多初学者写 AI 应用时，习惯把拼提示词、调 OpenAI 接口、读写本地文件和更新网页界面混写在一个大函数里。一旦想换一家大模型，或者想把本地文件操作搬到远程云服务器，整个项目就得推倒重写。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔌</div>
+            <div>
+              <strong>大脑可热插拔（Model Agnostic）</strong>
+              <p>因为 <code>dsh-llm</code> 把模型输出统一收口成 <code>ToolCallBlock</code> 等标准数据块，你在会话中途从 DeepSeek 切换到其他模型，外围工具、沙盒与历史账本一行代码都不用动。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🛡️</div>
+            <div>
+              <strong>零信任模型输出边界（Zero-Trust Raw Arguments）</strong>
+              <p>注意源码里 <code>arguments: string</code> 故意保留为原始字符串：底座默认大模型随时可能拼错括号或传错字段，必须在进入工具管线时做严格校验并把清晰的错误原因喂回给模型自愈。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：当你指挥 AI 排查智能体故障时</strong>
+            <p>先一刀切清问题出在「大脑推理层」还是「底座调度层」：模型没想起来调工具，去查系统提示词与工具 Schema；模型开出了正确的 <code>ToolCallBlock</code> 却执行失败或丢了上下文，去查工具管线、沙盒策略与会话日志。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p001">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="大模型本身只输出纯文本与结构化的 ToolCallBlock 申请单，没有任何直接触碰网络或磁盘的能力；真正阻止危险命令执行的是底座工具管线中的审批与沙盒拦截层。"
+               data-explanation-wrong="回想一下玻璃缸里的大脑：大模型只负责生成调用意向文本，它自己连一行本地命令都跑不了；真正握有操作系统执行权并负责拦截危险动作的是运行底座（Harness）。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 安全边界判断</span>
+              <p>团队担心大模型偶尔出现幻觉，开出一条删除重要目录的 <code>rm -rf</code> 工具请求。你准备在架构上加一道绝对可靠的安全锁。</p>
+            </div>
+            <h3 class="quiz-question">这道安全拦截锁应该装在哪个位置才能做到万无一失？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只在提示词里反复叮嘱大模型「绝对不准输出删除命令」</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>装在运行底座（Harness）收到 ToolCallBlock 之后、真正调用本地子进程之前的工具管线与沙盒层</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>等命令执行完拿到报错退出码之后，在聊天界面隐藏这条报错</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="ToolCallBlock.arguments 保留模型产出的原始字符串，是因为模型在流式生成或复杂转义时可能产出非法 JSON；底座保留原文既能完整记入审计账本，又能在工具管线入口统一捕获解析错误并指导模型重试修正。"
+               data-explanation-wrong="再看一眼 ToolCallBlock 源码注释：Raw JSON string as produced by the model。模型随时可能生成残缺或格式错误的 JSON，过早假定它是合法对象会导致适配层直接崩溃且无法在会话账本里还原模型当时的真实输出。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 源码设计意图</span>
+              <p>阅读 <code>packages/llm/llm/src/types.ts</code> 时，同事好奇提问：为什么 <code>ToolCallBlock</code> 里的 <code>arguments</code> 字段类型定义为 <code>string</code>，没有直接定义成解析好的 JavaScript 对象？</p>
+            </div>
+            <h3 class="quiz-question">作为架构负责人，最准确的解释是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 TypeScript 语言不支持在接口里定义对象类型字段</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了节省几个字节的内存占用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>如实保留模型产出的原始字符串以供会话账本存证，并将 JSON 解析与 Schema 校验收口到后续工具管线中安全处理</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p001')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p001')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

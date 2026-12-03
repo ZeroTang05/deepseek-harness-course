@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 023 讲：历史重演引擎 deriveMessages()：从扁平事件流折叠出多轮对话 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p023" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 023 讲 · 历史重演引擎 deriveMessages()：从扁平事件流折叠出多轮对话</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 4 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/session/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/session.md</span>
+        </div>
+        <span class="module-number">023</span>
+        <h1 class="module-title">历史重演引擎 deriveMessages()：从扁平事件流折叠出多轮对话</h1>
+        <p class="module-subtitle">逐行跟踪系统消息替换、用户消息追加、助手回复与工具结果配对是如何纯函数合成的</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>乐高说明书按步骤编号把散件拼成完整模型</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：乐高说明书按步骤编号把散件拼成完整模型</h2>
+        <p>
+          摊开一盒几百片的乐高积木：塑料袋里既有拼成城堡外墙的彩色砖块，也混着备用零件、拆件器与分袋编号纸；更有甚者，说明书第 20 步还会教你「把第 3 步到第 8 步搭的临时脚手架拆下来，换上一整块加固拱门」。如果你不分青红皂白把袋子里所有东西全粘在一起，根本拼不出成品。
+        </p>
+        <p>
+          会话账本 <code>log[]</code> 就是那袋全量留痕的散件，而每次向大模型发起请求前调用的 <code>session.deriveMessages()</code>，就是<strong>严格按步骤编号把扁平事件流折叠成干净多轮对话 <code>Message[]</code> 的乐高拼装引擎</strong>。
+        </p>
+        <p>
+          这套引擎采用 <span class="term" data-definition="纯函数折叠（Pure Fold）指对同一串输入事件按固定规则逐步累积状态，不依赖外部可变环境，无论重演多少遍都产出完全一致的结果。">纯函数折叠（Pure Fold）</span> 设计，中间引入一层关键的有序视图 <span class="term" data-definition="SessionSurface（会话台面）是建立在原始事件日志之上的有序事件序号列表（nodes: SessionSeq[]），专门记录当前对大模型可见的消息位置顺序。">SessionSurface（会话台面）</span>：既让人类聊天记录永远保留完整历史，又能为大模型动态裁剪或替换长上下文。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧱</div>
+            <h4 class="pattern-title">第一关：台面序号折叠</h4>
+            <p class="pattern-desc"><code>SurfaceManager</code> 扫描事件流：普通追加往 <code>nodes</code> 队尾添序号；遇到 <code>replace</code> 则把指定区间的旧序号整段替换成新摘要序号。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪄</div>
+            <h4 class="pattern-title">第二关：插件消息投影</h4>
+            <p class="pattern-desc">通过 <span class="term" data-definition="SessionMessageProjection（会话消息投影）允许插件注册纯函数解释器，在重放特定事件时派生出修改后的消息副本，而绝不篡改底层已落盘的原始事件。">SessionMessageProjection（消息投影）</span> 在内存中生成派生副本，原封不动保留底账存证。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚡</div>
+            <h4 class="pattern-title">第三关：代数感知增量缓存</h4>
+            <p class="pattern-desc">平时追加对话只需转换新增的最后几个节点（<code>O(新增节点)</code>）；一旦发生替换使 <span class="term" data-definition="contentGeneration（内容代数）是 SessionSurface 上的单调递增计数器，每当发生区间替换或插件消息投影更新时自动加 1，用于精准触发派生缓存重建。">contentGeneration（内容代数）</span> 递增，自动清空缓存干净重算。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从杂乱扁平账本到整洁多轮对话的三级跳</h2>
+        <p>
+          想象一次包含系统指令、用户提问、模型调用工具、工具返回结果以及上下文压缩的真实交互。点击下方动画「下一步」，看 <code>SurfaceManager</code> 与 <code>deriveMessages()</code> 如何默契配合：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p023-log","label":"1. 原始账本 log 依次记下 seq 0(system)、1(turn/start)、2(user)、3(assistant 含 ToolCallBlock)、4(tool/call)、5(tool/result)"},
+          {"highlight":"flow-p023-surface","label":"2. SurfaceManager 过滤掉无 surfaceOp 的 1 号和 4 号底账事件，将台面索引 nodes 维护为 [0, 2, 3, 5]","packet":true,"from":"p023-log","to":"p023-surface"},
+          {"highlight":"flow-p023-replace","label":"3. 上下文变长后写入 seq 6 摘要事件，携带 replace(startSeq:2, endSeq:5)；台面瞬间折叠为 [0, 6]，且 0 号系统节点受铁律保护稳居首位","packet":true,"from":"p023-surface","to":"p023-replace"},
+          {"highlight":"flow-p023-derive","label":"4. deriveMessages() 检测到 contentGeneration 变化，遍历 [0, 6] 映射为深度冻结的 Message[]（空内容消息返回 null 自动跳过）","packet":true,"from":"p023-replace","to":"p023-derive"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p023-log">
+              <div class="flow-actor-icon">📜</div>
+              <span>只追加原始账本<br>(this.log[])</span>
+            </div>
+            <div class="flow-actor" id="flow-p023-surface">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>台面追加过滤<br>(surface.nodes)</span>
+            </div>
+            <div class="flow-actor" id="flow-p023-replace">
+              <div class="flow-actor-icon">🔄</div>
+              <span>区间替换与保护<br>(applySurfacePlan)</span>
+            </div>
+            <div class="flow-actor" id="flow-p023-derive">
+              <div class="flow-actor-icon">💬</div>
+              <span>模型可见对话<br>(deriveMessages)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察扁平事件流如何折叠合成模型消息</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方分层按钮，直观对比一次上下文压缩（<code>seq 6</code> 替换 <code>seq 2..5</code>）发生后，系统内部三层数据结构在同一时刻的真实样貌：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p023-log', this)">第 1 层：底层原始账本 log[]</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p023-nodes', this)">第 2 层：有序台面 surface.nodes</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p023-msgs', this)">第 3 层：最终输出 deriveMessages()</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p023-log" style="display: block">
+              <strong>7 条历史一字不落（供人类聊天窗口回看完整对话）</strong>
+              <p class="layer-description"><code>[seq 0: system/message(append)]</code> → <code>[seq 1: turn/start]</code> → <code>[seq 2: user/message(append)]</code> → <code>[seq 3: assistant/message(append)]</code> → <code>[seq 4: tool/call]</code> → <code>[seq 5: tool/result(append)]</code> → <code>[seq 6: user/message(replace 2..5, sourceEventSeqs:[2,3,5])]</code>。人类界面通过 <code>isAppendSurfaceEvent</code> 只读取原始 <code>append</code> 事件，所以你依然能往上翻看压缩前的每一句聊天记录！</p>
+            </div>
+            <div class="layer" id="layer-p023-nodes" style="display: none">
+              <strong>被遮蔽节点退居幕后，仅剩 2 个活跃序号</strong>
+              <p class="layer-description"><code>surface.nodes === [0, 6]</code>，同时 <code>replaceGeneration === 1</code>、<code>contentGeneration === 1</code>。旧序号 <code>2, 3, 5</code> 已被 <code>6</code> 遮蔽（<span class="term" data-definition="遮蔽节点（Shadowed Nodes）指在会话台面中被后续 replace 操作替换掉的早期表面节点：它们仍保留在底层日志中供审计和前端展示，但不再进入发给大模型的上下文。">Shadowed Nodes</span>），而无 <code>surfaceOp</code> 的 <code>1, 4</code> 从未进入台面。</p>
+            </div>
+            <div class="layer" id="layer-p023-msgs" style="display: none">
+              <strong>发往大模型的精简不可变数组</strong>
+              <p class="layer-description"><code>[SystemMessage(来自 seq 0), UserMessage(来自 seq 6 的浓缩摘要)]</code>。若 <code>seq 0</code> 当时组装出的系统提示词内容块为空数组 <code>content: []</code>，<code>deriveEventMessage</code> 会贴心地返回 <code>null</code> 将其滤除，绝不向模型接口发送空壳消息。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：增量缓存合成与 0 号位系统提示词护栏</h2>
+        <p>
+          打开 <code>packages/core/session/src/index.ts</code>，精读每一步模型调用前都会跑一遍的核心方法 <code>deriveMessages()</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/index.ts · L778–L799</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">deriveMessages</span>(): Message[] {</span>
+<span class="code-line">    <span class="code-keyword">const</span> surface = <span class="code-keyword">this</span>.<span class="code-property">surface</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> nodes = surface.<span class="code-property">nodes</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> generation = surface.<span class="code-property">contentGeneration</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (generation !== <span class="code-keyword">this</span>.<span class="code-property">derivedGeneration</span>) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">derived</span> = []</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">derivedNodes</span> = <span class="code-number">0</span></span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">derivedGeneration</span> = generation</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> seq <span class="code-keyword">of</span> nodes.<span class="code-function">slice</span>(<span class="code-keyword">this</span>.<span class="code-property">derivedNodes</span>)) {</span>
+<span class="code-line">      <span class="code-comment">// Surface sequences are built from this.log — seq is always a valid</span></span>
+<span class="code-line">      <span class="code-comment">// index by construction. The non-null assertion expresses that invariant.</span></span>
+<span class="code-line">      <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> msg = <span class="code-keyword">this</span>.<span class="code-function">deriveEventMessage</span>(<span class="code-keyword">this</span>.<span class="code-property">log</span>[seq]!)</span>
+<span class="code-line">      <span class="code-comment">// A surface node is one of the five message-producing types, but an</span></span>
+<span class="code-line">      <span class="code-comment">// empty-content assistant/message (a max-tokens step that hosts only</span></span>
+<span class="code-line">      <span class="code-comment">// usage) derives to null and must not enter the transcript.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (msg) <span class="code-keyword">this</span>.<span class="code-property">derived</span>.<span class="code-function">push</span>(msg)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">derivedNodes</span> = nodes.<span class="code-property">length</span></span>
+<span class="code-line">    <span class="code-keyword">return</span> [...<span class="code-keyword">this</span>.<span class="code-property">derived</span>]</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">读取当前会话的台面管理器 <code>surface</code>、活跃序号列表 <code>nodes</code> 与内容代数 <code>contentGeneration</code>。</p>
+              <p class="tl">缓存失效检测：只要发生过区间替换或插件消息投影（代数与上次记录不等），立刻将内部缓存数组 <code>this.derived</code> 与游标归零重算。</p>
+              <p class="tl">增量快车道：常规对话只是不断往队尾追加，<code>nodes.slice(this.derivedNodes)</code> 只会切出刚刚新增的 1~2 个节点，哪怕对话已有上千轮也无需从头遍历！</p>
+              <p class="tl">根据序号从 <code>this.log[seq]</code> 取出不可变事件，调用 <code>deriveEventMessage</code> 提取消息并套用已提交的消息投影。</p>
+              <p class="tl">过滤空壳节点（如空系统提示词，或达到输出上限仅用来记 Token 账单却无正文的空 <code>assistant/message</code>），非空才推入缓存。</p>
+              <p class="tl">更新已处理节点游标，并返回浅拷贝新数组 <code>[...this.derived]</code>：调用方即便对返回数组做 <code>push/pop</code> 也伤不到内部缓存，而里面的每条 <code>Message</code> 早已被深度冻结。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/session/src/surface.ts</code>，看看台面在受理 <code>replace</code> 替换操作时，是如何专门守护 0 号位系统提示词不被误删的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/surface.ts · L500–L513</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">assertSystemHeadRewrite</span>(</span>
+<span class="code-line">  <span class="code-property">event</span>: SessionEvent,</span>
+<span class="code-line">  <span class="code-property">state</span>: SurfaceFoldState,</span>
+<span class="code-line">  <span class="code-property">startIdx</span>: <span class="code-keyword">number</span>,</span>
+<span class="code-line">  <span class="code-property">shadowedSeqs</span>: <span class="code-keyword">readonly</span> SessionSeq[],</span>
+<span class="code-line">  <span class="code-property">read</span>: (<span class="code-property">seq</span>: <span class="code-keyword">number</span>) =&gt; SessionEvent | <span class="code-keyword">undefined</span>,</span>
+<span class="code-line">): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (startIdx !== <span class="code-number">0</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> head = <span class="code-function">read</span>(state.<span class="code-property">nodes</span>[<span class="code-number">0</span>] <span class="code-keyword">as</span> <span class="code-keyword">number</span>)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (head?.<span class="code-property">type</span> !== <span class="code-string">'system/message'</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (event.<span class="code-property">type</span> !== <span class="code-string">'system/message'</span> || shadowedSeqs.<span class="code-property">length</span> !== <span class="code-number">1</span>) {</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'surface replace: node 0 holds the system prompt and may be rewritten only by a system/message over exactly that node'</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">只要本次替换区间的起始下标 <code>startIdx</code> 未触碰台面第 0 号位，直接放行返回。</p>
+              <p class="tl">取出当前占据台面 0 号位的事件 <code>head</code>，若它本身并非 <code>system/message</code>，也直接返回。</p>
+              <p class="tl">一旦确认 0 号位坐着系统提示词，就立下铁规矩：替换者自己<strong>也必须是 <code>system/message</code></strong>，且被替换的区间长度 <code>shadowedSeqs.length</code> <strong>必须精确等于 1</strong>（只能一对一更新头部系统指令，绝不允许上下文压缩把 <code>0..50</code> 打包成一条普通摘要从而弄丢系统身份设定！）。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：一份底账，两套精确视图</h2>
+        <p>
+          很多智能体框架在处理「上下文太长需要压缩」时，直接动手删改聊天数组里的旧消息——结果用户刷新页面一看，前半小时和 AI 讨论的关键代码细节全被抹没了！DSH 用「只追加底账 + 台面折叠派生」完美化解了这个矛盾。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">👀</div>
+            <div>
+              <strong>面向人类的完整历史视图（Append-Origin Transcript）</strong>
+              <p>前端界面渲染历史记录时，使用 <code>isAppendSurfaceEvent(event)</code> 挑选原始追加事件；无论后台压缩替换了多少轮，用户看到的聊天记录始终完整连贯。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧠</div>
+            <div>
+              <strong>面向大模型的紧凑工作视图（Model-Visible Surface）</strong>
+              <p>主循环组装请求时调用 <code>session.deriveMessages()</code>，自动跳过被压缩遮蔽的旧对话与失败重试残片，让有限的上下文窗口永远装满最高价值的信息。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p023">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="assertSystemHeadRewrite 明确保护台面第 0 号位的系统提示词：任何跨越 node 0 与后续对话节点的批量压缩替换都会在 Session.append 校验阶段直接抛错拒绝！压缩插件应当从 node 1（第一条对话消息）开始替换旧历史，并在需要重建系统节点时单独用 system/message 一对一替换 node 0。"
+               data-explanation-wrong="回看 surface.ts L510：当 node 0 是 system/message 时，若替换事件类型不是 system/message 或替换节点数量 shadowedSeqs.length !== 1，SurfaceManager 会在入账前立即抛出异常拒绝该操作。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 上下文压缩插件开发</span>
+              <p>你正在编写一个自动压缩长对话的插件。当前会话台面 <code>surface.nodes</code> 为 <code>[0, 2, 3, 5, 7]</code>，其中 <code>seq 0</code> 是初始 <code>system/message</code>，<code>2..7</code> 是多轮用户与助手对话。你的代码试图写入一条 <code>user/message</code> 摘要，并声明 <code>surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(7) }</code>。</p>
+            </div>
+            <h3 class="quiz-question">调用 <code>session.append</code> 提交这条压缩事件时会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>顺利提交，台面只剩下这条新摘要，系统提示词被永久清空</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>静默忽略 startSeq: 0，自动帮你改成从 seq 2 开始替换</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>被 assertSystemHeadRewrite 当场抛错拦截：0 号系统提示词节点只允许被 system/message 精确单点重写，压缩对话必须从后续对话节点开始</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="deriveMessages() 返回浅拷贝新数组 [...this.derived]，保证外部对数组的增删不会破坏 Session 内部缓存；同时数组内的每个 Message 对象在入账时已被 deepFreeze 深度冻结，既避免了每次复制整棵大消息树的内存开销，又从运行时层面彻底禁止任何消费者篡改历史消息内容。"
+               data-explanation-wrong="如果直接返回 this.derived 引用本身，外部一旦调用 messages.push(...) 就会把脏数据塞进 Session 内部缓存；而如果每次都对几百条大消息做深拷贝，每一步请求都会浪费大量 CPU 与内存。浅拷贝外层数组 + 共享深度冻结的内部 Message 对象正是兼顾性能与安全的黄金组合。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 缓存与不可变性权衡</span>
+              <p>阅读 <code>deriveMessages()</code> 最后一行 <code>return [...this.derived]</code> 时，你注意到它对外层数组做了浅拷贝展开，而数组里面的每个 <code>Message</code> 对象则是多次调用之间直接共享复用的。</p>
+            </div>
+            <h3 class="quiz-question">为什么「浅拷贝外层数组 + 共享内层 Message 引用」既高效又绝对安全？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为大家口头约定好了绝对不去修改返回的数组和对象</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>外层新数组隔离了调用方的数组增删操作，而内层每个 Message 对象均已 deepFreeze 深度冻结，零拷贝复用的同时任何原地篡改都会立即抛错</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 JavaScript 的展开运算符 [...arr] 会自动递归深拷贝嵌套十层的对象</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p023')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p023')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 023 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p022.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 022 讲</span>
+        <span class="tb-pager-title">解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p024.html">
+        <span class="tb-pager-dir">下一讲 · 第 024 讲 →</span>
+        <span class="tb-pager-title">会话分叉（Fork）与前缀落盘：在任意回合克隆平行实验分支</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 4 章 · 第 023 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

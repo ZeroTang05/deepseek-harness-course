@@ -1,0 +1,314 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：城市里的档案馆公报、交警对讲频道与水电网传感信号</h2>
+        <p>
+          想象一座现代化大都市同时运转着三套通信网络：<strong>市档案馆公报</strong>一字一句装订成册，十年后随时调阅；<strong>交警实时对讲频道</strong>调度眼前的车流与临时封路，车流过去无需刻进石碑；<strong>水电网阀门传感器</strong>只管水压和电压超标时自动限流，根本不用向市长办公室汇报。
+        </p>
+        <p>
+          DeepSeek Harness 是全插件架构，上百个插件之间解耦协作全靠事件神经网。为了防止所有插件一窝蜂往同一个频道乱发消息，系统将全部扩展点清晰划分为三大事件域，并通过 TypeScript 的<span class="term" data-definition="声明合并（Declaration Merging）是 TypeScript 的编译期扩展机制：各个插件包各自声明 declare module '@deepseek-ai/cordis' 补充自己的事件签名，编译器会自动合并成一张全局强类型事件总表。">声明合并（Declaration Merging）</span>汇总强类型校验。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏛️</div>
+            <h4 class="pattern-title"><span class="term" data-definition="会话事件（Session Event）是写入 Session.log 的持久化事实记录（如 user/message、tool/result），落账后通过 session/event 广播，进程重启后依然完整留存。">会话事件（Session Event）</span></h4>
+            <p class="pattern-desc">对应<strong>档案馆公报</strong>：记录必须跨重启永久保存的既成事实，经 <code>session/event</code> 广播给存储后端、界面回放与统计投影。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🚓</div>
+            <h4 class="pattern-title"><span class="term" data-definition="智能体事件（Agent Event）是以 agent/* 命名的运行期扩展点，载荷中携带活体 Agent 实例与取消信号 AbortSignal，专用于观察或半路拦截正在飞行的对话步骤。">智能体事件（Agent Event）</span></h4>
+            <p class="pattern-desc">对应<strong>交警对讲频道</strong>：携带活体 <code>Agent</code> 与取消信号（如 <code>agent/pre-step</code>、<code>agent/assistant-stream</code>），专管在途工作调度与实时流式推送。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔧</div>
+            <h4 class="pattern-title"><span class="term" data-definition="能力事件（Capability Event）是由底层能力服务自身声明的事件（如 fs/*、tools/*、llm/*），让策略插件无需依赖主循环即可挂载超时、权限审批或文件版本守卫。">能力事件（Capability Event）</span></h4>
+            <p class="pattern-desc">对应<strong>水电网传感器</strong>：直接挂在 <code>fs/*</code>、<code>tools/*</code>、<code>llm/*</code> 底层能力接缝上，脱离智能体主循环也能独立执行安全与超时策略。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🗺️</div>
+          <div class="callout-content">
+            <strong class="callout-title">三秒钟选对扩展域的黄金口诀</strong>
+            <p>重启软件后还必须记得它，进<strong>会话事件</strong>；需要半路改写步骤输入或向前端推打字机流，进<strong>智能体事件</strong>；只想给文件读写或工具执行加把安全锁，进<strong>能力事件</strong>。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一轮对话里三大频道如何默契打配合？</h2>
+        <p>
+          当智能体执行一步「读取代码并流式回答」时，三大事件域在同一条时间线上各司其职、互不越界。点击下方群聊剧场的「下一条消息」，旁听三个频道的真实协作实况：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p015">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="agent" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">警</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">Agent Event · agent/pre-step</span>
+                <p>我是交警频道！刚从收件箱取出用户提问准备发车，各路上下文插件（如时间注入、目录指令、自动压缩）请检查是否要补充信息或拦停本步。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="agent" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">警</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">Agent Event · agent/assistant-stream</span>
+                <p>大模型开始逐字吐词啦！我把瞬时增量帧 <code>chunk</code> 实时推给网页端展示打字机动画；这些零碎帧用完即弃，不进永久账本。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="session" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">档</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Session Event · session/event</span>
+                <p>本步回复已完整定格！<code>assistant/message</code> 正式入账，我立刻广播给 JSONL 存储插件、Token 计费器与标题生成插件存档。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="cap" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">阀</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Capability Event · tools/execute &amp; fs/observed</span>
+                <p>模型接着调用了 <code>read</code> 工具！我先在 <code>tools/execute</code> 挂上超时倒计时，读完文件再发一条 <code>fs/observed</code> 记录文件版本号，全程无需打扰主循环代码。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p015-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条消息</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          仓库自动生成的 <code>docs/event-producer-consumer.md</code> 全景矩阵统计了全仓数十个事件的发送方与监听方。点击下方架构图卡片查看典型代表：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">第一域：会话持久域（Session Events · 跨重启存证）</div>
+            <div class="arch-component" data-desc="session/event（emit 模式）：每当一条 SessionEvent 提交进内存账本后立即触发，拥有多达 30+ 个监听插件（持久化、遥测、标题生成、界面同步等），单个插件抛错由容器隔离吞吐。">
+              <span class="arch-icon">📜</span>
+              <span>session/event</span>
+            </div>
+            <div class="arch-component" data-desc="session/flush（parallel 模式）：持久化屏障检查点，并发唤醒 JSONL、SQLite 与遥测插件把内存缓冲区真正落盘，调用方等待全部完成后再继续。">
+              <span class="arch-icon">💾</span>
+              <span>session/flush</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">第二域：智能体运行域（Agent Events · 在途控制与瞬时流）</div>
+            <div class="arch-component" data-desc="agent/pre-step（waterfall 模式）：每步推理发车前的核心关卡，20+ 个上下文与模式插件在此注入指令、触发自动压缩或拒绝空步骤。">
+              <span class="arch-icon">🚦</span>
+              <span>agent/pre-step</span>
+            </div>
+            <div class="arch-component" data-desc="agent/assistant-stream（emit 模式）：仅在当前进程内广播 start / chunk / end 实时流式帧，让网页界面丝滑显示打字机效果，避免把几百个碎片写进持久账本。">
+              <span class="arch-icon">⚡</span>
+              <span>agent/assistant-stream</span>
+            </div>
+            <div class="arch-component" data-desc="agent/turn-stopping（serial 模式）：回合即将收尾时按序询问各插件是否还有未尽事宜；若插件调用 agent.steer 补交新任务，主循环会自动续跑下一步。">
+              <span class="arch-icon">🛑</span>
+              <span>agent/turn-stopping</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom:0">
+            <div class="arch-zone-label">第三域：底层能力域（Capability Events · 独立挂载策略）</div>
+            <div class="arch-component" data-desc="tools/pre-execute &amp; tools/execute &amp; tools/post-execute：围绕每一次工具调用的三段式管线，权限审批、超时守卫与超大输出落盘（spill-policy）都在这里工作。">
+              <span class="arch-icon">🛡️</span>
+              <span>tools/* 管线事件</span>
+            </div>
+            <div class="arch-component" data-desc="fs/write-intent &amp; fs/edit-intent &amp; fs/observed：文件系统能力接缝专属事件，跟踪模型读过的文件版本，防止模型盲目覆盖未被读取过的外部新改动。">
+              <span class="arch-icon">📂</span>
+              <span>fs/* 版本守卫事件</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击任意事件节点，查看它的真实派发者、监听阵容与职责边界</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：对比会话事件与智能体事件的类型签名</h2>
+        <p>
+          留意下方两段真实事件声明里的第一个特殊参数 <code>this: Scoped&lt;...&gt;</code>——这就是<span class="term" data-definition="作用域过滤派发（Scope-filtered Dispatch）指事件派发时携带所属的 Session 或 Agent 作用域标记；安装在特定子智能体 agent.ctx 上的局部插件只会收到属于该智能体的事件，绝不会误听其他并发会话。">作用域过滤派发</span>：同一个进程里跑着十个并发智能体时，局部插件只会精准收到自家智能体的信号。
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/index.ts · L85–L93</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-string">'session/event'</span>(<span class="code-keyword">this</span>: Scoped&lt;Session&gt;, <span class="code-property">session</span>: Session, <span class="code-property">event</span>: SessionEvent): <span class="code-keyword">void</span></span>
+<span class="code-line">    <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">     * Awaited parallel durability checkpoint: every listener runs and the</span></span>
+<span class="code-line"><span class="code-comment">     * caller awaits all of them, with no waterfall veto. Scope-filtered dispatch</span></span>
+<span class="code-line"><span class="code-comment">     * (`@deepseek-ai/dsh-scope`) reuses the session's owner scope.</span></span>
+<span class="code-line"><span class="code-comment">     * @param session - the session whose buffered events must reach durable storage.</span></span>
+<span class="code-line"><span class="code-comment">     * @mode parallel</span></span>
+<span class="code-line"><span class="code-comment">     */</span></span>
+<span class="code-line">    <span class="code-string">'session/flush'</span>(<span class="code-keyword">this</span>: Scoped&lt;Session&gt;, <span class="code-property">session</span>: Session): Promise&lt;<span class="code-keyword">void</span>&gt; | <span class="code-keyword">void</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>'session/event'</code>：参数只有纯数据载体 <code>Session</code> 与刚落账的不可变 <code>SessionEvent</code>，返回值 <code>void</code>，代表纯粹的事后观察通知。</p>
+              <p class="tl">注释明确标出 <code>@mode parallel</code>（仓库自动化门禁会扫描该标签核对派发代码）：所有存储监听者并发刷盘，谁也无权否决别人。</p>
+              <p class="tl"><code>'session/flush'</code>：接收目标 <code>session</code> 并返回 <code>Promise&lt;void&gt;</code>，调用方会一直等待所有持久化后端真正写完磁盘。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再对比 <code>packages/core/agent/src/runtime-types.ts</code> 中的智能体事件 <code>'agent/pre-step'</code>，你会立刻看出「运行态拦截」与「事后存档」在数据结构上的本质分野：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent/src/runtime-types.ts · L340–L351</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">     * Reject a proposed step or replace the messages that enter it. Calling</span></span>
+<span class="code-line"><span class="code-comment">     * `next()` preserves the current messages.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.agent - the agent proposing the step.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.messages - messages removed from the inbox for this step.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.turn - the turn that will own the step.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.step - the step proposed by the loop.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.signal - the current turn's cancellation signal.</span></span>
+<span class="code-line"><span class="code-comment">     * @param payload.modelSelection - captured step selection, retained across retries; omitted effort uses adapter defaults.</span></span>
+<span class="code-line"><span class="code-comment">     * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.</span></span>
+<span class="code-line"><span class="code-comment">     * @mode waterfall</span></span>
+<span class="code-line"><span class="code-comment">     */</span></span>
+<span class="code-line">    <span class="code-string">'agent/pre-step'</span>(<span class="code-keyword">this</span>: Scoped&lt;Agent&gt;, <span class="code-property">payload</span>: { <span class="code-property">agent</span>: Agent; <span class="code-property">messages</span>: UserMessage[]; <span class="code-property">turn</span>: <span class="code-keyword">number</span>; <span class="code-property">step</span>: <span class="code-keyword">number</span>; <span class="code-property">signal</span>: AbortSignal; <span class="code-property">modelSelection</span>: Readonly&lt;ModelSelection&gt; }, <span class="code-property">next</span>: () =&gt; Promise&lt;PreStepDecision&gt;): Promise&lt;PreStepDecision&gt;</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">职责定位：在步骤正式入账前拦截它——既可以原样放行，也可以改写即将进入本步的 <code>messages</code>，甚至直接拒绝发车。</p>
+              <p class="tl">载荷携带活体运行对象：<code>agent</code>（可操作收件箱或会话）、<code>signal: AbortSignal</code>（可感知用户紧急按下停止键）以及当前锁定的 <code>modelSelection</code>。</p>
+              <p class="tl"><code>@mode waterfall</code> 搭配末尾 <code>next</code> 函数：形成层层包裹的决策链，最终返回统一的 <code>PreStepDecision</code> 裁决结果。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：按生命周期与依赖方向切分神经网</h2>
+        <p>
+          把事件严格划入三个域，带来了一个巨大的架构红利：底层工具策略插件（如超时控制、超大文本落盘、文件并发锁）只需要引入轻量的 <code>dsh-tools</code> 或 <code>dsh-fs</code>，完全不需要反向依赖庞大的 <code>dsh-agent-loop</code> 主循环包，在独立单元测试脚本里也能即插即用。
+        </p>
+
+        <div class="dnd-container animate-in" id="dnd-p015">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 动手拖拽配对：把三个真实研发需求放到正确的事件域</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="domain-session">会话事件域 (Session Event)</div>
+            <div class="dnd-chip" draggable="true" data-answer="domain-agent">智能体事件域 (Agent Event)</div>
+            <div class="dnd-chip" draggable="true" data-answer="domain-cap">能力事件域 (Capability Event)</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="domain-cap">
+              <div class="dnd-zone-label">需求 A：当任何工具返回文本超过 50KB 时，自动将超长部分转存为临时文件并截断返回摘要</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="domain-session">
+              <div class="dnd-zone-label">需求 B：记录每次上下文压缩（Compaction）的起止位置与生成摘要，确保重启软件后仍能准确还原压缩后的历史</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="domain-agent">
+              <div class="dnd-zone-label">需求 C：在模型调用遇到 429 限流报错时，结合当前退避策略决定立刻自动重试当前步骤</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p015')">核对配对</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p015')">重置配对</button>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p015">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="实时打字机每个词片属于瞬时过程体验，由进程内的 agent/assistant-stream 高频推送给界面；等整段回复生成完毕后，再把完整消息与紧凑流数组一次性写入 assistant/message 会话事件，兼顾丝滑体验与干净账本。"
+               data-explanation-wrong="如果每吐半个单词就写一条持久化 SessionEvent，一轮几百字的回答就会制造上千条碎片日志，严重拖慢磁盘与历史检索；瞬时推流应走 Agent Event，定格存档才走 Session Event。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 实时流式输出架构设计</span>
+              <p>大模型回答一个问题会连续吐出 500 个微小的流式文本片段（Chunk），网页界面需要实时逐字展示打字机动画，同时磁盘日志也需要保存这次回答。</p>
+            </div>
+            <h3 class="quiz-question">DeepSeek Harness 如何分工这两类事件以兼顾流畅度与存储整洁？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每收到 1 个字符片段就调用一次 session.append 写入一条独立的磁盘日志行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>生成过程中通过智能体事件 agent/assistant-stream 推送瞬时分块供界面刷新，结算定格时将完整消息一次性记入会话事件 assistant/message</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完全丢弃流式过程，要求用户白屏干等 30 秒直到全文生成结束才一次性显示</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="将写入守卫定义在 dsh-fs 的能力事件（fs/edit-intent 与 fs/observed）上，能让所有调用 ctx.fs 的工具（如 edit、apply_patch、str_replace_editor）自动共享同一套防覆盖保护，且与主循环彻底解耦。"
+               data-explanation-wrong="把文件版本检查硬编码进主循环会严重污染核心调度代码，而只写在单一工具内部又会导致其他文件编辑工具漏掉保护；挂载在 fs/* 能力事件上才能一处编写、全链路生效。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 防止覆盖未读文件策略落地</span>
+              <p>团队希望制定一条安全规则：「大模型修改任何磁盘文件前，必须先读过该文件的最新版本，防止盲目覆盖人类刚改完的代码。」目前系统里有 <code>edit</code>、<code>apply_patch</code> 和 <code>str_replace_editor</code> 多个文件工具。</p>
+            </div>
+            <h3 class="quiz-question">把这套「先读后写版本守卫」挂在哪个位置最优雅、复用性最高？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接修改 core/agent-loop 源码，在主循环里写满 if (toolName === 'edit') 判断</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在三个文件编辑工具包里各自复制粘贴一套版本记录哈希表</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>编写独立的策略插件监听文件系统能力事件 fs/observed 与 fs/edit-intent，在不依赖主循环的前提下统一保护所有文件工具</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p015')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p015')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

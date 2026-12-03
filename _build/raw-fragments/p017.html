@@ -1,0 +1,326 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：机场安检传送带上的多道串联扫描仪</h2>
+        <p>
+          想象你的登机箱放上机场安检传送带，前方依次串联着三台检查设备：第一台核对登机牌条码，第二台开启 X 光限时透视，第三台称重登记，传送带尽头才是真正的飞机货舱装卸口。每台设备检查无误后，都必须按下绿色的<strong>「放行到下一站」按钮</strong>，箱子才会继续往前走。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，<code>waterfall</code>（瀑布流）就是这条串联传送带，学名叫<span class="term" data-definition="环绕式中间件（Around-Middleware）又称洋葱圈模型：每个监听器包裹在下游链条外围，既能在调用 next() 前预处理输入，又能在 await next() 返回后加工输出或清理现场。">环绕式中间件（Around-Middleware）</span>。每个监听器末尾都会收到一个名为 <code>next</code> 的<span class="term" data-definition="延续函数（Continuation，即参数中的 next）代表「瀑布流剩余的下游监听器直至最内层核心动作」；调用 await next() 即把执行权交给下一层并拿回其返回结果。">延续函数（next）</span>，它就是那颗绿色放行按钮。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧅</div>
+            <h4 class="pattern-title">先入后出的洋葱轨迹</h4>
+            <p class="pattern-desc">请求从最外层插件一路调 <code>next()</code> 钻进洋葱心执行真正动作，结果再沿着原路一层层往外退栈返回。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🛑</div>
+            <h4 class="pattern-title">有意<span class="term" data-definition="短路（Short-Circuit）指监听器在拥有裁决权时，故意不调用 next() 直接返回最终结果，从而跳过下游所有监听器与最内层默认动作。">短路（Short-Circuit）</span></h4>
+            <p class="pattern-desc">安检仪查出危险品时，故意不按放行钮、直接退回「禁止登机」结果——权限拒绝与错误接管正是靠它实现。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧹</div>
+            <h4 class="pattern-title"><code>finally</code> 必做现场还原</h4>
+            <p class="pattern-desc">如果外层临时替换了属性（例如换上带倒计时的取消信号），必须在 <code>finally</code> 块里恢复原状，保持下游后置阶段干净。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚨</div>
+          <div class="callout-content">
+            <strong class="callout-title">新手最容易踩的头号大坑：无意漏写 next()</strong>
+            <p>如果你的插件只打算「顺便打一行日志」或「给参数添个标记」，却忘了写 <code>return next()</code>，返回值就会变成 <code>undefined</code>，下游所有安全插件和真正的工具函数全部被当场截断归零！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：跟拍一次工具调用穿透洋葱圈的往返全过程</h2>
+        <p>
+          当大模型请求执行一个限时 5 秒的本地工具时，<code>ToolExecutionPipeline</code> 会开启 <code>tools/execute</code> 瀑布流。点击下方「下一步」，看清请求如何往里钻、结果又如何往外退：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p017-pipe","label":"1. 工具管线发起 ctx.waterfall(\"tools/execute\", exec, () => dispatchToolBody(exec))"},
+          {"highlight":"flow-p017-checkpoint","label":"2. 外层插件 session-checkpoint-policy 先做前置落盘检查，随后调用 await next() 向内放行","packet":true,"from":"p017-pipe","to":"p017-checkpoint"},
+          {"highlight":"flow-p017-timeout","label":"3. 内层插件 timeout-policy 挂上倒计时 deadline 信号替换 exec.signal，再调 await next() 进入核心","packet":true,"from":"p017-checkpoint","to":"p017-timeout"},
+          {"highlight":"flow-p017-body","label":"4. 抵达洋葱最中心：dispatchToolBody 真正运行工具代码并拿到执行结果","packet":true,"from":"p017-timeout","to":"p017-body"},
+          {"highlight":"flow-p017-timeout","label":"5. 结果向外退回 timeout-policy：检查是否自家定时器触发，并在 finally 中还原原始 exec.signal","packet":true,"from":"p017-body","to":"p017-timeout"},
+          {"highlight":"flow-p017-pipe","label":"6. 结果继续穿过外层插件最终回到工具管线，进入下一阶段 tools/post-execute！","packet":true,"from":"p017-timeout","to":"p017-pipe"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p017-pipe">
+              <div class="flow-actor-icon">🚀</div>
+              <span>工具管线入口<br>(Pipeline)</span>
+            </div>
+            <div class="flow-actor" id="flow-p017-checkpoint">
+              <div class="flow-actor-icon">📌</div>
+              <span>外层洋葱皮<br>(checkpoint-policy)</span>
+            </div>
+            <div class="flow-actor" id="flow-p017-timeout">
+              <div class="flow-actor-icon">⏱️</div>
+              <span>内层洋葱皮<br>(timeout-policy)</span>
+            </div>
+            <div class="flow-actor" id="flow-p017-body">
+              <div class="flow-actor-icon">🎯</div>
+              <span>洋葱心真身<br>(dispatchToolBody)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察从外向内委托、再从内向外返回的对折轨迹</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          什么时候<strong>必须调 <code>next()</code></strong>，什么时候<strong>故意不调 <code>next()</code></strong>？看群聊里三位守卫的现场示范：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p017">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="guard" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">锁</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">权限守卫 (tools/pre-execute)</span>
+                <p>模型想读取敏感密钥目录！我拥有准入否决权，这里<strong>故意不调用 <code>next()</code></strong>，直接返回 <code>{ kind: 'deny', reason: '禁止访问密钥目录' }</code> 当场拦停！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="timer" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">表</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">超时守卫 (timeout-policy)</span>
+                <p>下一单是合法的 <code>bash</code> 命令！我只负责计时监管，所以挂好闹钟后<strong>必须调用 <code>await next()</code></strong> 把接力棒传给真正的命令执行器。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="cordis" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">核</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">Cordis Waterfall 引擎</span>
+                <p>友情提醒：我在每个 <code>next</code> 内部还装了<span class="term" data-definition="单次调用锁（Single-Call Guard）指 Cordis 在每个 next 闭包中维护布尔标记 called；若同一个监听器手滑调了两次 next()，会立即抛出 'next() called multiple times' 防止工具被重复执行两遍。">单次调用锁</span>——同一个监听器里严禁调用两次 <code>next()</code>，重试逻辑必须通过上层循环或独立状态机完成！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p017-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读工具管线入口与超时插件的教科书级包裹</h2>
+        <p>
+          先看 <code>packages/core/tools/src/pipeline.ts</code> 中工具管线如何把真正的工具执行体 <code>dispatchToolBody</code> 塞进洋葱最中心：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/pipeline.ts · L377–L383</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">const</span> mutableExec = exec <span class="code-keyword">as</span> MutableToolRunContext</span>
+<span class="code-line">      <span class="code-keyword">const</span> carrier = <span class="code-function">scopeTarget</span>(<span class="code-keyword">this</span>.tools, exec.agent)</span>
+<span class="code-line">      <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.ctx.<span class="code-function">waterfall</span>(</span>
+<span class="code-line">        carrier, <span class="code-string">'tools/execute'</span>, mutableExec,</span>
+<span class="code-line">        () =&gt; <span class="code-keyword">this</span>.<span class="code-function">dispatchToolBody</span>(mutableExec),</span>
+<span class="code-line">      )</span>
+<span class="code-line">      <span class="code-keyword">const</span> normalized = <span class="code-keyword">this</span>.<span class="code-function">normalizeDispatchResult</span>(exec, result)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">准备可供环绕包装器临时替换 <code>signal</code> 的执行上下文 <code>mutableExec</code>，并绑定当前智能体的作用域载体 <code>carrier</code>。</p>
+              <p class="tl">发起 <code>ctx.waterfall</code>：第四个参数箭头函数 <code>() =&gt; this.dispatchToolBody(...)</code> 就是整颗洋葱最核心的终点站！</p>
+              <p class="tl">只有外围每一个 <code>tools/execute</code> 监听器都乖乖调用了 <code>next()</code>，这个箭头函数才会被真正触发；返回值再经 <code>normalizeDispatchResult</code> 归一化收口。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/guard/timeout-policy/src/index.ts</code> 的完整核心函数——短短二十余行，堪称编写环绕式中间件的满分范本：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/guard/timeout-policy/src/index.ts · L55–L81</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(<span class="code-property">ctx</span>: Context): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'tools/execute'</span>, <span class="code-keyword">async</span> (exec, next): Promise&lt;ToolExecutionResult&gt; =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> timeoutMs = exec.definition?.timeoutMs</span>
+<span class="code-line">    <span class="code-comment">// A tool that declares no budget: no deadline, delegate unchanged.</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (timeoutMs === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> <span class="code-function">next</span>()</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">using</span> d = <span class="code-function">deadline</span>(exec.signal, timeoutMs, TOOL_TIMEOUT)</span>
+<span class="code-line">    <span class="code-comment">// Swap the derived deadline onto exec for dispatch, then restore the</span></span>
+<span class="code-line">    <span class="code-comment">// caller's own signal so post-execute listeners never see this plugin's</span></span>
+<span class="code-line">    <span class="code-comment">// (possibly already-aborted) timeout signal.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> upstream = exec.signal</span>
+<span class="code-line">    exec.signal = d.signal</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-function">next</span>()</span>
+<span class="code-line">      <span class="code-comment">// If OUR timer fired (scoped by code — a nested outer deadline reads as</span></span>
+<span class="code-line">      <span class="code-comment">// undefined here), the tool/capability saw the abort and reached</span></span>
+<span class="code-line">      <span class="code-comment">// quiescence; replace whatever it returned (its own abort result) with the</span></span>
+<span class="code-line">      <span class="code-comment">// structured TOOL_TIMEOUT the model sees.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-function">timeoutOf</span>(d.signal, TOOL_TIMEOUT) !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> <span class="code-function">toolTimeoutResult</span>(timeoutMs)</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">return</span> result</span>
+<span class="code-line">    } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">      exec.signal = upstream</span>
+<span class="code-line">    }</span>
+<span class="code-line">  })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">快速旁路：若当前工具未声明超时预算 <code>timeoutMs</code>，立即调用 <code>return next()</code> 无感透传。</p>
+              <p class="tl">使用 TypeScript 的 <span class="term" data-definition="显式资源管理（using 关键字）会在代码块结束退出作用域时，自动调用对象的 [Symbol.dispose]() 方法清除定时器与事件监听，杜绝句柄泄漏。"><code>using</code> 语法</span>创建派生倒计时信号，函数退出时自动销毁底层定时器。</p>
+              <p class="tl">先备份上游原始信号 <code>upstream</code>，把合成了超时倒计时的 <code>d.signal</code> 挂载到 <code>exec.signal</code> 上，再调用 <code>await next()</code> 耐心等工具收尾停稳。</p>
+              <p class="tl">后置改写：若确认正是本插件的 <code>TOOL_TIMEOUT</code> 定时器到点触发，将返回结果替换为带标准错误码的结构化超时提示，方便大模型读懂并调整策略。</p>
+              <p class="tl">对称收尾：<code>finally</code> 块无条件把 <code>exec.signal = upstream</code> 还原回去，绝不把已过期的局部超时信号泄漏给后续管线。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：协作式收尾与对称式状态管理</h2>
+        <p>
+          细心的你可能已经注意到：<code>timeout-policy</code> 在超时发生时，并没有用粗暴的 <code>Promise.race</code> 丢下正在运行的子进程不管，它依然老老实实等待 <code>await next()</code> 停稳返回后再替换报错信息！
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🤝</div>
+            <div>
+              <strong>绝不遗弃半途子进程（No Abandoned Promises）</strong>
+              <p>倒计时一到，<code>d.signal</code> 会通知底层工具主动杀死子进程并清理临时锁文件；等底层彻底停稳归来后再汇报超时，防止僵尸进程在后台偷偷改文件。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">⚖️</div>
+            <div>
+              <strong>借用必还的对称纪律（Symmetrical Cleanup）</strong>
+              <p>凡是在 <code>await next()</code> 之前修改了共享上下文属性，必须在 <code>try ... finally</code> 中成对恢复，确保多个洋葱层叠在一起时互不污染。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 源码找茬挑战：为什么装上这个审计插件后，所有工具调用都神秘失效了？点击肇事代码行！</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="注册 tools/pre-execute 瀑布流监听器的签名是正确的。">
+              <span class="line-num">1</span><code>ctx.on('tools/pre-execute', async (exec, next) =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="拦截高危 rm 命令并主动短路返回 deny 决策，这属于合法的权限否决。">
+              <span class="line-num">2</span><code>  if (exec.name === 'bash' &amp;&amp; String(exec.arguments).includes('rm -rf /')) return { kind: 'deny', reason: '高危命令已拦截' }</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="打印审计日志本身没有问题，继续往下看函数是怎么结束的！">
+              <span class="line-num">3</span><code>  ctx.logger.info(`准备放行工具: ${exec.name}`)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="普通安全工具走到函数末尾时漏掉了 return next()！导致 async 函数隐式返回 Promise<undefined>，直接截断了整个 tools/pre-execute 瀑布流，下游审批插件与默认 allow 放行逻辑全部被跳过。">
+              <span class="line-num">4</span><code>})</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p017">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="洋葱圈模型遵循先进后出顺序：外层 A 先执行前置代码并调 next() 进入内层 B，B 再调 next() 触发核心函数；返回时先回到内层 B 执行后置代码，最后才回到外层 A 收尾。"
+               data-explanation-wrong="回想机场传送带与洋葱圈结构：先注册的监听器包裹在最外层，进入时走『A 前置 → B 前置 → 核心』，返回退栈时必然按相反顺序走『核心 → B 后置 → A 后置』。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 多层瀑布流执行顺序推演</span>
+              <p>在同一个上下文里，插件 A 先注册了 <code>tools/execute</code> 监听器，插件 B 后注册了 <code>tools/execute</code> 监听器（均未设置 <code>prepend</code>），且两者都在 <code>await next()</code> 前后各打印了一行日志。</p>
+            </div>
+            <h3 class="quiz-question">当一次工具调用正常跑完时，控制台打印的精确顺序是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>A 前置 → B 前置 → 工具核心执行 → B 后置 → A 后置</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>A 前置 → A 后置 → B 前置 → B 后置 → 工具核心执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>工具核心执行 → A 前置 → B 前置 → A 后置 → B 后置</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="Cordis 的 waterfall 为每一次派发维护单次调用守卫，在同一个监听器内第二次调用 next() 会直接抛出 'next() called multiple times' 错误；模型请求重试由专门的 agent/request-error 决策交回主循环重新发起步骤。"
+               data-explanation-wrong="翻看上一讲末尾或本讲提示：Cordis 在 next 闭包中设有布尔锁 called，同一个瀑布流监听器内部调用两次 next() 会当场抛错崩溃！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 在中间件里手写重试的陷阱</span>
+              <p>同事想在 <code>tools/execute</code> 监听器里写一段简易重试代码：<code>const r1 = await next(); if (r1.isError) return await next();</code>。</p>
+            </div>
+            <h3 class="quiz-question">这段代码在工具报错时会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>顺利把工具重新执行一遍并返回第二次结果</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第二次调用 next() 时立即抛出 Error('next() called multiple times')，因为单趟瀑布流延续函数只允许消费一次</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动把第二次调用转换成后台定时任务</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p017')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p017')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

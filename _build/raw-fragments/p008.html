@@ -1,0 +1,324 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：宇航员出舱前按任务定制的随身装备背包</h2>
+        <p>
+          主循环从收件箱领出你的提问后，并不会立刻把这一句话裸发给大模型。就像宇航员每次推开气闸门执行太空行走前，地面指挥中心都必须为他穿戴好氧气包、任务手册、舱外实时仪表读数与专用维修扳手。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，这个穿戴披挂的过程发生在每一步的 <code>preStep</code>（步前准备）阶段：由 <code>ctx.systemPrompt</code> 与 <code>ctx.tools</code> 协同打包出一份结构严密的<span class="term" data-definition="PromptAssembly（提示词组装成品）指单步准备阶段产出的完整指令集合，内含排好序的系统提示词分区、动态环境上下文、模板变量以及本步可用的工具 Schema 列表。">提示词组装成品（PromptAssembly）</span>。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>锁定模型路由与工具快照（Snapshot Pinning）</strong>
+              <p>先定格本步选用哪家模型（<code>ModelSelection</code>），再用 <span class="term" data-definition="ToolStep（单步工具快照）是在步准备阶段对当前智能体可见工具列表拍下的只读定妆照；模型在本步返回的所有工具调用都只准执行这份快照里声明过的工具。">ToolStep</span> 给当前已注册的工具列表拍一张不可篡改的定妆照。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>拼装静态系统指令分区（System Sections）</strong>
+              <p>把身份设定、工具使用守则、团队规范等固定文本按数值顺序（<code>order</code>）拼成<span class="term" data-definition="系统提示词（System Prompt）是位于对话最顶端的全局角色与行为准则说明，在多步对话中保持稳定以充分利用大模型服务商的前缀缓存加速。">系统提示词（System Prompt）</span>，稳稳守住服务商的<span class="term" data-definition="前缀缓存（Prefix Caching）是大模型 API 的一项核心计费与延迟优化：只要请求开头的一大段系统提示词和历史消息一字未改，云端就能直接复用已算好的注意力矩阵，省下高达 80% 以上的输入费用与首字等待时间。">前缀缓存（Prefix Caching）</span>。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>分离动态运行时环境快照（Runtime Context）</strong>
+              <p>把当前工作目录、沙盒权限等级、临时端口等可能随进程或中途切换而改变的信息，单独打包成用户侧动态上下文消息追加在队尾，绝不污染顶部的静态系统提示词。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧑‍🚀</div>
+          <div class="callout-content">
+            <strong class="callout-title">出舱背包的铁律：半路塞进来的扳手留到下一趟再用</strong>
+            <p>一旦 <code>ToolStep.capture</code> 拍下快照，哪怕模型思考的那几秒钟里外部插件又新注册了十个工具，本步的模型声明与后续工具执行也严格认准出舱那一刻锁定的清单，保证声明与执行 100% 对齐。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：拆解宇航员背包的三层内胆与点检对话</h2>
+        <p>
+          为什么 DeepSeek Harness 的系统提示词既支持几十个插件自由往里添砖加瓦，又能做到毫秒级缓存命中？秘密藏在背包内部清晰隔离的三层内胆结构里。
+        </p>
+        <p>
+          点击下方三个标签页，逐层透视每次向大模型发请求前组装出的真实数据结构：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p008-1', this)">第一层：静态系统分区</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p008-2', this)">第二层：动态运行上下文</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p008-3', this)">第三层：ToolStep 工具说明书</button>
+          </div>
+          <div class="layer-viewport" style="background:var(--color-surface);padding:var(--space-6)">
+            <div class="layer" id="layer-p008-1" style="display:block">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-accent)">📌 静态系统分区（PromptSection · 按 order 升序拼接）</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">order: -1000</span><span class="badge-desc"><strong>HARNESS_IDENTITY</strong>：底座核心身份声明，永远排在最顶部</span></div>
+                <div class="badge-item"><span class="badge-code">order: 0</span><span class="badge-desc"><strong>DEPLOYMENT_PERSONA_PREFIX</strong>：部署级角色人设前缀</span></div>
+                <div class="badge-item"><span class="badge-code">order: 1000~1500</span><span class="badge-desc"><strong>TOOL_BASH / READ / EDIT / GREP</strong>：随激活工具自动挂载的操作规范</span></div>
+                <div class="badge-item"><span class="badge-code">order: 10200</span><span class="badge-desc"><strong>DEPLOYMENT_PERSONA_SUFFIX</strong>：部署级收尾补充准则</span></div>
+              </div>
+              <p class="layer-description">这一层进驻会话开头的 <code>system/message</code>，跨步稳定不变，最大化命中云端前缀缓存。</p>
+            </div>
+
+            <div class="layer" id="layer-p008-2" style="display:none">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-info)">🧭 动态运行上下文（PromptContext · 变化时按需投影）</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">order: 100</span><span class="badge-desc"><strong>WORKING_DIRECTORY</strong>：当前会话所在的工作区目录路径</span></div>
+                <div class="badge-item"><span class="badge-code">order: 110</span><span class="badge-desc"><strong>SANDBOX_POLICY</strong>：当前生效的文件读写与网络隔离边界</span></div>
+                <div class="badge-item"><span class="badge-code">order: 115</span><span class="badge-desc"><strong>APPROVAL_POLICY</strong>：高危操作审批级别</span></div>
+                <div class="badge-item"><span class="badge-code">order: 200~220</span><span class="badge-desc"><strong>HARNESS_SOURCE / WEB_SURFACE</strong>：本机进程端口与界面入口信息</span></div>
+              </div>
+              <p class="layer-description">通过 <code>RuntimeContextProjection</code> 比对差异：只有当目录或策略真发生改变时才追加新快照，避免每步重复刷屏。</p>
+            </div>
+
+            <div class="layer" id="layer-p008-3" style="display:none">
+              <h4 style="margin-bottom:var(--space-3);color:var(--color-success)">🔧 锁定工具说明书（ToolSchema[] · 由 ToolStep 提供）</h4>
+              <div class="badge-list" style="margin:0">
+                <div class="badge-item"><span class="badge-code">name</span><span class="badge-desc">工具唯一调用名（如 <code>bash</code>、<code>read_file</code>）</span></div>
+                <div class="badge-item"><span class="badge-code">description</span><span class="badge-desc">给大模型阅读的使用时机与边界说明</span></div>
+                <div class="badge-item"><span class="badge-code">parameters</span><span class="badge-desc">严格的 <span class="term" data-definition="Tool Schema（工具参数结构定义）使用标准 JSON Schema 格式描述工具接收哪些字段、字段类型及必填约束，引导大模型输出合法的调用参数。">Tool Schema</span> 参数定义（内部超时 <code>timeoutMs</code> 等底座私有字段绝不外泄给模型）</span></div>
+              </div>
+              <p class="layer-description">当工具增减引发请求头变化时，底座还会自动记录 <code>request/header</code> 与工具变更记录供精确回放。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          组装完成后，数据还要经过一道<span class="term" data-definition="瀑布流（Waterfall）是 Cordis 框架的链式拦截事件模式：每个监听器接收当前载荷与 next() 函数，必须调用 next() 才能向下游传递并可修改返回值，不调 next() 则直接短路裁决。">瀑布流（Waterfall）</span>准入关卡 <code>agent/pre-step</code> 才会正式落盘。点击「下一条对话」观看四个组件在出舱前的配合：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p008">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">AgentLoop（主循环）</span>
+                <p>我已经领到用户消息，并锁定了本步模型 <code>deepseek-chat</code>。<code>Tools</code> 同志，快给当前可用工具拍张快照！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="tools" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">具</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">ToolStep（工具快照）</span>
+                <p>咔嚓！<code>ToolStep.capture</code> 已定格当前作用域下的 12 个工具定义，本步后续只认这 12 把扳手。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="prompt" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">词</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">SystemPrompt（提示词服务）</span>
+                <p>收到 <code>toolStep</code>！我已按 <code>order</code> 排好静态系统分区、解析好模板变量，并把这 12 个工具提取成干净的 <code>ToolSchema[]</code> 装进 <code>PromptAssembly</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="hook" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">检</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">agent/pre-step（步前准入瀑布流）</span>
+                <p>上下文体积正常，无需压缩拦截，裁决 <code>{ kind: 'enter' }</code> 放行！现在可以写入 <code>step/start</code> 正式点火发射了！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p008-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看清快照捕获与缓存保护注释</h2>
+        <p>
+          先看 <code>packages/core/agent-loop/src/agent.ts</code> 中 <code>preStep</code> 方法的核心 8 行——领票、定模型、拍工具快照、组装提示词、检查取消信号，五个动作一气呵成：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L289–L296</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> claimed = <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-function">claim</span>(target, position.<span class="code-property">turn</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> selection = <span class="code-keyword">this</span>.<span class="code-property">model</span>.<span class="code-function">current</span>()</span>
+<span class="code-line">    <span class="code-keyword">if</span> (selection === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">`agent "${this.id}" has no provider/model: set AgentOptions.provider and AgentOptions.model or record a model selection`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> toolStep = ToolStep.<span class="code-function">capture</span>(<span class="code-keyword">this</span>.<span class="code-property">loopCtx</span>.<span class="code-property">tools</span>, <span class="code-keyword">this</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> assembly = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">loopCtx</span>.<span class="code-property">systemPrompt</span>.<span class="code-function">assemble</span>({ ...<span class="code-function">assembleContextFor</span>(<span class="code-keyword">this</span>, signal), <span class="code-property">modelSelection</span>: selection, toolStep })</span>
+<span class="code-line">    signal.<span class="code-function">throwIfAborted</span>()</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">从收件箱原子领出本步待处理的消息批次 <code>claimed</code>。</p>
+              <p class="tl">读取当前生效的模型路由选择 <code>selection</code>（包含供应商、模型名与推理深度）。</p>
+              <p class="tl">如果既没有会话记录也没有初始默认模型配置，遵循快速失败原则立即抛出清晰可读的配置引导错误。</p>
+              <p class="tl">调用 <code>ToolStep.capture</code> 拍下当前智能体可见的全部工具快照，本步后续重试和工具执行全都锁定它。</p>
+              <p class="tl">将智能体作用域、取消信号、模型选择与 <code>toolStep</code> 一并传入 <code>systemPrompt.assemble</code> 完成全身披挂。</p>
+              <p class="tl">异步组装刚结束立刻调用 <code>signal.throwIfAborted()</code>：若期间用户点了停止，当场中断，绝不污染会话账本。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/system-prompt/src/index.ts</code>，看第 233–242 行的 <code>CONTEXT_ORDERS</code> 常量定义——第 238 行那句英文原版注释直白道破了动静分离的缓存玄机：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/system-prompt/src/index.ts · L233–L242</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">const</span> CONTEXT_ORDERS = {</span>
+<span class="code-line">  <span class="code-property">WORKING_DIRECTORY</span>: <span class="code-number">100</span>,</span>
+<span class="code-line">  <span class="code-property">SANDBOX_POLICY</span>: <span class="code-number">110</span>,</span>
+<span class="code-line">  <span class="code-property">APPROVAL_POLICY</span>: <span class="code-number">115</span>,</span>
+<span class="code-line">  <span class="code-property">SUBAGENT_DELEGATION</span>: <span class="code-number">120</span>,</span>
+<span class="code-line">  <span class="code-comment">// Process-specific paths and endpoints stay out of the cached system prompt.</span></span>
+<span class="code-line">  <span class="code-property">HARNESS_SOURCE</span>: <span class="code-number">200</span>,</span>
+<span class="code-line">  <span class="code-property">WEB_SURFACE</span>: <span class="code-number">210</span>,</span>
+<span class="code-line">  <span class="code-property">PLUGIN_CLIS</span>: <span class="code-number">220</span>,</span>
+<span class="code-line">} <span class="code-keyword">as const</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义动态运行上下文（<code>PromptContext</code>）的中央排序编号表。</p>
+              <p class="tl"><code>100</code>：工作目录排在最前，让模型先看清自己站在哪个文件夹里。</p>
+              <p class="tl"><code>110 ~ 120</code>：紧跟沙盒限制、审批规则与子智能体委派上下文。</p>
+              <p class="tl">核心架构注释：「与具体进程绑定的路径和端口端点一律留在已缓存的系统提示词之外」！因为每次重启端口一变，若混在系统提示词里就会让整段数万字的历史缓存全部失效重算。</p>
+              <p class="tl"><code>200 ~ 220</code>：源码路径、Web 监听地址和插件 CLI 路径统一收拢在动态上下文尾部。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：保护前缀缓存与延迟落盘承诺</h2>
+        <p>
+          很多团队自己搭智能体时，习惯在系统提示词第一行塞进一句 <code>当前时间：2026-12-03 17:35:01</code> 或临时端口号。结果每发一步请求，首行文字都在变，大模型云端的前缀缓存命中率直接归零，账单翻倍且响应奇慢无比。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">💰</div>
+            <div>
+              <strong>动静严格分家，守住缓存前缀（Cache-Friendly Prefix）</strong>
+              <p>不变的规矩注册为 <code>PromptSection</code> 放头部；易变的目录、端口和策略注册为 <code>PromptContext</code> 放对话流尾部，并且仅在内容真正变化时才写入新节点。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-success-light)">🛡️</div>
+            <div>
+              <strong>先备妥适配器，再向账本提交输入（Zero-Orphan Admission）</strong>
+              <p>主循环在写入 <code>step/start</code> 后，还会先跑完 <code>prepareCall</code> 确认模型适配器就绪且未被取消，最后才同步把 <code>system/message</code> 和 <code>user/message</code> 写进会话账本，确保取消时不留半截孤儿消息。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">插件开发黄金准则</strong>
+            <p>以后你为 DeepSeek Harness 编写自定义插件时，凡是跨步固定的角色说明用 <code>ctx.systemPrompt.section()</code>；凡是含时间戳、动态路径、实时状态的字段一律用 <code>ctx.systemPrompt.context()</code>！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p008">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="大模型的前缀缓存从请求最顶部的系统提示词开始逐 Token 连续匹配；一旦顶部混入每次重启或每步都会变化的随机端口号或秒级时间，后续数万 Token 的工具定义与对话历史缓存都会全部失效。"
+               data-explanation-wrong="回想一下 CONTEXT_ORDERS 源码里的那句注释：Process-specific paths and endpoints stay out of the cached system prompt。前缀缓存要求开头的 Token 序列严格一致，顶部一旦变动，整条历史链路的缓存都会作废。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 成本与延迟排障</span>
+              <p>同事写了一个本地预览服务插件，每次启动分配一个随机端口（如 <code>localhost:54321</code>），并把这行地址拼在了 <code>HARNESS_IDENTITY</code> 系统提示词分区的最前面。上线后发现长会话重启恢复时，API 的 <code>cacheReadTokens</code>（缓存读取量）暴跌为零。</p>
+            </div>
+            <h3 class="quiz-question">你应该如何重构这段插件代码来恢复极速缓存命中？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把系统提示词里的所有工具使用说明全部删掉，彻底放弃提示词引导</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在每次请求前先睡眠等待 5 秒钟，让云端服务器有时间预热</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将该随机端口信息移出静态 <code>PromptSection</code>，改用动态 <code>PromptContext</code>（如 <code>WEB_SURFACE</code> 层级）按需投影在消息流后部</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="ToolStep.capture 在本步 preStep 阶段就已经拍下了本步唯一认可的工具定妆照；模型正在流式回答期间外部新增的工具会在下一步（Step 2）重新执行 capture 时正式纳入背包。"
+               data-explanation-wrong="回顾宇航员出舱背包的快照锁定契约（ToolStep）：本步只能执行 preStep 阶段捕获声明过的工具条目，模型思考期间新增的注册项一律留到下一步（next step）生效。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 动态工具挂载生效时机</span>
+              <p>在第 1 步（Step 1）大模型已经开始流式思考的第 2 秒钟，用户在设置面板里一键启用了一个全新的 MCP 数据库查询工具插件，该插件当场向 <code>ctx.tools</code> 完成了注册。</p>
+            </div>
+            <h3 class="quiz-question">这个新注册的数据库查询工具最早会在什么时候对当前智能体生效？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>立刻强行打断正在吐字的第 1 步请求，篡改已发出的请求头重发</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第 1 步继续使用已锁定的 <code>ToolStep</code> 快照安全跑完；进入第 2 步（Step 2）执行新的 <code>ToolStep.capture</code> 时自动生效</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>永远不会在当前会话生效，必须彻底删除会话重建才能看到新工具</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p008')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p008')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,331 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：急诊手术中心墙上的实时调度白板与摘牌认领制</h2>
+        <p>
+          走进繁忙的大型急诊手术中心，五位外科主治医师正在同一层手术区并肩作战。为了防止两位医生同时冲进同一间手术室切开同一个病灶，也避免在化验结果出来前就盲目动刀，走廊中央挂着一块唯一权威的<strong>实时手术调度白板</strong>。
+        </p>
+        <p>
+          每张任务卡都标明了当前版本号、前置化验单编号与涉及的器官区域；医生动手前必须先走到白板前核对版本号并摘牌登记自己的名字。在 DeepSeek Harness 中，这套让多个智能体安全共享同一个代码工作区的协作中枢就是 <code>@deepseek-ai/dsh-agent-team</code>（团队共享任务看板）。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📋</div>
+            <h4 class="pattern-title">根会话唯一账本（Lead Journal）</h4>
+            <p class="pattern-desc">整支团队围绕顶层根智能体（<span class="term" data-definition="Team Lead（团队主智能体）：子智能体树的顶层根会话（名字固定为 lead），全队所有共享任务的快照事件唯一追加保存在它的会话日志中。">Team Lead</span>）组建；所有任务卡片的状态变迁统一串行写入根会话日志，杜绝多份副本数据分叉。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔢</div>
+            <h4 class="pattern-title">乐观并发认领（CAS Revision）</h4>
+            <p class="pattern-desc">每次修改任务都必须提交刚才读到的 <code>expectedRevision</code>（期望版本号），底层执行 <span class="term" data-definition="Compare-And-Set（简称 CAS，比较并交换）：一种乐观并发控制机制，只有当前最新版本号与调用方提交的期望版本号完全相等时才允许写入并把版本号加一，否则立即报错拒绝覆盖。">CAS（比较并交换）</span> 原子校验，彻底拦截两人撞车抢单。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🕸️</div>
+            <h4 class="pattern-title">无环依赖图（Task DAG）</h4>
+            <p class="pattern-desc">通过 <code>blockedBy</code> 声明前置任务，看板在写入时强制校验 <span class="term" data-definition="DAG（Directed Acyclic Graph，有向无环图）：只有单向先后依赖、绝不存在 A 等 B 且 B 又等 A 死锁环路的任务关系网。">DAG（有向无环图）</span>，自动计算每张卡片是否真正就绪可领（<code>ready</code>）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🚧</div>
+            <h4 class="pattern-title">写入范围预警（Write Scopes）</h4>
+            <p class="pattern-desc">任务可登记预期改动的相对目录前缀 <span class="term" data-definition="writeScopes（协商式写入范围）：任务声明拟修改的工作区相对文件或目录路径前缀；看板自动检测在途任务之间的范围重叠并生成告警提示。">writeScopes</span>，一旦两张未完成任务卡范围重叠，视图自动亮起冲突警告。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">📢</div>
+          <div class="callout-content">
+            <strong class="callout-title">白板静默铁律：改看板绝不自动拍醒沉睡队友</strong>
+            <p>白板只负责忠实记录任务状态，任何创建、认领或完成任务的动作都不会往队友收件箱塞消息，也不会唤醒空闲智能体；需要某位队友立即行动时，必须显式调用上一讲学过的 <code>send_message</code> 点名通知。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：多智能体如何围绕一块白板有序拆解与抢单？</h2>
+        <p>
+          当用户在会话中开启 Team 模式（写入 <code>team/mode</code> 事件）时，<code>dsh-tool-agent-team</code> 插件会瞬间为根智能体及其名下所有活跃子智能体同步挂载四个看板工具：<code>team_task_create</code>、<code>team_task_list</code>、<code>team_task_get</code> 与 <code>team_task_update</code>。点击下方标签切换查看三大协同防线：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p062-cas', this)">1. 乐观版本号防撞车</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p062-dag', this)">2. 依赖阻塞与环形拦截</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p062-scope', this)">3. 目录重叠预警与所有权</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p062-cas" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🔐 串行事务队列 + <code>expectedRevision</code> 双保险</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>智能体 A 与 B 同时读到 <code>task-1</code>（当前 <code>revision: 1</code>）</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>请求进入 <code>TeamJournal.transact</code> 按到达顺序排队执行</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>A 先成交，写入快照并将版本号推进为 <code>revision: 2</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">4</div><p>B 拿着旧号 <code>1</code> 进场，当场收到 <code>TEAM_TASK_STALE_REVISION</code> 退回</p></div>
+              </div>
+              <p class="layer-description">每次状态变更都在根会话日志中写入一份完整的最新 <code>TeamTaskSnapshot</code>（全量快照），回放与前端投影直接覆盖旧值即可，简单可靠。</p>
+            </div>
+
+            <div class="layer" id="layer-p062-dag" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">⛓️ <code>assertTaskGraphCandidate</code>：杜绝死锁环与超前施工</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">TEAM_TASK_DEPENDENCY_CYCLE</span>
+                  <span class="badge-desc">修改 <code>blocked_by</code> 时若形成 <code>task-1 → task-2 → task-1</code> 环路，图检测算法当场抛错拦截。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">TEAM_TASK_BLOCKED</span>
+                  <span class="badge-desc">只要 <code>blockedBy</code> 列表里还有一个前置任务尚未达到 <code>completed</code> 状态，该任务的 <code>ready</code> 就为 <code>false</code>，任何认领或指派都会被阻断。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">TEAM_TASK_HAS_DEPENDENTS</span>
+                  <span class="badge-desc">若某张任务卡仍被其他未删除的任务依赖，系统禁止将其标记为 <code>deleted</code>（墓碑删除），防止下游任务悬空。</span>
+                </div>
+              </div>
+              <p class="layer-description">依赖图约束在底座代码层硬性把关，即便大模型一时糊涂排错了顺序，也会立即收到精准错误码修正计划。</p>
+            </div>
+
+            <div class="layer" id="layer-p062-scope" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🧭 协商式范围告警与分级控制权</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">writeScopeWarnings</span>
+                  <span class="badge-desc">因为全队共享同一个真实文件系统目录，看板自动比对未完成任务的相对路径前缀（如 <code>packages/api</code> 与 <code>packages/api/src</code>），发现包含或相同立即在视图中生成告警。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">Team Lead vs Owner</span>
+                  <span class="badge-desc">普通成员可以自己 <code>claim</code>（认领）就绪任务，并对名下任务执行 <code>complete</code> / <code>release</code> / <code>edit</code>；唯有根智能体 <code>lead</code> 拥有跨成员强制调配权 <code>reassign</code>。</span>
+                </div>
+              </div>
+              <p class="layer-description">注意 <code>writeScopes</code> 是面向智能体推理的透明预警信号，提醒协作者主动错开文件边界并在合入前统一跑测试。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          点击下方群聊剧场的「下一条对话」，旁观主智能体 <code>lead</code> 与两位队友 <code>coder-a</code>、<code>coder-b</code> 在手术白板前的一次真实协同抢单过程：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p062">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="lead" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">主</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">lead（Team Lead 根智能体）</span>
+                <p>我已在白板上挂出三张任务卡：<code>task-1</code>（重构数据库 Schema，<code>write_scopes: ["packages/db"]</code>）、<code>task-2</code>（编写迁移测试，<code>write_scopes: ["packages/test"]</code>），以及设置了 <code>blocked_by: ["task-1"]</code> 的 <code>task-3</code>（更新上层接口）。现在发消息请两位队友开工！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="codera" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">A</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">coder-a（队友智能体 A）</span>
+                <p>我调用 <code>team_task_list({ ready: true, unowned: true })</code> 看到 <code>task-1</code> 和 <code>task-2</code> 可领（<code>task-3</code> 因依赖未完自动被筛掉）。我立刻发送 <code>team_task_update({ task_id: "task-1", expected_revision: 1, action: "claim" })</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="board" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">板</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">TeamTaskBoard（共享任务看板服务）</span>
+                <p><code>coder-a</code> 摘牌成功！<code>task-1</code> 状态变更为 <code>in_progress</code>，负责人记为 <code>coder-a</code>，版本号升至 <code>revision: 2</code>，已落盘写入 <code>lead</code> 的会话账本。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="coderb" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">B</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">coder-b（晚半拍的队友智能体 B）</span>
+                <p>哎呀，我刚才也拿着 <code>expected_revision: 1</code> 去认领 <code>task-1</code>，看板立刻返回了 <code>TEAM_TASK_STALE_REVISION</code>（当前已是版本 2）！好险没跟 A 改坏同一个目录，我马上改领互不冲突的 <code>task-2</code>！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p062-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：持久化任务快照结构与摘牌认领三道闸</h2>
+        <p>
+          先打开 <code>packages/team/agent-team/src/types.ts</code>，查看写入根会话日志的持久化记录 <code>TeamTaskSnapshot</code>。每一个字段都经过深思熟虑，兼顾了运行期严密鉴权与历史会话离线回放：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/team/agent-team/src/types.ts · L64–L75</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">TeamTaskSnapshot</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">id</span>: TeamTaskId</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">revision</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">subject</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">description</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">status</span>: TeamTaskStatus</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">ownerId</span>?: SessionId</span>
+<span class="code-line">  <span class="code-comment">/** Immutable agent path captured at assignment; absent on unnamed historical owners. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">ownerName</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">blockedBy</span>: TeamTaskId[]</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">writeScopes</span>: <span class="code-keyword">string</span>[]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明持久化任务完整快照接口 <code>TeamTaskSnapshot</code>。</p>
+              <p class="tl"><code>id</code>：带品牌类型的团队内唯一任务编号（格式为 <code>task-1</code>、<code>task-2</code> 递增）。</p>
+              <p class="tl"><code>revision</code>：乐观锁版本号，创建时为 <code>1</code>，每次合法变更严格加 <code>1</code>。</p>
+              <p class="tl"><code>subject</code> 与 <code>description</code>：简明标题（上限 200 字符）与完整验收要求（上限 16384 字符）。</p>
+              <p class="tl"><code>status</code>：四态生命周期（<code>pending</code> 待办、<code>in_progress</code> 进行中、<code>completed</code> 已完成、<code>deleted</code> <span class="term" data-definition="Tombstone（墓碑记录）：删除数据时在日志中写入一条状态为 deleted 的终态快照保留编号占位，既让列表隐藏它，又防止该编号被后续新任务重复分配造成混淆。">Tombstone 墓碑</span>）。</p>
+              <p class="tl"><code>ownerId</code>：底层权限核验的唯一真凭实据——认领者真实的持久化 <code>SessionId</code>。</p>
+              <p class="tl"><code>ownerName</code>：认领瞬间定格下来的智能体可读路径名（如 <code>coder-a</code>），方便前端面板与大模型直观阅读。</p>
+              <p class="tl"><code>blockedBy</code> 与 <code>writeScopes</code>：前置阻塞任务 ID 列表与规范化后的工作区相对路径前缀数组。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/team/agent-team/src/task-board.ts</code>，在通过外层 <code>expectedRevision</code> 版本比对之后，看看 <code>claim</code>（摘牌认领）分支如何连续守住归属权、状态机与前置依赖三道关卡：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/team/agent-team/src/task-board.ts · L143–L156</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">case</span> <span class="code-string">'claim'</span>: {</span>
+<span class="code-line">          <span class="code-keyword">if</span> (current.<span class="code-property">ownerId</span> !== <span class="code-keyword">undefined</span> &amp;&amp; current.<span class="code-property">ownerId</span> !== caller.<span class="code-property">id</span>) {</span>
+<span class="code-line">            <span class="code-keyword">throw new</span> <span class="code-function">TeamError</span>(<span class="code-string">`team task "${current.id}" is owned by another member`</span>, <span class="code-string">'TEAM_TASK_ALREADY_CLAIMED'</span>)</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">if</span> (current.<span class="code-property">status</span> !== <span class="code-string">'pending'</span>) {</span>
+<span class="code-line">            <span class="code-keyword">throw new</span> <span class="code-function">TeamError</span>(<span class="code-string">`team task "${current.id}" is ${current.status}; claim requires pending`</span>, <span class="code-string">'TEAM_TASK_BLOCKED'</span>)</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">if</span> (!<span class="code-function">taskReady</span>(state, current)) {</span>
+<span class="code-line">            <span class="code-keyword">throw new</span> <span class="code-function">TeamError</span>(<span class="code-string">`team task "${current.id}" has unfinished dependencies; complete them before claiming`</span>, <span class="code-string">'TEAM_TASK_BLOCKED'</span>)</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">const</span> name = <span class="code-keyword">this</span>.<span class="code-property">ctx</span>.<span class="code-property">subagents</span>.<span class="code-function">namesOf</span>(caller).<span class="code-property">self</span></span>
+<span class="code-line">          next = { ...<span class="code-keyword">this</span>.<span class="code-function">withoutOwner</span>(current), <span class="code-property">status</span>: <span class="code-string">'in_progress'</span>, <span class="code-property">ownerId</span>: caller.<span class="code-property">id</span>,</span>
+<span class="code-line">            ...name === caller.<span class="code-property">id</span> ? {} : { <span class="code-property">ownerName</span>: name } }</span>
+<span class="code-line">          <span class="code-keyword">break</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">进入 <code>'claim'</code>（成员自主认领任务）动作分支。</p>
+              <p class="tl">第一道闸（防越权抢夺）：如果任务已经有主且负责人并非调用者本人，立刻抛出 <code>TEAM_TASK_ALREADY_CLAIMED</code>。</p>
+              <p class="tl">第二道闸（状态机校验）：只有处于 <code>'pending'</code>（待办）状态的任务才允许被认领，已完成或进行中的一律拦截。</p>
+              <p class="tl">第三道闸（前置依赖放行）：调用 <code>taskReady(state, current)</code> 确认所有 <code>blockedBy</code> 前置任务均已处于 <code>'completed'</code> 状态，未就绪则报 <code>TEAM_TASK_BLOCKED</code>。</p>
+              <p class="tl">通过子智能体服务查询当前认领者的模型可读名称 <code>name</code>。</p>
+              <p class="tl">构造下一版快照：先清理旧归属字段，再将状态推进为 <code>'in_progress'</code>，填入真实的 <code>ownerId: caller.id</code>。</p>
+              <p class="tl">若调用者拥有独立可读名称（异于原始 <code>SessionId</code>），同步定格记录到 <code>ownerName</code>，随后由外层统一递增 <code>revision</code> 落盘提交！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：为什么「看板状态」与「消息唤醒」必须正交分离？</h2>
+        <p>
+          很多团队协作原型喜欢把任务板做成「全自动触发器」：只要有人改了一下任务描述或完成了上游任务，系统就自动把所有成员全部叫醒跑一轮大模型。结果一个 5 人团队更新 6 次任务就触发 30 轮无效推理风暴，账单瞬间爆炸！
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">正交架构之美：复用底座原语，拒绝重复造轮子</strong>
+            <p>早期的 Team 模块曾自己维护过一套队友花名册和私有邮箱；演进成熟后的 DSH 果断砍掉了冗余设施——<strong>创建队友直接用 <code>subagent</code>，点对点叫醒队友直接用 <code>send_message</code>，<code>agent-team</code> 100% 专注管好共享任务 DAG 白板</strong>。看板改动保持静默零打扰，唤醒时机完全交由智能体按需精准发信控制。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p062">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="在 DSH Team 架构中，任务状态变更绝不会自动向收件箱投递消息或唤醒空闲智能体（Task readiness never starts an owner）。coder-a 完成上游任务后若希望闲置的 coder-b 立即接手下游任务，应当主动调用 send_message 点名通知 coder-b 或汇报给 lead 调度。"
+               data-explanation-wrong="回想第一节与 tool-agent-team 策略原文：Task readiness never starts an owner. Task changes do not end wait_agent calls, add inbox messages, or start idle agents. 需要队友行动时必须显式调用 send_message！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 依赖解锁与唤醒协同</span>
+              <p>白板上的 <code>task-2</code>（前端联调）设置了 <code>blocked_by: ["task-1"]</code>，并由 <code>lead</code> 提前指定或约定由队友 <code>coder-b</code> 负责；目前 <code>coder-b</code> 已结束上一轮处于空闲（<code>idle</code>）状态。现在队友 <code>coder-a</code> 刚刚调用 <code>team_task_update</code> 将 <code>task-1</code> 标记为 <code>completed</code>。</p>
+            </div>
+            <h3 class="quiz-question"><code>task-1</code> 变为已完成的那一瞬间，空闲中的 <code>coder-b</code> 会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>看板会自动生成一条系统弹窗消息强行把 <code>coder-b</code> 从休眠中拉起开始改代码</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>task-2</code> 在白板上的计算属性 <code>ready</code> 变为 <code>true</code>，但空闲的 <code>coder-b</code> 不会被看板改动自动唤醒；需由 <code>coder-a</code> 或 <code>lead</code> 显式调用 <code>send_message</code> 通知它开工</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>task-2</code> 会连同 <code>task-1</code> 一起自动变成 <code>completed</code> 状态</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="writeScopes 是规范化的协商式路径前缀（advisory, not a lock），用于在不封锁文件系统的前提下向全队暴露潜在的并行改写冲突（通过 writeScopeWarnings 呈现）；最佳工程实践是在规划阶段将写操作拆分为互不重叠的子目录范围，并由汇总智能体最后审查完整 diff 与运行测试。"
+               data-explanation-wrong="查看 docs/subsystems/agent-team.md 与 TEAM_POLICY 原文：writeScopes are normalized advisory path prefixes rather than locks。它提供冲突告警，真正的零踩踏依赖合理拆分互不重叠的写目录范围。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 共享工作区防冲突策略</span>
+              <p>你开启 Team 模式让 3 个智能体并行重构一个大型全栈项目。你在任务面板里看到两张进行中的任务卡上亮起了 <code>writeScopeWarnings</code> 黄色告警。</p>
+            </div>
+            <h3 class="quiz-question">关于 <code>writeScopes</code> 与这条告警的真实含义，以下哪项判断最准确？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>全队共享同一套工作区文件，<code>writeScopes</code> 是协商式目录前缀预警机制；亮起告警说明两项任务的预计修改路径存在重叠，应及时调整分工拆成互不相交的模块，防止互相覆盖代码</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>操作系统内核已经把重叠目录锁死成了只读硬盘，两个智能体谁也写不进去</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>代表磁盘剩余空间不足 10%，需要清理缓存文件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p062')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p062')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

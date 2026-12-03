@@ -1,0 +1,314 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：博物馆保存古籍原件与并列陈列新译本的文物规程</h2>
+        <p>
+          走进故宫或国家图书馆的善本修复室，你会发现一条绝不可逾越的文物铁律：修复师永远不会拿涂改液和圆珠笔直接在宋代孤本原件上修改错别字。当现代学术标准更新时，馆方会把原件封存在恒温柜里，另外用新纸张誊写一份<strong>新译勘误本</strong>并排放在旁边的展柜中。
+        </p>
+        <p>
+          用户的历史会话数据就是软件里的珍贵孤本。每当 DeepSeek Harness 的会话格式版本 <span class="term" data-definition="SESSION_FORMAT_VERSION（会话格式版本号）：单调递增的正整数常量（当前为 4），唯一决定当前代码写出新会话时盖上的格式印章。">SESSION_FORMAT_VERSION</span> 升级时，<code>session-persistence-jsonl</code> 绝不原地覆盖旧文件，一律在同一会话目录下并列生成带版本号的新一代压缩文件。
+        </p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">~/.dsh/sessions/proj_a1b2/sess_9f8e/</span>
+            <span class="ft-desc">单个会话的专属物理目录（多代并存，旧代只读冻结）</span>
+            <div class="ft-children">
+              <div class="ft-file">
+                <span class="ft-name">session.jsonl.zstd</span>
+                <span class="ft-desc">v0 初代原件（保留历史无版本号文件名，永不删除或改写）</span>
+              </div>
+              <div class="ft-file">
+                <span class="ft-name">session.v3.jsonl.zstd</span>
+                <span class="ft-desc">v3 历史代际文件（曾在旧版客户端运行留下的冻结快照）</span>
+              </div>
+              <div class="ft-file">
+                <span class="ft-name">session.v4.jsonl.zstd</span>
+                <span class="ft-desc">v4 当前生效代际（经相邻代迁移链验证后排他发布的最新账本）</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📦</div>
+            <h4 class="pattern-title">JSONL + Zstandard 帧存储</h4>
+            <p class="pattern-desc">底层采用一行一条事件的 <span class="term" data-definition="JSONL（JSON Lines，行分隔 JSON）：每行存放一个独立完整 JSON 对象的纯文本格式，天然适合只追加日志与断电尾部截断修复。">JSONL</span> 搭配开启校验和的 <span class="term" data-definition="Zstandard（简称 zstd）：兼顾极高压缩率与闪电般解压速度的现代无损帧压缩算法，支持按独立压缩帧追加写入与损坏检测。">zstd 帧压缩</span>，兼顾高压缩比与流式追加安全。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪜</div>
+            <h4 class="pattern-title">相邻代单步迁移链</h4>
+            <p class="pattern-desc">升级通过 <code>v0→v1→v2→v3→v4</code> <span class="term" data-definition="相邻代迁移链（Adjacent Migration Chain）：每一节只负责把第 N 版纯函数转换为第 N+1 版的串联流水线，避免为任意两个历史版本两两编写转换器导致的组合爆炸。">相邻代迁移链</span>逐级纯函数变换完成，内存中一步到位，落盘只写最终目标代。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🪪</div>
+            <h4 class="pattern-title">物理指纹与隔离验真</h4>
+            <p class="pattern-desc">迁移前后比对源文件的 <span class="term" data-definition="物理身份指纹（JsonlPhysicalIdentity）：同时记录磁盘设备号 dev、节点号 ino、字节大小与纳秒级修改时间的复合标识，用于精确证明迁移期间源文件未被并发篡改。">物理身份指纹（JsonlPhysicalIdentity）</span>，并在独立 Worker 线程全量核验新文件后才正式挂牌。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一份 v3 老会话是如何安全升级为 v4 的？</h2>
+        <p>
+          当你用新版客户端打开一条半年前保存的 <code>session.v3.jsonl.zstd</code> 会话时，后台会启动一套堪比银行金库交接的四步排他发布流程。点击下方动画「下一步」，观察整个零风险升级管线：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p036-src","label":"1. 锁定冻结原件：读取 session.v3.jsonl.zstd 完整字节，并拍下包含 inode 与纳秒时间戳的物理身份指纹"},
+          {"highlight":"flow-p036-chain","label":"2. 内存单步流水线：v3→v4 迁移阶段逐条重映射事件序号、抬升工具结果角色并补齐历史子会话目录事实","packet":true,"from":"p036-src","to":"p036-chain"},
+          {"highlight":"flow-p036-worker","label":"3. 临时文件写入与隔离验真：编码为带校验和的 zstd 临时文件，派独立 Worker 线程从头解压复核事件数与摘要","packet":true,"from":"p036-chain","to":"p036-worker"},
+          {"highlight":"flow-p036-dst","label":"4. 复核源指纹未变后，通过硬链接排他创建 session.v4.jsonl.zstd，旧版 v3 原件毫发无损继续留存！","packet":true,"from":"p036-worker","to":"p036-dst"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p036-src">
+              <div class="flow-actor-icon">📜</div>
+              <span>历史冻结原件<br>(v3.jsonl.zstd)</span>
+            </div>
+            <div class="flow-actor" id="flow-p036-chain">
+              <div class="flow-actor-icon">⚗️</div>
+              <span>相邻迁移流水线<br>(v3→v4 Stage)</span>
+            </div>
+            <div class="flow-actor" id="flow-p036-worker">
+              <div class="flow-actor-icon">🔬</div>
+              <span>隔离校验线程<br>(Verify Worker)</span>
+            </div>
+            <div class="flow-actor" id="flow-p036-dst">
+              <div class="flow-actor-icon">🏛️</div>
+              <span>新代正式发布<br>(v4.jsonl.zstd)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍永不覆写历史的代际升级流水线</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么业界大型持久化系统都钟爱「相邻代单步迁移链」？看看下面三个工程步骤的清晰分工：
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>复杂度从平方级降为线性级</strong>
+              <p>从 v0 演进到 v4 只需维护 4 个单步转换包（0→1、1→2、2→3、3→4）；每发布新版本只需专注写好「最后一代到新一代」这一跳，旧转换包完全冻结无需返工。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>长文件解码主动让出事件循环（500ms 切片）</strong>
+              <p>面对上百兆的超长历史会话，<code>generation.ts</code> 每解码 500 毫秒或每写出固定字节块就会主动让出主线程调度权，保证后台迁移期间界面依然丝滑响应。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>预发布版同样享有正式数据尊严</strong>
+              <p><code>docs/session-format-status.md</code> 明确立规：哪怕是带有 <code>rc</code> 或 <code>beta</code> 标签的公开发布版本，只要真实用户产生过数据，该格式即刻锁定为不可破坏的历史承诺。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读物理身份指纹与 v3→v4 事件转换管线</h2>
+        <p>
+          先打开 <code>packages/session/session-persistence-jsonl/src/generation.ts</code>，看底座如何用 <code>bigint</code> 纳秒级精度定义一份物理文件的唯一身份 <code>JsonlPhysicalIdentity</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-persistence-jsonl/src/generation.ts · L162–L174</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">JsonlPhysicalIdentity</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">dev</span>: <span class="code-keyword">bigint</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">ino</span>: <span class="code-keyword">bigint</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">size</span>: <span class="code-keyword">bigint</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">mtimeNs</span>: <span class="code-keyword">bigint</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">ctimeNs</span>: <span class="code-keyword">bigint</span></span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Exact bytes of one stable file revision together with the stat identity that proved it stable. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">StablePhysicalFile</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">bytes</span>: Buffer</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">identity</span>: JsonlPhysicalIdentity</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明物理文件身份接口，全部采用 64 位大整数 <code>bigint</code> 防止高精度节点号或纳秒溢出失真。</p>
+              <p class="tl"><code>dev</code> 与 <code>ino</code>：操作系统底层的磁盘设备号与索引节点号，哪怕文件被重命名替换也能瞬间识破。</p>
+              <p class="tl"><code>size</code>、<code>mtimeNs</code>、<code>ctimeNs</code>：精确到纳秒的文件体积、内容修改时间与状态变更时间。</p>
+              <p class="tl"><code>StablePhysicalFile</code> 把读取到的完整内存字节 <code>bytes</code> 与读取前后两次核验一致的 <code>identity</code> 绑在一起——若迁移完成准备挂牌前发现源文件指纹变了，立刻抛 <code>JsonlGenerationSourceChangedError</code> 拒绝发布脏结果！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/session/session-format-v3-to-v4/src/migration.ts</code>，欣赏单步迁移舞台 <code>ReleasedV3ToV4Stage</code> 把一条 v3 事件纯净变换为 v4 事件的流水线末尾十行：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-format-v3-to-v4/src/migration.ts · L102–L111</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> remapped = <span class="code-function">remapV3References</span>(event, targetSeq, <span class="code-keyword">this</span>.<span class="code-property">mapping</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">mapping</span>.<span class="code-function">push</span>(targetSeq)</span>
+<span class="code-line">    <span class="code-keyword">const</span> rewritten = <span class="code-function">mapEventMessages</span>(remapped, (message) =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">const</span> source = message[<span class="code-string">'source'</span>]</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!<span class="code-function">isSessionFormatJsonObject</span>(source)) <span class="code-keyword">return</span> message</span>
+<span class="code-line">      <span class="code-keyword">const</span> converted = <span class="code-function">rewriteV3MessageSource</span>(source, event.<span class="code-property">seq</span>, message[<span class="code-string">'role'</span>])</span>
+<span class="code-line">      <span class="code-keyword">return</span> converted === source ? message : { ...message, <span class="code-property">source</span>: converted }</span>
+<span class="code-line">    })</span>
+<span class="code-line">    context.<span class="code-function">emitEvent</span>(<span class="code-function">migrateV3EventContent</span>(<span class="code-function">liftToolResult</span>(rewritten)))</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一步重映射引用：因为迁移途中可能补插了崩溃闭合事件 <code>turn/end(interrupted)</code> 导致后续序号整体后移，<code>remapV3References</code> 会把旧序号引用精准翻译成新序号 <code>targetSeq</code>。</p>
+              <p class="tl">把当前源事件对应的目标新序号记入 <code>this.mapping</code> 查表数组，供后面引用它的事件随时查验。</p>
+              <p class="tl">第二步改写消息来源：遍历事件携带的消息对象，调用 <code>rewriteV3MessageSource</code> 升级旧版来源字段结构；未变化时直接复用原对象引用省内存。</p>
+              <p class="tl">第三步组合输出：先经 <code>liftToolResult</code> 将旧版工具结果抬升为独立角色消息，再经 <code>migrateV3EventContent</code> 升级内容块，最后送入 <code>context.emitEvent</code> 流向下一站！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与排障挑战：为什么绝不允许原地覆写用户数据？</h2>
+        <p>
+          很多桌面软件升级数据库时图省事，直接打开老文件把转换后的字节写回去覆盖掉。一旦写到一半笔记本没电关机，或者新版转换代码存在一个冷门 Bug，用户的唯一一份原件就彻底变成了打不开的废铁。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">不可变代际（Immutable Generations）的双重救命价值</strong>
+            <p>第一，崩溃绝对安全：新版本先写在临时文件并通过独立线程全量复核，只有最后一步排他硬链接成功才算生效，中途断电重启毫无损失；第二，支持无损勘误：万一某天发现转换器漏了某个边缘字段，旧代原件依然静静躺在目录里，随时可以修复代码后从干净原件重新生成。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐞 揪出隐患挑战：下面这段「升级脚本」犯了持久化工程的哪条大忌？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">点击你认为一旦遭遇断电或并发进程就会酿成永久数据丢失的那一行代码：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取旧版文件内容本身只是只读操作，继续往下看写盘位置！">
+              <span class="line-num">1</span>
+              <code>async function upgradeSessionFile(v3Path: string) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="内存纯函数转换不会破坏磁盘上的原文件，危险在下方的写回动作！">
+              <span class="line-num">2</span>
+              <code>  const rawBytes = await fs.readFile(v3Path)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="内存中生成 v4 字节流也是安全的，看看第 4 行它写到了哪个路径？">
+              <span class="line-num">3</span>
+              <code>  const migratedBytes = transformV3ToV4(rawBytes)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="一针见血！直接向源路径 v3Path 覆写会立即截断清空历史原件：一旦写盘中途进程崩溃断电，v3 原件已毁、v4 新件残缺，用户会话将永久损毁！正确做法是保留 v3Path 原件不动，先写临时文件验证通过后再排他硬链接发布为独立的 session.v4.jsonl.zstd。">
+              <span class="line-num">4</span>
+              <code>  await fs.writeFile(v3Path, migratedBytes)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="函数结尾没有问题，致命隐患在第 4 行的原地覆盖写盘！">
+              <span class="line-num">5</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p036">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="相邻代迁移链在内存中将 1→2、2→3、3→4 三个纯函数阶段串联成单遍流水线（Single-pass restore），中间代不落临时盘，直接校验并排他发布最终的 session.v4.jsonl.zstd，同时完整保留原始 session.v1.jsonl.zstd。"
+               data-explanation-wrong="回看 generation.ts 的 createRestore 设计：目录构建器会自动把 v1→v2→v3→v4 串成单遍内存状态机，直接一步产出当前版本 v4 文件，并且绝不会删除或修改原来的 v1 文件。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 跨多代远古会话唤醒</span>
+              <p>一位老用户升级到当前版本（<code>SESSION_FORMAT_VERSION = 4</code>）后，点开了一条一年前保存的仅含 <code>session.v1.jsonl.zstd</code> 的老会话。</p>
+            </div>
+            <h3 class="quiz-question">持久化引擎在唤醒这条会话时会执行怎样的升级动作？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>提示用户「版本跨度超过两代无法打开」，要求用户先去下载 v2 和 v3 旧安装包依次点一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在内存中自动串联 v1→v2→v3→v4 相邻迁移阶段单遍转换，隔离校验通过后并列发布 session.v4.jsonl.zstd，且原样保留 v1 文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先把 v1 删掉，再新建一个空的 v4 会话假装迁移成功</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="迁移管线在补插缺失的 turn/end(interrupted) 事件时会改变后续所有事件的序号，因此必须维护 this.mapping 序号映射表并调用 remapV3References 同步更新压缩替换区间与来源引用，否则后续引用会指错到前移或后移的邻居事件上。"
+               data-explanation-wrong="观察 migration.ts 第 68–71 行与第 102 行：迁移阶段可能补发闭合事件使 targetSeq 大于原 event.seq，若不通过 mapping 数组重映射 sourceEventSeqs 和 surfaceOp 区间，历史引用就会发生错位崩溃。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 迁移补插事件引发的序号蝴蝶效应</span>
+              <p>在阅读 <code>v3-to-v4/src/migration.ts</code> 时，你注意到第 15 号事件之前因为修复旧版未闭合轮次，被迁移器额外补插了一条 <code>turn/end</code> 事件，导致原第 15 号事件在新账本里变成了第 16 号事件；而原第 30 号上下文压缩事件恰好引用了原第 15 号事件。</p>
+            </div>
+            <h3 class="quiz-question">迁移器是如何防止第 30 号事件在升级后引错对象的？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>允许新账本里的事件序号留出小数点（如 14.5 号事件）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>遇到有引用的会话直接放弃迁移并清空所有压缩历史</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>维护旧序号到新序号的稠密映射表 this.mapping，并通过 remapV3References 将后续事件中所有历史序号引用精准重定位到新序号</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p036')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p036')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

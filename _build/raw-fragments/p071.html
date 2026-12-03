@@ -1,0 +1,340 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：电梯直达按键与快递派送确认单</h2>
+        <p>
+          走进写字楼乘电梯去 18 楼，你只需按下「18」号物理按键，电梯控制器便立刻执行指令，全程无需跟大楼物业写信商量。在 DeepSeek Harness 中，<span class="term" data-definition="斜杠命令（Slash Command）是以 / 开头的确定性人类操控指令（如 /clear、/permission），由运行底座直接解析并执行本地处理函数，全程跳过大语言模型推理。">斜杠命令（Slash Command）</span>正是这排直达楼层按键：零模型推理延迟，零 <span class="term" data-definition="词元（Token）是大语言模型切分和计费文本的基本单位；跳过模型调用意味着不消耗任何推理算力与上下文窗口空间。">Token（词元）</span>消耗。
+        </p>
+        <p>
+          反过来，当快递员捧着生鲜包裹站在你家门口，不确定该放丰巢柜还是挂门把手上时，他会发来一张勾选卡片等你拍板。当大模型在干活中途遇到需求分歧或偏好缺失时，就会调用 <code>ask_user_question</code> 工具递出这张结构化确认单，由底层 <span class="term" data-definition="能力接缝（Capability Seam）在 DSH 中指由「服务定义、服务提供方、业务消费方」三方共同组成的解耦扩展边界，让底层机制与上层界面彻底分离。">能力接缝（Capability Seam）</span> <code>ctx.userQuestions</code> 负责送达人类界面并回收答案。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎛️</div>
+            <h4 class="pattern-title">dsh-commands（人类 → 底座直通车）</h4>
+            <p class="pattern-desc">由人类在输入框敲下 <code>/name</code> 主动触发。<code>CommandRuntime</code> 命中注册表后直接调用插件处理函数，仅将运行生命周期记入本地账本，对大模型完全隐身。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📋</div>
+            <h4 class="pattern-title">dsh-tool-ask-user（模型 → 提问工具）</h4>
+            <p class="pattern-desc">暴露给大模型的标准工具消费方（Consumer）。负责校验问题唯一 ID 与单选多选格式，支持传统无限期阻塞等待（<code>legacy</code>）与限时前台等待（<code>timed</code>）两种模式。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔄</div>
+            <h4 class="pattern-title">dsh-user-questions（问答路由与续接中枢）</h4>
+            <p class="pattern-desc">管理按智能体隔离的<span class="term" data-definition="瀑布流（Waterfall）是 Cordis 的链式事件派发模式：每个回答器检查请求是否归属自己，若归属则直接返回答案认领，否则调用 next() 交给下游回答器。">瀑布流（Waterfall）</span>问答链，并借助<span class="term" data-definition="会话投影（Session Projection）是从持久化事件日志中实时折叠计算出的只读状态视图，保证网页刷新或进程重启后未答完的问题卡片依然准确恢复。">会话投影（Session Projection）</span>追踪超时未答问题的跨轮次补答。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">双向交互的黄金分工法则</strong>
+            <p>凡是规则明确的系统操控（切换模型、清理上下文、提交反馈），一律收口到 <code>dsh-commands</code> 按键直达；凡是依赖人类主观决策的任务分叉（技术选型、方案二选一），一律通过 <code>ask_user_question</code> 渲染成多选卡片，省去人类手敲大段解释的负担。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：即时斜杠命令与跨轮次限时问答如何流转？</h2>
+        <p>
+          这两条通道一条追求「毫秒级本地闭环」，另一条追求「人类离开屏幕时也不卡死智能体」。点击下方切换标签，对比两条通道在底座内部的真实事件轨迹：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p071-cmd', this)">通道 A：斜杠命令本地直达</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p071-ask', this)">通道 B：结构化提问与超时续接</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p071-cmd" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">⚡ 斜杠命令执行链：<code>command/run</code> → 本地 Handler → <code>command/done</code></h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>前端提交命令行，<code>parseCommand</code> 切分命令名与原始参数 <code>rawInput</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>合并全局层与当前 Agent 作用域覆盖层，铸造唯一配对号 <code>commandId</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>向会话账本写入仅日志事件 <code>command/run</code>，验证可选附件并调用 <code>handler</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">4</div><p>归一化返回结果，追加配对事件 <code>command/done</code> 后直接渲染到界面</p></div>
+              </div>
+              <p class="layer-description">若输入语法不合法或命令名未注册，<code>execute()</code> 直接返回 <code>undefined</code> 并不写任何日志，交由上层输入框按普通对话消息发往大模型。</p>
+            </div>
+
+            <div class="layer" id="layer-p071-ask" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">⏳ 限时提问双阶段状态机：<code>open</code>（前台等待）→ <code>continued</code>（后台挂起可补答）</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">open 阶段</span>
+                  <span class="badge-desc">工具调用发起后默认等待 120 秒；若用户在窗口期内提交答案，答案直接作为本次工具调用返回值交回当前推理步。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">continued 阶段</span>
+                  <span class="badge-desc">若前台倒计时结束用户仍未作答，工具先返回 <code>{ pending: true, callId }</code> 让智能体继续干其他独立工作；会话投影将该单号标为 <code>continued</code> 保持卡片可点击。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">迟到补答闭环</span>
+                  <span class="badge-desc">用户回来点击提交后，<code>ctx.userQuestions.answer()</code> 将答案包装成来源为 <code>user-question-reply</code> 的用户消息注入收件箱，同时在投影中将该问题归入 <code>settled</code>。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          点击下方动画的「下一步」，跟拍一次限时提问在人类暂时离开工位时，如何做到「智能体不干等、人类回来随时补答」：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p071-llm","label":"1. 大模型需要确认数据库迁移策略，开出 ask_user_question 工具调用单"},
+          {"highlight":"flow-p071-tool","label":"2. tool-ask-user 校验问题 ID 唯一性，在 timed 模式下向 userQuestions 发起带倒计时的请求","packet":true,"from":"p071-llm","to":"p071-tool"},
+          {"highlight":"flow-p071-ui","label":"3. userQuestions 沿 Agent 作用域瀑布流通知前端渲染多选卡片，投影状态记为 open","packet":true,"from":"p071-tool","to":"p071-ui"},
+          {"highlight":"flow-p071-llm","label":"4. 120 秒倒计时到而用户正忙，工具返回 pending: true，投影转为 continued，模型先去写无关的单元测试","packet":true,"from":"p071-tool","to":"p071-llm"},
+          {"highlight":"flow-p071-proj","label":"5. 用户回到电脑前勾选答案提交，answer() 核验投影中该 callId 仍处于 continued 状态且无重复排队","packet":true,"from":"p071-ui","to":"p071-proj"},
+          {"highlight":"flow-p071-llm","label":"6. 服务将答案封装为 user-question-reply 用户消息送入收件箱唤醒模型，投影将该题移入 settled 完结！","packet":true,"from":"p071-proj","to":"p071-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p071-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大模型与主循环<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p071-tool">
+              <div class="flow-actor-icon">🛠️</div>
+              <span>提问工具层<br>(tool-ask-user)</span>
+            </div>
+            <div class="flow-actor" id="flow-p071-proj">
+              <div class="flow-actor-icon">📊</div>
+              <span>问答服务与投影<br>(userQuestions)</span>
+            </div>
+            <div class="flow-actor" id="flow-p071-ui">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>人类交互卡片<br>(Client Answerer)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察限时提问与迟到补答的数据接力</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读命令解析器与问答挂起投影</h2>
+        <p>
+          先看 <code>@deepseek-ai/dsh-commands</code> 中的核心入口 <code>parseCommand</code>。注意它如何严格限定命令名语法，同时一字不差地保留命令名后面的全部分隔符与原始文本：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/interaction/commands/src/index.ts · L125–L132</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">parseCommand</span>(<span class="code-property">line</span>: <span class="code-keyword">string</span>): ParsedCommand | <span class="code-keyword">undefined</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> match = <span class="code-string">/^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/u</span>.<span class="code-function">exec</span>(line)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (match === <span class="code-keyword">null</span>) <span class="code-keyword">return undefined</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> name = match[<span class="code-number">1</span>]</span>
+<span class="code-line">  <span class="code-comment">/* v8 ignore next -- the first capture is required whenever the regular expression matches */</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (name === <span class="code-keyword">undefined</span>) <span class="code-keyword">return undefined</span></span>
+<span class="code-line">  <span class="code-keyword">return</span> Object.<span class="code-function">freeze</span>({ name, <span class="code-property">rawInput</span>: line.<span class="code-function">slice</span>(match[<span class="code-number">0</span>].length) })</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收用户在输入框敲下的整行原始字符串，识别失败则返回 <code>undefined</code>。</p>
+              <p class="tl">正则要求以 <code>/</code> 开头接小写字母标识符，且后面紧跟行尾或空白符——这保证了用户输入的绝对文件路径（如 <code>/Users/dev/file.ts</code> 因含大写或二级斜杠）绝不会被误判为斜杠命令！</p>
+              <p class="tl">未命中命令语法时当场放行，底座将其视为发给大模型的普通聊天文本。</p>
+              <p class="tl">提取括号捕获到的不含斜杠命令名（例如 <code>"permission"</code>）。</p>
+              <p class="tl">标记覆盖率工具跳过下一行防御性类型收窄分支。</p>
+              <p class="tl">满足 TypeScript 严格模式下的索引收窄检查。</p>
+              <p class="tl">用 <code>Object.freeze</code> 返回不可变结果，<code>rawInput</code> 原样截取命令名之后的全部字符（含前导空格与换行），把子参数解析权完整交给具体命令自己决定。</p>
+              <p class="tl">函数结束：零副作用、纯同步完成命令识别分流。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>@deepseek-ai/dsh-user-questions</code> 的类型定义文件，观察它如何用区区几行代码刻画未结清问题的挂起状态与<span class="term" data-definition="品牌化标识（Branded ID）是在编译期为普通字符串打上专属类型标签（如 ToolCallId、CommandId），防止把命令编号误传给工具调用编号槽位。">品牌化标识（Branded ID）</span>绑定：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/interaction/user-questions/src/types.ts · L89–L96</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">UserQuestionState</span> = <span class="code-string">'open'</span> | <span class="code-string">'continued'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** One unanswered timed `ask_user_question` call reconstructed from the Session log. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">PendingUserQuestion</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">callId</span>: ToolCallId</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">questions</span>: <span class="code-keyword">readonly</span> AskUserQuestionItem[]</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">state</span>: UserQuestionState</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义闭合双状态：<code>'open'</code> 表示工具调用仍在等待直接返回；<code>'continued'</code> 表示前台等待已超时，答案只能作为新消息注入后续轮次。</p>
+              <p class="tl">空行分隔状态联合类型与挂起记录接口。</p>
+              <p class="tl">注释点明核心机制：任何未答完的限时提问都能从持久化会话日志中完整重建，刷新网页也不会丢卡片！</p>
+              <p class="tl">声明单次待回答调用的只读投影结构 <code>PendingUserQuestion</code>。</p>
+              <p class="tl"><code>callId</code> 精确绑定发起提问的那次工具调用单号，迟到补答靠它精准销账。</p>
+              <p class="tl"><code>questions</code> 保存完整题目与选项列表，供任意重连的客户端重新渲染卡片。</p>
+              <p class="tl"><code>state</code> 决定客户端走实时等待流还是调用远程 <code>answer()</code> 接口补交答卷。</p>
+              <p class="tl">接口闭合，全部字段只读，杜绝消费方原地篡改投影缓存。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：克制打扰与严格的调用身份边界</h2>
+        <p>
+          人机交互设计中最容易踩的两个大坑，一是把人类的「沉默或跳过」误当成「默许授权」，二是让后台派生的十几个子智能体一拥而上同时弹窗轰炸用户。DeepSeek Harness 在源码层立下了两道铁规：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🚫</div>
+            <div>
+              <strong>跳过与超时绝不等同于授予权限（Skip ≠ Permission）</strong>
+              <p>在 <code>skippedAnswerGuidance</code> 与 <code>pendingNotice</code> 中，底座明确向模型宣告：空白答案代表用户跳过该题，<code>pending</code> 代表尚未作答，模型严禁把二者当成危险操作的放行许可；同时真正的高危审批提问绝不进入 <code>continued</code> 投影，防止只读共享链接的旁观者越权代答。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🌳</div>
+            <div>
+              <strong>子智能体禁止越级打扰人类（assertLiveRoot 守卫）</strong>
+              <p><code>UserQuestionService.assertLiveRoot</code> 会检查 <code>agent.session.header.origin === 'subagent'</code>：凡是被主智能体派生出来的子智能体调用提问服务，一律当场抛出 <code>DELEGATED_CALLER</code> 错误，强制子智能体把未决疑问写进返回报告交由根智能体汇总后再决定是否询问人类。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧩</div>
+          <div class="callout-content">
+            <strong class="callout-title">动手辨析：把四种交互信号归入正确的处理槽位</strong>
+            <p>拖拽下方四个交互卡片到对应的运行底座行为描述框内，检验你对双通道状态机的掌握：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p071">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="slash">斜杠命令 (/clear 等)</div>
+            <div class="dnd-chip" draggable="true" data-answer="open">open 状态限时提问</div>
+            <div class="dnd-chip" draggable="true" data-answer="continued">continued 迟到补答</div>
+            <div class="dnd-chip" draggable="true" data-answer="skip">空选项答案 (selected: [])</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="slash">
+              <div class="dnd-zone-label">行为 A：仅在会话日志记下 command/run 与 command/done，完全不唤醒大模型推理</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="open">
+              <div class="dnd-zone-label">行为 B：前台倒计时仍在走动，用户点击提交后答案直接作为当前工具调用结果返回</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="continued">
+              <div class="dnd-zone-label">行为 C：工具调用已超时返回 pending，用户的补充作答将作为 user-question-reply 消息送入收件箱</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="skip">
+              <div class="dnd-zone-label">行为 D：代表用户主动略过该问题，提示词合同明确要求模型不再追问且绝不可视为同意授权</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p071')">核对匹配</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p071')">重置拖放</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p071">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="导出当前会话摘要或切换确定性的本地运行开关没有任何语义歧义，注册为 dsh-commands 斜杠命令可以实现毫秒级瞬时响应、零 Token 计费，并避免无关指令挤占宝贵的模型上下文窗口。"
+               data-explanation-wrong="再权衡一下成本与确定性：让大模型去中转一个参数完全确定的本地系统开关，既要白白等待数秒推理延迟并消耗 Token，还会把操作杂音留在对话上下文里。确定性系统操控正是 dsh-commands 的主场。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 交互通道架构选型</span>
+              <p>你正在为团队开发一个扩展插件，需要给用户提供一个「一键切换当前会话权限档位」的快捷入口，输入格式固定为明确的档位名称，无需任何自然语言理解。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的架构规范，最合理的落地方式是哪一种？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用 ctx.commands.register 注册斜杠命令（如 /permission），在 handler 中直接执行切换并记录日志事件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>强迫用户输入一段自然语言发给大模型，让大模型猜出意图后再调用工具函数切换</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接修改底层 AgentLoop 主循环源码，硬编码拦截包含特定关键字的聊天句子</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="UserQuestionService 中的 assertLiveRoot 专门拦截 origin === 'subagent' 的调用并返回 DELEGATED_CALLER 错误，确保只有顶层根智能体拥有与人类直接对话的唯一出口，防止多个并发子任务混乱抢占用户界面。"
+               data-explanation-wrong="回想一下 assertLiveRoot 的守卫规则：后台并发运行的子智能体没有直接向人类弹窗的资格。当子智能体缺少关键决策信息时，应当把待确认项写进自己的最终返回结果里，交由根智能体统筹询问人类。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多智能体交互排障</span>
+              <p>主智能体派出了 3 个并行工作的子智能体（Subagent）分头重构不同模块。其中一个子智能体发现接口命名存在歧义，尝试直接调用人类提问服务向屏幕弹窗，结果立刻收到了 <code>DELEGATED_CALLER</code> 报错。</p>
+            </div>
+            <h3 class="quiz-question">为什么底座要主动阻断这次调用，子智能体正确的协作方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为子智能体遇到了网络断连，只需在循环里无限重试直到弹窗成功</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为同一进程只允许创建唯一一个 Session 对象</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止后台委派的子智能体越级打断用户；子智能体应将未决问题写入返回给父智能体的报告中，由根智能体统一向人类确认</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p071')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p071')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

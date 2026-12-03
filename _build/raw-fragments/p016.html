@@ -1,0 +1,324 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：乐团指挥的五种手势——齐奏、接力、叫停与叠音</h2>
+        <p>
+          站在交响乐团指挥台上，指挥家绝不会只有一种挥棒手势：有时他潇洒一挥示意铜管声部敲响定音鼓，自己立刻转身继续指挥主旋律；有时他双手平举等待全场所有乐器同时收尾；有时他让首席小提琴手依次独奏接力，一旦有人拉响警报音就当场停演。
+        </p>
+        <p>
+          DeepSeek Harness 底层的插件框架 <span class="term" data-definition="Cordis 是驱动 DeepSeek Harness 的轻量级微内核插件框架（源码位于 vendor/cordis），负责管理服务依赖注入、五种强类型事件派发与可逆副作用卸载。">Cordis</span> 为事件总线配备了五种精确的<span class="term" data-definition="派发模式（Dispatch Mode）规定了事件发出后，框架如何调用名下所有监听器：是否等待异步完成、按什么顺序执行，以及是否收集返回值。">派发模式（Dispatch Mode）</span>。每个事件在声明时就通过 <code>@mode</code> 焊死自己的手势规矩：
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong><code>emit</code>（同步广播，即发即忘）</strong>
+              <p>按注册顺序同步调用所有监听器，忽略返回值且不等待异步 Promise——适合状态变更通告（如 <code>agent/status</code>、<code>session/event</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong><code>parallel</code>（并发齐奏，全员收尾）</strong>
+              <p>同时启动所有监听器并等待全员执行完毕，无返回值；若有任何插件报错，收齐后统一抛出<span class="term" data-definition="聚合错误（AggregateError）是 JavaScript 标准内置错误类型，当多个并发任务中有若干个失败时，将所有失败原因打包进同一个 errors 数组一并抛出，绝不漏掉任何一个报错。">聚合错误（AggregateError）</span>——适合落盘屏障（如 <code>session/flush</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong><code>serial</code>（异步排队，可提前熔断）</strong>
+              <p>按注册顺序逐个 <code>await</code> 监听器；只要某一个返回了<span class="term" data-definition="熔断值（Bail Value）在 Cordis 中指除了 null、false、undefined 之外的任何有效返回值；一旦监听器返回熔断值，serial 或 bail 派发会立即停止并把该值交给调用方。">熔断值（Bail Value）</span>，立刻停止后续调用并把该值返回——适合严格有序初始化（如 <code>agent/created</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong><code>bail</code>（同步一票否决）</strong>
+              <p>与 <code>serial</code> 熔断规则完全相同，但全程同步执行不等待异步——适合微秒级同步鉴权检查（如 <code>webserver/authorize</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">5</div>
+            <div class="step-body">
+              <strong><code>waterfall</code>（环绕瀑布流，层层包裹）</strong>
+              <p>把最后一个参数作为内部核心动作 <code>next</code>，外层监听器可改写请求、调用 <code>next()</code> 放行并加工返回结果，也可不调 <code>next()</code> 直接短路接管（如 <code>tools/execute</code>）。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：切换观察五种广播信号灯的真实时序差异</h2>
+        <p>
+          假设当前有<strong>插件 A、插件 B、插件 C</strong> 依次监听同一个事件。点击下方五个模式标签，对比指挥棒挥下后数据包在三个插件间的精确走法：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs" style="flex-wrap:wrap">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p016-emit', this)">emit</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p016-parallel', this)">parallel</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p016-serial', this)">serial</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p016-bail', this)">bail</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p016-waterfall', this)">waterfall</button>
+          </div>
+          <div class="layer-viewport">
+            <div class="layer" id="layer-p016-emit" style="display:block;padding:var(--space-5);background:var(--color-surface)">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">发</div><p>调用方发出通知</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">A</div><p>同步触发 A</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">B</div><p>同步触发 B</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">C</div><p>同步触发 C</p></div>
+              </div>
+              <p class="layer-description"><strong>代表事件：<code>agent/status</code></strong> — 主循环切换为 <code>running</code> 时同步通知界面控制器和日志器，不等待任何网络 IO，返回值固定为 <code>undefined</code>。</p>
+            </div>
+            <div class="layer" id="layer-p016-parallel" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">齐</div><p>同时唤醒 A/B/C</p></div>
+                <span class="flow-arrow">⇉</span>
+                <div class="flow-step"><div class="flow-step-num">等</div><p>Promise.allSettled</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">毕</div><p>全员落盘后放行</p></div>
+              </div>
+              <p class="layer-description"><strong>代表事件：<code>session/flush</code></strong> — JSONL 写文件与 OTel 遥测上报同时开跑，互不排队拖慢彼此；即便 A 报错，也会等 B 和 C 全部跑完再汇总异常。</p>
+            </div>
+            <div class="layer" id="layer-p016-serial" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">A</div><p>await 插件 A 完成</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">B</div><p>await 插件 B 完成</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">C</div><p>await 插件 C 完成</p></div>
+              </div>
+              <p class="layer-description"><strong>代表事件：<code>agent/created</code></strong> — 智能体刚诞生但尚未接单前，各初始化插件按严格先后顺序异步挂载资源，全部就绪后才向收件箱开门营业。</p>
+            </div>
+            <div class="layer" id="layer-p016-bail" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">A</div><p>返回 undefined (继续)</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">B</div><p>返回拒绝原因 (熔断!)</p></div>
+                <span class="flow-arrow">✖</span>
+                <div class="flow-step"><div class="flow-step-num" style="background:var(--color-text-muted)">C</div><p>跳过不再执行</p></div>
+              </div>
+              <p class="layer-description"><strong>代表事件：<code>webserver/authorize</code></strong> — HTTP 请求进门做同步令牌核验，只要一个鉴权守卫返回裁决结果，当场拍板定案，无需空跑后续守卫。</p>
+            </div>
+            <div class="layer" id="layer-p016-waterfall" style="display:none;padding:var(--space-5);background:var(--color-surface)">
+              <div class="flow-steps" style="margin-top:0">
+                <div class="flow-step"><div class="flow-step-num">A</div><p>前置处理 → next()</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">B</div><p>包裹 → next()</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">核</div><p>执行最内层动作</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">返</div><p>逆序回传结果</p></div>
+              </div>
+              <p class="layer-description"><strong>代表事件：<code>agent/request-error</code></strong> — 模型调用报错时，重试插件与图片卸载压缩插件依次审视错误；谁能修复谁就返回 <code>{ kind: 'retry' }</code> 接管恢复。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p016-caller","label":"1. 业务服务发起事件派发（如 ctx.parallel(scope, \"session/flush\", session)）"},
+          {"highlight":"flow-p016-resolve","label":"2. EventsService._resolve 提取作用域过滤函数，剔除不属于当前智能体上下文的无关监听器","packet":true,"from":"p016-caller","to":"p016-resolve"},
+          {"highlight":"flow-p016-hooks","label":"3. 按选定模式（emit / parallel / serial / bail / waterfall）调度筛选后的回调函数列表","packet":true,"from":"p016-resolve","to":"p016-hooks"},
+          {"highlight":"flow-p016-caller","label":"4. 汇总执行结果或熔断返回值，安全交还给发起派发的业务服务","packet":true,"from":"p016-hooks","to":"p016-caller"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p016-caller">
+              <div class="flow-actor-icon">📣</div>
+              <span>事件派发方<br>(Dispatcher)</span>
+            </div>
+            <div class="flow-actor" id="flow-p016-resolve">
+              <div class="flow-actor-icon">🔍</div>
+              <span>作用域筛选器<br>(_resolve)</span>
+            </div>
+            <div class="flow-actor" id="flow-p016-hooks">
+              <div class="flow-actor-icon">🎻</div>
+              <span>匹配的插件声部<br>(Callbacks)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」查看 Cordis 事件总线内部寻址与调度流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：走进 vendor/cordis 看清派发引擎真面目</h2>
+        <p>
+          打开 <code>vendor/cordis/src/events.ts</code>，你会惊叹于这五种模式的实现竟然如此精炼。先看 <code>parallel</code> 并发模式为何坚持使用 <span class="term" data-definition="Promise.allSettled 是并发等待原语：它会耐心等数组里每一个异步任务都水落石出（无论成功还是失败），绝不会像 Promise.all 那样因为第一个任务报错就抛下还在写磁盘的其他任务不管。">Promise.allSettled</span>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/events.ts · L193–L200</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">parallel</span>(...<span class="code-property">args</span>: <span class="code-keyword">any</span>[]) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> [thisArg, callbacks, name] = <span class="code-keyword">this</span>.<span class="code-function">_resolve</span>(<span class="code-string">'parallel'</span>, args)</span>
+<span class="code-line">    <span class="code-keyword">const</span> results = <span class="code-keyword">await</span> Promise.<span class="code-function">allSettled</span>(callbacks.<span class="code-function">map</span>(<span class="code-keyword">async</span> callback =&gt; Reflect.<span class="code-function">apply</span>(callback, thisArg, args)))</span>
+<span class="code-line">    <span class="code-keyword">const</span> errors = results.<span class="code-function">filter</span>((<span class="code-property">result</span>): result <span class="code-keyword">is</span> PromiseRejectedResult =&gt; result.status === <span class="code-string">'rejected'</span>)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!errors.length) <span class="code-keyword">return</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> label = <span class="code-keyword">typeof</span> name === <span class="code-string">'symbol'</span> ? <span class="code-function">String</span>(name) : <span class="code-string">`"${name}"`</span></span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">AggregateError</span>(errors.<span class="code-function">map</span>(error =&gt; error.reason), <span class="code-string">`one or more listeners of event ${label} failed`</span>)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">解析出绑定上下文 <code>thisArg</code>、通过作用域筛选的监听器数组 <code>callbacks</code> 与事件名 <code>name</code>。</p>
+              <p class="tl">关键工程细节：用 <code>async callback =&gt; Reflect.apply(...)</code> 把同步抛错也自动转成被拒绝的 Promise，交给 <code>Promise.allSettled</code> 等待全员收尾。</p>
+              <p class="tl">收集所有执行失败的结果项；若全员成功则干净返回。</p>
+              <p class="tl">一旦存在失败项，将全部失败原因装入标准 <code>AggregateError</code> 一并抛出——即便遥测上报挂了，JSONL 写磁盘也已经安稳落袋。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          紧接着往下看同文件里的 <code>serial</code> 与 <code>bail</code> 孪生兄弟。两相对照，异步接力与同步熔断的唯一差别一目了然：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/events.ts · L218–L237</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">serial</span>(...<span class="code-property">args</span>: <span class="code-keyword">any</span>[]) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> [thisArg, callbacks] = <span class="code-keyword">this</span>.<span class="code-function">_resolve</span>(<span class="code-string">'serial'</span>, args)</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> callback <span class="code-keyword">of</span> callbacks) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> Reflect.<span class="code-function">apply</span>(callback, thisArg, args)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-function">isBailed</span>(result)) <span class="code-keyword">return</span> result</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Run listeners synchronously until one returns a bail value.</span></span>
+<span class="code-line"><span class="code-comment">   *</span></span>
+<span class="code-line"><span class="code-comment">   * @param args — optional `this`, the event name, then listener arguments.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns the first bail value (see {@link isBailed}), if any.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-function">bail</span>(...<span class="code-property">args</span>: <span class="code-keyword">any</span>[]) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> [thisArg, callbacks] = <span class="code-keyword">this</span>.<span class="code-function">_resolve</span>(<span class="code-string">'bail'</span>, args)</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> callback <span class="code-keyword">of</span> callbacks) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> result = Reflect.<span class="code-function">apply</span>(callback, thisArg, args)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-function">isBailed</span>(result)) <span class="code-keyword">return</span> result</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>serial</code> 用 <code>for...of</code> 配合 <code>await</code>：前一个插件的异步任务彻底跑完，后一个插件才会拿到接力棒。</p>
+              <p class="tl"><code>isBailed(result)</code> 检查返回值：只要返回结果非 <code>null</code>、非 <code>false</code> 且非 <code>undefined</code>，立即熔断返回。</p>
+              <p class="tl"><code>bail</code> 去掉了 <code>async/await</code>：在单线程事件循环的当前微秒内同步跑完判断，零微任务调度开销。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：把并发与顺序契约写进公开接口</h2>
+        <p>
+          在很多传统事件系统（如 Node.js 原生 <code>EventEmitter</code>）里，只有一种模糊的 <code>emit</code>，插件作者根本猜不到宿主会不会 <code>await</code> 自己返回的 Promise，结果到处埋下「进程退出了磁盘还没写完」的并发隐患。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">DSH 工程铁律：派发模式是公开契约的一部分</strong>
+            <p>在 DeepSeek Harness 中，每个新增事件的 JSDoc 都必须写明 <code>@mode</code> 标签，自动化文档生成门禁会静态扫描全仓 TypeScript 语法树，一旦声明为 <code>@mode parallel</code> 却被某处用 <code>ctx.emit</code> 调起，门禁当场拦截报错！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p016">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="归档清理前需要通知智能体、后台作业、定时任务与子智能体全员停机收尾；使用 parallel 既能让它们并发执行缩短等待时间，又能通过 Promise.allSettled 确保每一个模块都完成清理后再继续。"
+               data-explanation-wrong="emit 完全不等待异步清理完成就会直接往下删目录，极易引发文件占用崩溃；bail 则是同步一票否决模式，不适合等待多个异步子系统并发停机收尾。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 会话归档停机事件选型</span>
+              <p>你正在设计工作区会话停机事件 <code>workspace/session-stop</code>：当用户归档某个工作区时，需要同时通知主智能体、后台任务（jobs）、定时调度（schedule）和子智能体各自异步停止手头工作，且必须等全员停妥后才能移动目录，谁也无权否决停机指令。</p>
+            </div>
+            <h3 class="quiz-question">这个事件应该选用五种派发模式中的哪一种？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>emit 模式：同步发完通知立刻移动目录，不管异步停机是否完成</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>parallel 模式：并发启动所有监听器的异步停机逻辑，并等待全员结算完成后再往下走</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>bail 模式：同步跑第一个监听器，拿到非空值就跳过其余三个模块</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="emit 派发完全忽略监听器返回的 Promise，不会等待任何异步操作完成。一旦在 emit 监听器里写无保护的慢速异步任务，调用方早已进入下一阶段甚至关闭进程，极易造成数据丢失或竞态错乱。"
+               data-explanation-wrong="再看一眼 EventsService.emit 的源码：它只是一个简单的同步 for 循环，完全没有 await！在 emit 监听器里依赖宿主等待自己的 async 函数完成是经典的并发故障根源。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 异步丢数据排障</span>
+              <p>一位开发者监听了标记为 <code>@mode emit</code> 的 <code>session/created</code> 事件，并在回调函数里写了 <code>async (session) =&gt; { await slowInitDb(); }</code>，指望主循环等他连上远端数据库后再开始往会话里写第一条消息，结果线上频繁报「数据库尚未初始化」。</p>
+            </div>
+            <h3 class="quiz-question">导致这个线上故障的根本原因是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Cordis 不允许使用箭头函数注册监听器</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 session/created 只在会话销毁时触发</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>emit 模式只负责同步触发回调、绝不 await 返回的 Promise；需要阻塞等待异步就绪的初始化逻辑应挂在 serial 模式的 agent/created 等被等待的生命周期点上</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p016')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p016')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

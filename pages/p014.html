@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 014 讲：模型可见即落盘：聊天记录是如何从事件流实时推导出来的？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p014" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 014 讲 · 模型可见即落盘：聊天记录是如何从事件流实时推导出来的？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 3 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/session/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/session/message-quotes/src</span>
+        </div>
+        <span class="module-number">014</span>
+        <h1 class="module-title">模型可见即落盘：聊天记录是如何从事件流实时推导出来的？</h1>
+        <p class="module-subtitle">凡是喂给大模型看的一字一句都必须在日志中有迹可循，揭秘 deriveMessages 投影机制</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>胶片放映机把底片帧序列实时投射成银幕画面</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：胶片放映机把底片帧序列实时投射成银幕画面</h2>
+        <p>
+          走进老式电影院的放映室，你会看到一盘长长的胶片底片穿过强光镜头，投射成银幕上连贯的电影画面。底片上除了演员台词帧，还印着场记板编号、音轨同步齿孔与换卷标记——观众在银幕上只看到挑出来的有效画面帧，而整盘底片始终原封不动。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，只追加的会话日志就是那盘完整底片，喂给大模型的聊天上下文则是实时投射出的银幕画面。系统严守一条黄金铁律：<strong><span class="term" data-definition="模型可见即落盘（Model-visible ⟺ logged）是 DSH 的核心架构不变量：任何进入大模型请求的消息或工具定义都必须能从会话日志中完整推导出来，绝不允许在内存里私自偷塞未记账的提示文本。">模型可见即落盘（Model-visible ⟺ logged）</span></strong>——凡是喂给大模型看的一字一句，必须在会话日志里有迹可循。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎞️</div>
+            <h4 class="pattern-title">仅五类事件能登上银幕</h4>
+            <p class="pattern-desc">只有 <code>system</code>、<code>developer</code>、<code>user</code>、<code>assistant</code> 消息与 <code>tool/result</code> 五类事件能进入<span class="term" data-definition="模型可见表面（SessionSurface）是会话日志之上维护的有序事件序号列表，专门追踪当前哪些事件会生成发往大模型的消息。">模型可见表面（SessionSurface）</span>；回合开关与失败重试只留底存证。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎬</div>
+            <h4 class="pattern-title">追加与区间替换两种镜头</h4>
+            <p class="pattern-desc">普通对话用 <code>append</code> 往画面尾部续接；当上下文过长触发压缩时，摘要事件用<span class="term" data-definition="表面操作标记（SurfaceOp）是每条消息类事件必填的入场指令：'append' 表示追加到尾部，'{ op: &quot;replace&quot;, startSeq, endSeq }' 表示用新摘要遮蔽替换一段旧历史区间。">表面操作标记（SurfaceOp）</span>遮蔽旧区间，原底片依然保留。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">💬</div>
+            <h4 class="pattern-title">界面装饰零暗箱夹带</h4>
+            <p class="pattern-desc">就连网页端的「划词引用回复」功能，也是把选中文本编码成标准 <span class="term" data-definition="Markdown 引用块（Blockquote）指每行以 '> ' 开头的纯文本段落格式；模型直接阅读纯文本，前端界面则识别该标记渲染成美观的引用卡片。">Markdown 引用块</span>直接记入 <code>user/message</code>，模型看到的与账本存的完全一致。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">📽️</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么禁止单独存一份「聊天消息数组」？</strong>
+            <p>一旦同时维护「事件日志」和「聊天消息列表」两份存储，迟早会出现崩溃或压缩后两边对不上账的灾难。只存一份底片，每次发请求前用纯函数实时投射出消息数组，彻底根除了数据不一致。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从杂糅事件流到纯净 Message[] 的放映流水线</h2>
+        <p>
+          一次真实长对话的日志里，既有用户提问和模型回复，也夹杂着 <code>turn/start</code> 边界标记、网络抖动产生的 <code>assistant/attempt</code> 废片，甚至还有上下文压缩摘要。下面我们跟踪 <code>session.deriveMessages()</code> 如何把它们筛理成干净的模型输入：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p014-quote","label":"1. 用户在网页划选一段话点击引用并提问，message-quotes 插件将其编码为带 > 前缀的标准 Markdown 文本"},
+          {"highlight":"flow-p014-log","label":"2. 该提问作为 user/message（带 surfaceOp: \"append\"）连同 turn/start 等控制事件一起追加进 Session.log","packet":true,"from":"p014-quote","to":"p014-log"},
+          {"highlight":"flow-p014-surface","label":"3. SurfaceManager 自动过滤掉 turn/start 与失败的 assistant/attempt，仅将有效消息的 seq 收录进 surface.nodes","packet":true,"from":"p014-log","to":"p014-surface"},
+          {"highlight":"flow-p014-derive","label":"4. 发请求前调用 deriveMessages()，按增量缓存游标遍历新增的 surface 节点并应用纯消息投影","packet":true,"from":"p014-surface","to":"p014-derive"},
+          {"highlight":"flow-p014-llm","label":"5. 返回全新浅拷贝数组（内部每条 Message 均已深度冻结），安全送入大模型适配器发起推理！","packet":true,"from":"p014-derive","to":"p014-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p014-quote">
+              <div class="flow-actor-icon">❝</div>
+              <span>用户输入与引用<br>(Composer)</span>
+            </div>
+            <div class="flow-actor" id="flow-p014-log">
+              <div class="flow-actor-icon">🎞️</div>
+              <span>全量事件底片<br>(Session.log)</span>
+            </div>
+            <div class="flow-actor" id="flow-p014-surface">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>有序表面索引<br>(SessionSurface)</span>
+            </div>
+            <div class="flow-actor" id="flow-p014-derive">
+              <div class="flow-actor-icon">📽️</div>
+              <span>增量投影放映机<br>(deriveMessages)</span>
+            </div>
+            <div class="flow-actor" id="flow-p014-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大模型请求包<br>(Message[])</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察底片帧如何筛选投射为银幕消息</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的各个模块，查看底片上不同类型事件在放映机面前的去留命运：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">会登上模型银幕的五类表面事件（携带 surfaceOp）</div>
+            <div class="arch-component" data-desc="system/message：承载系统提示词与动态环境通告。首条记录占据表面 0 号位；若某节点内容块为空数组，保留位置但投射时返回 null，避免向模型发送空消息。">
+              <span class="arch-icon">🧭</span>
+              <span>system/message</span>
+            </div>
+            <div class="arch-component" data-desc="developer/message：记录会话运行中途增删可用工具等增量会话指令，与早先的 request/header 快照配合还原完整工具集。">
+              <span class="arch-icon">🛠️</span>
+              <span>developer/message</span>
+            </div>
+            <div class="arch-component" data-desc="user/message：承载人类提问、引用文本或 agent.inject() 注入的文件变更通知，内容原封不动投射给模型。">
+              <span class="arch-icon">👤</span>
+              <span>user/message</span>
+            </div>
+            <div class="arch-component" data-desc="assistant/message：大模型成功定格的一步回复（内嵌流式分块与 Token 用量），其中的 message 字段进入后续对话历史。">
+              <span class="arch-icon">🤖</span>
+              <span>assistant/message</span>
+            </div>
+            <div class="arch-component" data-desc="tool/result：工具执行完毕后的模型可见结果；内部报错原因与 UI 专属展示元数据 meta 留在事件外层，绝不混入模型消息正文。">
+              <span class="arch-icon">📦</span>
+              <span>tool/result</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom:0">
+            <div class="arch-zone-label">仅留底存证、绝不进入 Message[] 的幕后事件（无 surfaceOp）</div>
+            <div class="arch-component" data-desc="turn/start 与 turn/end、step/start 与 step/end：标记回合与步骤的起止边界，供恢复、统计和界面状态栏读取，deriveEventMessage 对它们一律返回 null。">
+              <span class="arch-icon">🚧</span>
+              <span>turn/* &amp; step/*</span>
+            </div>
+            <div class="arch-component" data-desc="assistant/attempt：记录中途报错、被取消或触发自动重试的半截模型流。保存在账本里供排障与计费审计，但绝不伪造成模型历史污染后续推理。">
+              <span class="arch-icon">🎞️</span>
+              <span>assistant/attempt</span>
+            </div>
+            <div class="arch-component" data-desc="request/header：记录采样参数与工具 Schema 快照，通过 foldRequestHeader 独立折叠还原请求头，不生成对话气泡。">
+              <span class="arch-icon">📋</span>
+              <span>request/header</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意事件卡片，查看它在投影时的精确处理规则</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读 deriveMessages 增量投影与引用文本解码</h2>
+        <p>
+          先看 <code>packages/core/session/src/index.ts</code> 中最核心的 <code>deriveMessages()</code> 方法。注意它如何用<span class="term" data-definition="增量缓存（Incremental Cache）指记住上一次已经算到哪个下标，下次调用时只计算新增的尾部节点，把每步耗时从 O(总历史长度) 降到 O(新增条数)。">增量缓存</span>做到既飞快又绝对防篡改：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/index.ts · L778–L799</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">deriveMessages</span>(): Message[] {</span>
+<span class="code-line">    <span class="code-keyword">const</span> surface = <span class="code-keyword">this</span>.surface</span>
+<span class="code-line">    <span class="code-keyword">const</span> nodes = surface.nodes</span>
+<span class="code-line">    <span class="code-keyword">const</span> generation = surface.contentGeneration</span>
+<span class="code-line">    <span class="code-keyword">if</span> (generation !== <span class="code-keyword">this</span>.derivedGeneration) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.derived = []</span>
+<span class="code-line">      <span class="code-keyword">this</span>.derivedNodes = <span class="code-number">0</span></span>
+<span class="code-line">      <span class="code-keyword">this</span>.derivedGeneration = generation</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> seq <span class="code-keyword">of</span> nodes.<span class="code-function">slice</span>(<span class="code-keyword">this</span>.derivedNodes)) {</span>
+<span class="code-line">      <span class="code-comment">// Surface sequences are built from this.log — seq is always a valid</span></span>
+<span class="code-line">      <span class="code-comment">// index by construction. The non-null assertion expresses that invariant.</span></span>
+<span class="code-line">      <span class="code-comment">// oxlint-disable-next-line typescript/no-non-null-assertion</span></span>
+<span class="code-line">      <span class="code-keyword">const</span> msg = <span class="code-keyword">this</span>.<span class="code-function">deriveEventMessage</span>(<span class="code-keyword">this</span>.log[seq]!)</span>
+<span class="code-line">      <span class="code-comment">// A surface node is one of the five message-producing types, but an</span></span>
+<span class="code-line">      <span class="code-comment">// empty-content assistant/message (a max-tokens step that hosts only</span></span>
+<span class="code-line">      <span class="code-comment">// usage) derives to null and must not enter the transcript.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (msg) <span class="code-keyword">this</span>.derived.<span class="code-function">push</span>(msg)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">this</span>.derivedNodes = nodes.length</span>
+<span class="code-line">    <span class="code-keyword">return</span> [...<span class="code-keyword">this</span>.derived]</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">读取当前活跃的 <code>surface</code>（表面视图）、有效事件序号数组 <code>nodes</code> 及内容代数 <code>contentGeneration</code>。</p>
+              <p class="tl">何时清空重算？只有发生过上下文压缩替换或插件消息投影变更，导致代数 <code>generation</code> 变化时，才重置缓存从头扫描。</p>
+              <p class="tl">日常对话纯尾部追加时，<code>nodes.slice(this.derivedNodes)</code> 只截取上次没处理过的新序号，耗时与总轮数无关。</p>
+              <p class="tl">按序号从底片 <code>this.log[seq]</code> 取出事件，交给 <code>deriveEventMessage</code> 提取出真正的模型消息对象。</p>
+              <p class="tl">过滤空壳消息：例如仅携带 Token 账单却无正文的空回复会返回 <code>null</code>，此处 <code>if (msg)</code> 确保绝不向模型接口发送空回合。</p>
+              <p class="tl">更新已处理游标 <code>derivedNodes</code>，最后用展开运算符 <code>[...this.derived]</code> 返回新数组外壳——调用方拿到后即使 <code>push</code> 也污染不了内部缓存。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/session/message-quotes/src/client/quote-text.ts</code>：为了让用户「引用回复」也严格遵守模型可见即落盘，输入框直接发出普通 <code>&gt; </code> 引用文本，前端渲染时再用下面这段纯函数精准还原引用块区间：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/message-quotes/src/client/quote-text.ts · L23–L29</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">messageQuoteRanges</span>(<span class="code-property">text</span>: <span class="code-keyword">string</span>): <span class="code-keyword">readonly</span> MessageQuoteRange[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> ranges: MessageQuoteRange[] = []</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> match <span class="code-keyword">of</span> text.<span class="code-function">matchAll</span>(<span class="code-string">/^ {0,3}&gt;[^\r\n]*(?:\r?\n {0,3}&gt;[^\r\n]*)*/gmu</span>)) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-function">quoteTextOf</span>(match[<span class="code-number">0</span>]).<span class="code-function">trim</span>() !== <span class="code-string">''</span>) ranges.<span class="code-function">push</span>({ <span class="code-property">start</span>: match.index, <span class="code-property">end</span>: match.index + match[<span class="code-number">0</span>].length })</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> ranges</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">输入日志里存的原始用户消息纯文本 <code>text</code>，返回所有非空引用块的起止字符区间。</p>
+              <p class="tl">用多行正则匹配连续以 0–3 个空格加 <code>&gt;</code> 开头的标准 Markdown 引用行，正文中间的大于号保持普通文本身份。</p>
+              <p class="tl">剥除前缀后若内容非空，记录其精确起止偏移 <code>start</code> 与 <code>end</code>，供聊天界面渲染漂亮的引用气泡卡片，无需额外发明任何私有日志字段。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：前缀稳定就是给大模型省钱提速</h2>
+        <p>
+          现代大模型推理服务普遍开启了<span class="term" data-definition="KV 缓存（Key-Value Cache）是大模型服务端对历史消息前缀计算结果的复用机制：只要前面的消息一字未改，下一轮对话就能直接命中缓存，大幅降低首字延迟与计费成本。">KV 缓存（KV Cache）</span>优化。只要历史消息前缀保持一字不改，后续每轮对话都能瞬间命中缓存。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>百分百可重现的离线排障（Deterministic Replay）</strong>
+              <p>线上用户反馈「第 18 轮模型突然答非所问」，工程师只需拿到那份会话日志文件调用 <code>deriveMessages()</code>，就能在本地一字不差地还原当时发给模型的完整上下文。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>保护前缀命中率（KV-Cache Friendly）</strong>
+              <p>无论是动态追加的 <code>system/message</code> 通告，还是 <code>dsh-message-quotes</code> 往末尾追加的引用文本，都不去回改前文已提交的消息块，最大限度守住大模型缓存命中率。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师自检清单：当你准备给智能体注入新信息时</strong>
+            <p>先问自己一句：「这段新文本在磁盘日志里有对应的事件吗？」用 <code>agent.inject()</code> 注入上下文会自动落为 <code>user/message</code> 事件；私自在适配器发请求前一秒拼接隐形字符串，则会彻底破坏回放一致性。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p014">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="遵循「模型可见即落盘」铁律，通过 agent.inject() 或标准系统提示词更新机制写入会话事件，既能让模型在下一步清晰读到提醒，又能保证重放日志和会话分叉时这段上下文真实存在。"
+               data-explanation-wrong="在网络发送瞬间临时篡改内存请求数组，会导致会话日志里完全找不到这段提醒的踪影：一旦触发崩溃恢复、会话分叉或快照回放测试，模型看到的历史就会与线上当时完全脱节。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 新功能方案评审</span>
+              <p>你想开发一个「文件外部修改提醒」插件：当检测到用户在编辑器里手动改了 <code>config.ts</code> 时，需要在下一轮推理时提醒大模型注意最新改动。</p>
+            </div>
+            <h3 class="quiz-question">符合 DeepSeek Harness 架构铁律的做法是哪一种？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 HTTP 发包函数里偷偷往最后一条用户消息末尾拼上一句提示，不写入 Session 日志</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>通过标准注入通道（如 agent.inject）提交提醒，使其作为带来源标记的 user/message 正式记入会话日志并参与投影</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接解锁并篡改第一轮历史记录里的旧消息文本</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="assistant/attempt 专门用来保存失败、超时或重试前的流式废片以供排障审计，它不属于五类表面事件，因此 deriveMessages 会跳过它，绝不让半截报错残片污染大模型的对话上下文。"
+               data-explanation-wrong="回看架构图中的表面事件分类：只有成功定格的 assistant/message 才会进入模型可见表面；中途断网产生的 assistant/attempt 是非表面事件，仅留底审计，投影时返回 null。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 网络抖动后的上下文排查</span>
+              <p>某一步调用大模型时，前两次因为网络闪断只吐了半句话就报错重试，日志里记下了两条 <code>assistant/attempt</code>，第三次终于成功记下了一条 <code>assistant/message</code>。</p>
+            </div>
+            <h3 class="quiz-question">紧接着下一步调用 <code>session.deriveMessages()</code> 时，大模型会看到几条助手回复？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只看到最后成功的那 1 条 assistant/message；前两条 assistant/attempt 留在日志供审计，不进入模型消息列表</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>看到全部 3 条，包含前两次断网吐出的半截残句</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>1 条都看不到，因为只要出过错整轮历史都会被清空</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p014')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p014')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 014 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p013.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 013 讲</span>
+        <span class="tb-pager-title">只追加的时光机：为什么会话日志是唯一的事实来源？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p015.html">
+        <span class="tb-pager-dir">下一讲 · 第 015 讲 →</span>
+        <span class="tb-pager-title">三大事件域各司其职：会话事件、智能体事件与能力事件</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 3 章 · 第 014 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

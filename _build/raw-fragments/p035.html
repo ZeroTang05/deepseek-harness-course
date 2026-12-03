@@ -1,0 +1,292 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：正式装订成册的定稿合同与单独归档的废稿袋</h2>
+        <p>
+          律师事务所起草重大合同时，有两条铁律：只有双方核对无误的条款才装订进<strong>正式合同册</strong>拿去谈判桌签约；而起草途中写了一半作废、墨水晕染重打的草稿纸，全部装进档案室的<strong>备查废稿袋</strong>——既保证谈判桌上看不到半句乱码废话，又保证日后审计工时与耗材时有据可查。
+        </p>
+        <p>
+          大模型流式请求同样随时会遭遇网络闪断、触发限流自动重试或被用户中途按 Esc 取消。DeepSeek Harness 在会话账本里精准设立了双轨结算事件：<span class="term" data-definition="assistant/message（定稿助手消息事件）：模型成功生成（或用户取消前已输出有效可见前缀）的正式结算事件，会进入模型可见表面参与后续多轮对话。">assistant/message</span> 装订进正式合同册，而未产出表面消息的尝试则单独归入 <span class="term" data-definition="assistant/attempt（未成稿尝试事件）：保存失败、报错、被自动重试或无可见内容即取消的模型调用记录，仅存于底层日志供审计与计费，绝不进入后续发给模型的对话历史。">assistant/attempt</span> 废稿袋。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📘</div>
+            <h4 class="pattern-title">零污染对话表面（Surface）</h4>
+            <p class="pattern-desc">下一轮拼装发给模型的历史只从<span class="term" data-definition="模型可见表面（Surface）：从完整会话事件日志中折叠提取出的有效消息序列，仅包含对后续模型推理可见的正式消息节点。">模型可见表面（Surface）</span>提取，重试前的半截乱码留在 <code>assistant/attempt</code>，模型永远不会被自己的失败残影误导。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🗜️</div>
+            <h4 class="pattern-title">紧凑时间流（AssistantStreamRecord）</h4>
+            <p class="pattern-desc">把成百上千帧连续同槽位增量压缩成单条带起始时间 <code>time0</code> 与<span class="term" data-definition="毫秒时间差数组（dt）：紧凑流记录中相邻两个 Token 碎片到达时刻的精确差值数组，既省去重复时间戳开销，又能一毫秒不差地还原当时打字机节奏。">时间差数组（dt）</span>的紧凑记录，日志体积锐减且无损保留每个分词边界。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">✂️</div>
+            <h4 class="pattern-title">安全中断前缀（interrupted: true）</h4>
+            <p class="pattern-desc">用户看了一半正文按下取消时，已送达屏幕的思考与文字前缀会带上 <code>interrupted: true</code> 正式落盘，而尚未派发的工具调用则被干净剔除。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一次请求只做一次落盘结算（Single Settlement per Attempt）</strong>
+            <p>流式输出期间，每秒几十个字通过进程内瞬态事件实时刷到屏幕上，磁盘纹丝不动；直到该次尝试尘埃落定，才将整条紧凑流一次性嵌进单个结算事件写入账本，彻底告别高频碎片写盘风暴。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次「先遇限流重试、再成功定稿」的双轨落账</h2>
+        <p>
+          假设在第 1 步推理中，第一次请求刚吐出两个思考词就撞上网络闪断，自动重试发起的第二次请求顺利输出完整答复。点击下方动画「下一步」，追踪这两次尝试如何分别流向废稿袋与正式合同册：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p035-attempt","label":"1. 第 1 次尝试启动：AssistantStreamAttempt 发送瞬态 start 帧，准备同时喂养紧凑累加器与积木组装器"},
+          {"highlight":"flow-p035-attempt","label":"2. 收到两帧 reasoning-delta 后连接意外断开，LlmRuntime 将异常归一为 finish(error) 终态帧送入 push()"},
+          {"highlight":"flow-p035-audit","label":"3. 因本次尝试失败需重试，settle 将紧凑时间流写入 log-only 的 assistant/attempt 废稿袋备查","packet":true,"from":"p035-attempt","to":"p035-audit"},
+          {"highlight":"flow-p035-attempt","label":"4. 自动退避后启动第 2 次尝试：新的 attemptId 开始流式接收完整的思考、正文与 usage 账单"},
+          {"highlight":"flow-p035-surface","label":"5. 第 2 次尝试圆满结束！settle 将组装消息、usage 与紧凑流一并提交为 assistant/message 正式表面事件","packet":true,"from":"p035-attempt","to":"p035-surface"},
+          {"highlight":"flow-p035-ui","label":"6. 落盘拿到确定序号 seq 后，才向前端发出 outcome=committed 的终态帧，实时气泡无缝切换为持久化消息！","packet":true,"from":"p035-surface","to":"p035-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p035-attempt">
+              <div class="flow-actor-icon">⚡</div>
+              <span>单次尝试管家<br>(StreamAttempt)</span>
+            </div>
+            <div class="flow-actor" id="flow-p035-audit">
+              <div class="flow-actor-icon">🗃️</div>
+              <span>审计废稿袋<br>(assistant/attempt)</span>
+            </div>
+            <div class="flow-actor" id="flow-p035-surface">
+              <div class="flow-actor-icon">📘</div>
+              <span>正式对话表面<br>(assistant/message)</span>
+            </div>
+            <div class="flow-actor" id="flow-p035-ui">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>实时界面气泡<br>(Client UI)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察失败尝试与成功定稿的分流结算</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          四种现实运行结局在结算层有着毫不含糊的归宿对照表：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">正常完成 / 触发工具</span>
+            <span class="badge-desc">写入 <code>assistant/message</code>（挂上 <code>surfaceOp: 'append'</code>），完整消息、<code>usage</code> 与紧凑流同步入账。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">流式中途被用户取消（已有可见字）</span>
+            <span class="badge-desc">写入带 <code>interrupted: true</code> 的 <code>assistant/message</code>：保留屏幕已展示的文字/思考，剥离未执行的半截工具调用。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">报错重试 / 零可见内容即取消</span>
+            <span class="badge-desc">写入 <code>assistant/attempt</code>：无表面消息产生，首字延迟监控与失败耗能统计依然能从内嵌 <code>stream</code> 中精确读取。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">落盘追加本身抛出异常</span>
+            <span class="badge-desc"><code>settle()</code> 捕获异常后立即调用 <code>abandon()</code> 广播放弃帧，通知界面销毁悬空的流式临时气泡。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：对读双轨事件契约与三路分流器</h2>
+        <p>
+          先看 <code>packages/core/session/src/types.ts</code> 中 <code>SessionEventMap</code> 对 <code>assistant/message</code> 与 <code>assistant/attempt</code> 的并排定义，体会两者的字段取舍：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/types.ts · L361–L375</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-string">'assistant/message'</span>: {</span>
+<span class="code-line">    <span class="code-property">turn</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">    <span class="code-property">step</span>: <span class="code-keyword">number</span></span>
+<span class="code-line">    <span class="code-property">message</span>: AssistantMessage</span>
+<span class="code-line">    <span class="code-comment">/** Exact timed model stream, compacted without joining delta boundaries. */</span></span>
+<span class="code-line">    <span class="code-property">stream</span>: AssistantStreamRecord[]</span>
+<span class="code-line">    <span class="code-property">usage</span>?: TokenUsage</span>
+<span class="code-line">    <span class="code-property">interrupted</span>?: <span class="code-keyword">true</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * One model attempt that committed no surface message. The embedded stream</span></span>
+<span class="code-line"><span class="code-comment">   * preserves a failed, retried, cancelled, or stream-error attempt that</span></span>
+<span class="code-line"><span class="code-comment">   * reached settlement without fabricating model-visible history.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-string">'assistant/attempt'</span>: { <span class="code-property">turn</span>: <span class="code-keyword">number</span>; <span class="code-property">step</span>: <span class="code-keyword">number</span>; <span class="code-property">stream</span>: AssistantStreamRecord[] }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>'assistant/message'</code> 是正式表面事件，绑定所属轮次 <code>turn</code> 与步数 <code>step</code>。</p>
+              <p class="tl"><code>message</code> 存放组装完毕的标准 <code>AssistantMessage</code>，推导下一轮上下文时直接读取它。</p>
+              <p class="tl"><code>stream</code> 内嵌无损紧凑流记录，明确要求「只消除外层重复包装，绝不把相邻分词粘连成一个大字符串」。</p>
+              <p class="tl"><code>usage</code> 与消息同行落盘，无需再单独发明一种零散的计费事件；<code>interrupted?: true</code> 专门标记半途取消保留的可见前缀。</p>
+              <p class="tl"><code>'assistant/attempt'</code> 只保留 <code>turn</code>、<code>step</code> 和 <code>stream</code>：不伪造任何模型可见的 <code>message</code>，却把报错原因、半截流及已产生的 <code>usage</code> 帧完整封存在 <code>stream</code> 里。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/agent-loop/src/assistant-stream.ts</code>，看 <code>AssistantStreamAttempt.push</code> 如何在收到每一帧的瞬间完成「一次打表、三路同步喂养」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/assistant-stream.ts · L61–L72</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">push</span>(chunk: StreamChunk): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> timed = <span class="code-keyword">this</span>.<span class="code-property">accumulator</span>.<span class="code-function">push</span>({ <span class="code-property">time</span>: Date.<span class="code-function">now</span>(), chunk })</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">assembler</span>.<span class="code-function">push</span>(timed.<span class="code-property">chunk</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-function">emit</span>({</span>
+<span class="code-line">      <span class="code-property">type</span>: <span class="code-string">'chunk'</span>,</span>
+<span class="code-line">      <span class="code-property">attemptId</span>: <span class="code-keyword">this</span>.<span class="code-property">attemptId</span>,</span>
+<span class="code-line">      <span class="code-property">revision</span>: <span class="code-keyword">this</span>.<span class="code-function">nextRevision</span>(),</span>
+<span class="code-line">      <span class="code-property">index</span>: <span class="code-keyword">this</span>.<span class="code-property">index</span>++,</span>
+<span class="code-line">      <span class="code-property">time</span>: timed.<span class="code-property">time</span>,</span>
+<span class="code-line">      <span class="code-property">chunk</span>: timed.<span class="code-property">chunk</span>,</span>
+<span class="code-line">    })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">第一路：用当前毫秒时间戳送入 <span class="term" data-definition="紧凑流累加器（AssistantStreamAccumulator）：在线将同槽位连续 delta 合并为单条紧凑记录，并对输入做 JSON 无损克隆与深度冻结（deepFreeze）的状态机。">accumulator（紧凑流累加器）</span>，立刻拿到一份深度冻结的不可变副本 <code>timed</code>。</p>
+              <p class="tl">第二路：将同一份不可变 <code>timed.chunk</code> 喂给 <code>assembler</code>（积木组装器），在线拼出最终的内容块数组。</p>
+              <p class="tl">第三路：分配单调递增的 <code>revision</code>（修订号）与帧序号 <code>index</code>，通过进程内 <code>emit</code> 实时推给前端渲染流式打字动画。</p>
+              <p class="tl">三路消费共享同一次快照校验与同一个时间戳，彻底消除了「界面显示的内容」与「最终落盘的内容」不一致的可能。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战测验：兼顾极致性能与百分百可重放性</h2>
+        <p>
+          为什么紧凑流 <code>text-chunks</code> 要存成字符串数组 <code>texts: ["你", "好", "！"]</code> 配时间差数组 <code>dt: [12, 18]</code>，偏偏不把它们合并成一个大字符串 <code>"你好！"</code>？这背后藏着极深的测试回放与性能巧思。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎞️</div>
+            <div>
+              <strong>逐帧级确定性快照回放（Exact Replay）</strong>
+              <p>保留原始分词切分边界与毫秒间隔后，<code>expandAssistantStream()</code> 可以在无密钥快照测试（<code>test:snapshot</code>）中一模一样地重演当时每一帧到达的顺序与卡顿边界，连流式 Markdown 渲染器在半个代码块处的表现都能精准复现。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🚀</div>
+            <div>
+              <strong>O(records) 免展开直读快车道</strong>
+              <p>当性能统计面板想查「首字响应延迟（TTFT）」或 Token 计量器想读末尾 <code>usage</code> 时，底座提供了记录级直读函数（如 <code>assistantStreamFirstTokenTime</code>），扫一眼第一条 <code>text-chunks.time0</code> 即刻早退返回，完全省去了展开成千上万个分词的开销。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：业务状态与审计证据同源分流</strong>
+            <p>自己设计长流程 AI 系统时，切忌把报错重试的残骸直接塞进聊天历史数组充数，也切忌为了干净直接把报错请求丢进垃圾桶——像 <code>assistant/message</code> 与 <code>assistant/attempt</code> 这样「同源落盘、按表面可见性分流」，才能同时收获干净的推理上下文与无死角的线上排障账本。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p035">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="前两次失败请求各自结算为 log-only 的 assistant/attempt 事件：其中内嵌的 stream 完整保留了当时的耗时、已产生的 usage 与错误终态帧供监控大盘统计，同时因为不进入 Surface，第 3 次成功重试时发给模型的历史干干净净。"
+               data-explanation-wrong="回顾 SessionEventMap 注释：未产生正式表面消息的失败或重试尝试会记入 assistant/attempt，既不伪造污染模型可见历史，又能通过内嵌紧凑流完整保留每次尝试的真实耗时与故障现场。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 重试风暴下的账单与上下文隔离</span>
+              <p>某次高峰期任务中，第 1 步推理连续两次在输出十几个思考词后遭遇上游网关 502 断开，第 3 次自动重试终于成功拿到完整回答。事后财务团队要核对这三次请求的总 Token 消耗，同时算法团队担心前两次半截思考词会干扰第 3 次的模型发挥。</p>
+            </div>
+            <h3 class="quiz-question">DeepSeek Harness 的会话日志是如何同时满足财务团队与算法团队诉求的？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把前两次失败记录彻底从内存抹除不留痕迹，财务账单按第 3 次成功字数乘以 3 粗略估算</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>前两次记入不进对话表面的 assistant/attempt 留存完整紧凑流与账单，第 3 次记入正式表面事件 assistant/message 供后续轮次读取</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把三次输出全部作为 assistant/message 拼进聊天历史，并在提示词里让大模型自己忽略前两条</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="用户中途取消时，若屏幕已展示思考或正文内容，主循环会调用 interruptedBlocks() 将已送达文字落盘为带 interrupted: true 的 assistant/message，同时严格剥离尚未派发执行的工具调用，防止出现没有配对 tool/result 的悬空调用单。"
+               data-explanation-wrong="查看 SessionEventMap['assistant/message'] 的文档契约：流式中途取消会把已交付的正文/思考前缀固化为带 interrupted: true 的 assistant/message，而未派发的工具调用绝对不会保留在其中。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 流式输出中途按 Esc 取消</span>
+              <p>大模型先输出了一段很有启发性的排查思路文字，正开始拼写一条 <code>bash</code> 工具调用的 JSON 参数到一半时，用户突然想补充新线索，果断按下了取消键中断当前轮次。</p>
+            </div>
+            <h3 class="quiz-question">此时本步最终落盘的结算内容会是什么样？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>提交一条带 interrupted: true 标记的 assistant/message，完整保留用户已看到的排查思路文字，并干净剔除那条未完成派发的工具调用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把写了一半括号没闭合的残缺 ToolCallBlock 原样塞进正式表面历史，导致下一轮发请求直接报协议错误</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>清空整条会话之前所有的历史对话，强制从头新建一个空白窗口</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p035')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p035')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

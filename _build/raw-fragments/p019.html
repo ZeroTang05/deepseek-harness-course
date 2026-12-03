@@ -1,0 +1,301 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：钟表机芯里的主夹板与齿轮轴孔定位销</h2>
+        <p>
+          拆开一枚精密机械表，你会看到底盘是一块布满轴孔的黄铜<strong>主夹板</strong>，发条盒、擒纵轮、计时秒轮各自带着精准的定位销卡入指定孔位，彼此咬合却互不焊死。在 DeepSeek Harness 中，整座百余个插件的大厦正是靠微内核框架 <span class="term" data-definition="Cordis 是一个轻量级 TypeScript 控制反转与插件生命周期框架，DeepSeek Harness 将其源码直接内嵌在 vendor/cordis 目录中作为全系统的底座。">Cordis（微内核插件框架）</span> 里的两件核心零件咬合运转。
+        </p>
+        <p>
+          第一件零件是充当「主夹板」的 <span class="term" data-definition="Context（上下文容器）是插件之间共享服务、监听事件与派生局部作用域的代理对象，读取 ctx.sessions 等属性时会自动从服务表中按作用域解析实例。">Context（上下文容器）</span>；第二件零件是充当「带定位销标准齿轮」的 <span class="term" data-definition="Service（服务基类）是暴露具名能力的抽象父类，子类在构造函数中调用 super(ctx, name) 即可自动挂载到上下文，并在所属插件卸载时自动拔除。">Service（服务基类）</span>。更特别的是，团队直接采用 <span class="term" data-definition="源码内嵌（Source Vendoring）指将第三方核心库源码直接复制进本仓库维护并锁定提交哈希，使团队拥有完整的安全审计权与底层补丁定制权。">源码内嵌（Source Vendoring）</span> 方式把 Cordis 放进 <code>vendor/cordis</code>，重命名为 <code>@deepseek-ai/cordis</code> 自主掌控。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">⚙️</div>
+            <h4 class="pattern-title">主夹板：Context 代理容器</h4>
+            <p class="pattern-desc">外层包裹 JavaScript <code>Proxy</code>（动态属性拦截器），插件读取 <code>ctx.sessions</code> 时自动去反射表里定位当前生效的服务实例。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📍</div>
+            <h4 class="pattern-title">定位销：Service 自动挂载</h4>
+            <p class="pattern-desc">子类构造函数执行一句 <code>super(ctx, 'sessions')</code>，瞬间完成实例注册与卸载钩子绑定，省去繁琐的手动胶水代码。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧬</div>
+            <h4 class="pattern-title">发条盒：Fiber 生命周期纤程</h4>
+            <p class="pattern-desc">每个运行的插件对应一个 <span class="term" data-definition="Fiber（纤程）是 Cordis 中追踪单个插件运行状态、配置与副作用清理函数的生命周期单元，插件停用时由 Fiber 统一逆序回收资源。">Fiber（生命周期纤程）</span>，一旦该纤程卸载，它名下挂载的所有齿轮自动从主夹板上无痕摘除。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么核心底座坚持源码内嵌（Vendoring）？</strong>
+            <p>翻开 <code>vendor/README.md</code> 可以看到详尽的补丁台账（例如 <code>P2</code> 纤程重入卸载加固）：智能体在异步工具执行与热重载并发时对生命周期极其苛刻，把几十 KB 的微内核攥在自己手里，任何边界竞态都能在源码层彻底根治。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一颗齿轮如何卡入主夹板并派生子夹板？</h2>
+        <p>
+          当 <code>SessionStore</code>（会话仓库服务）启动并被下游 <code>AgentLoop</code>（主循环）消费时，背后经历了<strong>构造自注册、反射表登记、依赖等待唤醒与代理拦截读取</strong>四步接力。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，观察服务挂载与依赖注入在微内核内部的真实流转：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p019-svc","label":"1. SessionStore 实例化并调用 super(ctx, \"sessions\")，准备将自己注册为具名服务"},
+          {"highlight":"flow-p019-reflect","label":"2. Service 基类调用 ctx.reflect.provide(\"sessions\", self)，将实例写入根反射表并绑定当前 Fiber","packet":true,"from":"p019-svc","to":"p019-reflect"},
+          {"highlight":"flow-p019-reg","label":"3. Fiber 进入激活态，Registry（注册中心）检测到 sessions 已就绪，唤醒声明了 static inject = [\"sessions\"] 的下游插件","packet":true,"from":"p019-reflect","to":"p019-reg"},
+          {"highlight":"flow-p019-consumer","label":"4. AgentLoop 启动并读取 this.ctx.sessions，触发 Context 外层的 Proxy 属性读取拦截器","packet":true,"from":"p019-reg","to":"p019-consumer"},
+          {"highlight":"flow-p019-reflect","label":"5. Proxy 拦截器核对当前上下文的隔离标签（isolate label），精准返回匹配的 SessionStore 实例","packet":true,"from":"p019-consumer","to":"p019-reflect"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p019-svc">
+              <div class="flow-actor-icon">📦</div>
+              <span>服务子类<br>(SessionStore)</span>
+            </div>
+            <div class="flow-actor" id="flow-p019-reflect">
+              <div class="flow-actor-icon">🪞</div>
+              <span>反射与代理层<br>(ReflectService)</span>
+            </div>
+            <div class="flow-actor" id="flow-p019-reg">
+              <div class="flow-actor-icon">📋</div>
+              <span>插件调度表<br>(RegistryService)</span>
+            </div>
+            <div class="flow-actor" id="flow-p019-consumer">
+              <div class="flow-actor-icon">🔄</div>
+              <span>下游消费者<br>(AgentLoop)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍 Service 注册与依赖解析全流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          除了全局共享，<code>Context</code> 还利用 JavaScript <span class="term" data-definition="原型链继承（Prototypal Inheritance）指通过 Object.create(parent) 创建子对象：子对象读取自身没有的属性时自动顺着链条向上查找父对象，而写入自身属性绝不会污染父对象。">原型链继承（Prototypal Inheritance）</span> 提供了三种零污染的派生手法。点击下方选项卡切换查看：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p019-extend', this)">1. ctx.extend() 原型派生</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p019-isolate', this)">2. ctx.isolate() 独立孔位</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p019-intercept', this)">3. ctx.intercept() 局部配置</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p019-extend" style="display: block">
+              <strong>轻量级元数据遮蔽（零拷贝继承）</strong>
+              <p class="layer-description">以当前 <code>ctx</code> 为原型调用 <code>Object.create</code> 生成子上下文，并挂载专属符号属性（如智能体作用域标签）。父上下文纹丝不动，子上下文天然共享根部事件总线与全部全局服务。</p>
+            </div>
+            <div class="layer" id="layer-p019-isolate" style="display: none">
+              <strong>同名服务平行宇宙（作用域隔离）</strong>
+              <p class="layer-description">为指定服务名（如 <code>'http'</code> 或 <code>'fs'</code>）分配一枚全新的 <code>Symbol</code> 隔离标签存入 <code>ctx[Context.isolate]</code>。在此子上下文下注册的新实现仅在该平行分支内可见，绝不覆盖外部同名服务。</p>
+            </div>
+            <div class="layer" id="layer-p019-intercept" style="display: none">
+              <strong>沿调用链合并局部参数（拦截元数据）</strong>
+              <p class="layer-description">在 <code>ctx[Context.intercept]</code> 原型链上叠加针对特定服务的配置片段（如为某个插件单独缩短 HTTP 超时时间），服务被调用时通过 <code>[Service.resolveIntercept]()</code> 自顶向下合并生效。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：几十行代码如何实现自动挂载与原型链派生？</h2>
+        <p>
+          打开 <code>vendor/cordis/src/service.ts</code>，我们先精读全仓库所有服务插件共同的父类构造函数——看清一句 <code>super(ctx, name)</code> 背后干了哪几件漂亮事：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/service.ts · L45–L62</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">constructor</span>(<span class="code-keyword">protected</span> <span class="code-property">ctx</span>: Context, <span class="code-property">name</span>: <span class="code-keyword">string</span>) {</span>
+<span class="code-line">    name ??= <span class="code-keyword">this</span>.<span class="code-property">constructor</span>[<span class="code-string">'provide'</span>] <span class="code-keyword">as</span> <span class="code-keyword">string</span></span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">let</span> self = <span class="code-keyword">this</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> tracker: Tracker = {</span>
+<span class="code-line">      <span class="code-property">associate</span>: name,</span>
+<span class="code-line">      <span class="code-property">property</span>: <span class="code-string">'ctx'</span>,</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (self[symbols.<span class="code-property">invoke</span>]) {</span>
+<span class="code-line">      self = <span class="code-function">createCallable</span>(name, <span class="code-function">joinPrototype</span>(Object.<span class="code-function">getPrototypeOf</span>(<span class="code-keyword">this</span>), Function.<span class="code-property">prototype</span>), tracker)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    self.<span class="code-property">ctx</span> = ctx</span>
+<span class="code-line">    self.<span class="code-property">name</span> = name</span>
+<span class="code-line">    <span class="code-function">defineProperty</span>(self, symbols.<span class="code-property">tracker</span>, tracker)</span>
+<span class="code-line"></span>
+<span class="code-line">    self.<span class="code-property">ctx</span>.<span class="code-property">reflect</span>.<span class="code-function">provide</span>(name, self, <span class="code-keyword">this</span>[symbols.<span class="code-property">check</span>])</span>
+<span class="code-line">    <span class="code-keyword">return</span> self</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收当前所属上下文 <code>ctx</code> 与希望挂载到 <code>ctx</code> 上的服务属性名 <code>name</code>。</p>
+              <p class="tl">若未显式传入名称，自动读取子类静态字段 <code>static provide</code> 作为默认服务名。</p>
+              <p class="tl">准备实例引用 <code>self</code> 与上下文追踪器 <code>tracker</code>，用于在被不同调用方访问时动态追踪所属 <code>ctx</code>。</p>
+              <p class="tl">如果子类实现了 <code>[Service.invoke]</code> 方法（例如 <code>ctx.logger('app')</code> 既能当对象读属性又能直接当函数调用），就用 <code>createCallable</code> 把实例包装成可调用函数对象。</p>
+              <p class="tl">在实例上保存 <code>ctx</code>、<code>name</code> 以及不可枚举的内部追踪元数据 <code>symbols.tracker</code>。</p>
+              <p class="tl">核心动作：调用 <code>ctx.reflect.provide(...)</code> 把当前实例正式注册进反射服务表，生命周期自动跟随当前插件的 <code>Fiber</code>。</p>
+              <p class="tl">返回最终实例引用（JavaScript 构造函数支持显式返回包装后的可调用对象）。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着打开 <code>vendor/cordis/src/context.ts</code>，看看支撑全系统局部作用域的 <code>ctx.extend()</code> 是如何用短短 9 行代码实现无损派生的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/context.ts · L101–L109</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">extend</span>(<span class="code-property">meta</span> = {}): <span class="code-keyword">this</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> shadow = Reflect.<span class="code-function">getOwnPropertyDescriptor</span>(<span class="code-keyword">this</span>, symbols.<span class="code-property">shadow</span>)?.<span class="code-property">value</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> self = Object.<span class="code-function">create</span>(<span class="code-function">getTraceable</span>(<span class="code-keyword">this</span>, <span class="code-keyword">this</span>))</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> prop <span class="code-keyword">of</span> Reflect.<span class="code-function">ownKeys</span>(meta)) {</span>
+<span class="code-line">      Object.<span class="code-function">defineProperty</span>(self, prop, Reflect.<span class="code-function">getOwnPropertyDescriptor</span>(meta, prop)!)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!shadow) <span class="code-keyword">return</span> self</span>
+<span class="code-line">    <span class="code-keyword">return</span> Object.<span class="code-function">assign</span>(Object.<span class="code-function">create</span>(self), { [symbols.<span class="code-property">shadow</span>]: shadow })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明 <code>extend</code> 方法，接收需要叠加在子上下文上的自有属性字典 <code>meta</code>。</p>
+              <p class="tl">检查当前上下文自身是否带有调用方追踪影子属性 <code>symbols.shadow</code>。</p>
+              <p class="tl">用 <code>Object.create</code> 创建一个以当前可追踪代理为原型的新对象 <code>self</code>，零拷贝继承父级全部能力。</p>
+              <p class="tl">使用 <code>Reflect.ownKeys(meta)</code> 遍历所有新属性——重点在于它能同时拿到普通字符串键和 <code>Symbol</code> 隐藏键（如作用域标记）。</p>
+              <p class="tl">原样复制属性描述符到子对象上，只遮蔽子层视图，绝对不触碰父对象一分一毫。</p>
+              <p class="tl">若无额外调用方影子，直接返回新子上下文；否则再套一层保留 <code>shadow</code> 绑定，确保动态追踪链完整不断裂。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：反全局单例的铁律</h2>
+        <p>
+          很多工程项目腐化失控的起点，就是随手写下模块级全局变量（如 <code>export const globalSessionMap = new Map()</code>）。一旦引入全局单例，单元测试之间会互相污染内存，热重载旧插件时会残留幽灵监听器，同一个进程里也无法同时跑两套配置不同的智能体。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧹</div>
+            <div>
+              <strong>挂载即绑定卸载（Registration as Effect）</strong>
+              <p>因为 <code>Service</code> 注册动作直接挂在当前插件的 <code>Fiber</code> 名下，你在配置文件里把某个插件设为 <code>disabled: true</code> 时，它提供的服务与事件监听器会在毫秒级内干干净净地全部撤走。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔍</div>
+            <div>
+              <strong>显式声明依赖边界（Explicit Injection）</strong>
+              <p>每个服务通过 <code>static inject = ['sessions', 'llm']</code> 白纸黑字列出前置依赖，加载器据此自动编排启动顺序，缺席时拒绝盲目运行。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：指挥 AI 编写 DSH 插件的第一守则</strong>
+            <p>审查 AI 生成的插件代码时，第一眼就看状态存放在哪里：所有业务状态都必须装在 <code>Service</code> 实例属性或插件闭包内，并通过 <code>ctx.effect()</code> 登记清理逻辑，严禁在模块顶层遗留可变容器。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p019">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="Service 构造函数内部通过 ctx.reflect.provide 将服务生命周期与所属插件 Fiber 绑定，同时配合 ctx.isolate 可在同一进程内隔离出多套互不干扰的实例，彻底消除了模块级全局变量带来的测试串扰与热重载残留问题。"
+               data-explanation-wrong="模块级全局变量在同一个 Node.js 进程中只有唯一一份：并发跑单元测试时会互相篡改数据，插件卸载或热重载时也无法自动清空状态；继承 Cordis Service 才能让状态生命周期严格跟随插件 Fiber 自动启停与隔离。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 架构评审排雷</span>
+              <p>新同事正在为 DSH 开发一个「任务队列服务」，为了省事，他打算直接在文件顶层写一个导出的全局数组 <code>export const taskQueue = []</code> 供各处直接导入读写。</p>
+            </div>
+            <h3 class="quiz-question">你会基于 Cordis 微内核机制给出怎样的整改要求？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>同意该写法，只要给数组变量名加上下划线前缀即可</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>改为继承 Cordis Service 并将队列作为实例属性维护，使队列随所属 Fiber 卸载自动回收，并支持测试隔离</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把数组挂到 globalThis 全局对象上，避免写 import 语句</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="ctx.isolate('fs') 会在子上下文的隔离映射表上通过原型链派生一枚专属的新 Symbol 标签；在该子上下文内注册的新文件系统服务只对子作用域可见，主智能体的父级上下文完全不受影响。"
+               data-explanation-wrong="直接修改根上下文的服务会影响同一进程内的所有智能体；而 ctx.extend() 仅添加元数据属性，同名服务仍共享同一反射孔位。需要让同名服务拥有独立实现时，应当使用 ctx.isolate('fs') 创建隔离的服务作用域。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 同名服务隔离</span>
+              <p>主智能体正在使用本地磁盘的 <code>fs</code> 文件服务。现在你要在同一进程内启动一个实验评审环境，希望它挂载一套纯内存版的虚拟 <code>fs</code> 服务，同时确保主智能体的本地 <code>fs</code> 丝毫不受干扰。</p>
+            </div>
+            <h3 class="quiz-question">基于 <code>vendor/cordis/src/context.ts</code> 提供的原语，最贴切的做法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先把主智能体的 fs 卸载掉，等实验跑完再重新装回去</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接用 ctx.set('fs', memoryFs) 强行覆盖根上下文里的服务实例</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>调用 ctx.isolate('fs') 派生出带独立隔离标签的子上下文，并在该子上下文下挂载虚拟 fs 服务</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p019')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p019')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 020 讲：品牌化标识 Branded&lt;B&gt;：用类型系统杜绝把 SessionId 传成 AgentId — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p020" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 020 讲 · 品牌化标识 Branded&lt;B&gt;：用类型系统杜绝把 SessionId 传成 AgentId</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 4 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/util/brand/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/session/src</span>
+        </div>
+        <span class="module-number">020</span>
+        <h1 class="module-title">品牌化标识 Branded&lt;B&gt;：用类型系统杜绝把 SessionId 传成 AgentId</h1>
+        <p class="module-subtitle">零运行时开销的编译期防呆锁：剖析 util/brand 如何给普通字符串打上不可混用的专属钢印</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>外形相似但齿槽各异的专柜防呆钥匙</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：外形相似但齿槽各异的专柜防呆钥匙</h2>
+        <p>
+          去银行金库办业务时，客户保险箱钥匙、走廊门禁钥匙和档案柜钥匙在照片上看起来全都是几厘米长的黄铜片。如果锁匠偷懒把所有锁芯都做成一模一样的平口槽，工作人员一旦拿错钥匙，轻则打不开门，重则把甲客户的机密文件锁进乙客户的柜子里。
+        </p>
+        <p>
+          在普通代码里，会话编号 <code>SessionId</code>、工具调用编号 <code>ToolCallId</code> 都是字符串，事件序号 <code>SessionSeq</code>、日志偏移量 <code>SessionLogOffset</code> 都是数字。TypeScript 默认采用 <span class="term" data-definition="结构化类型系统（Structural Typing，俗称鸭子类型）：只要两个值的底层结构相同（例如都是 string），编译器就认为它们完全等价、允许任意混传。">结构化类型系统（Structural Typing）</span>，你把 <code>ToolCallId</code> 误传给接收 <code>SessionId</code> 的删除函数，普通类型别名 <code>type SessionId = string</code> 连半句警告都不会报！
+        </p>
+        <p>
+          为此，DeepSeek Harness 在底层工具包 <code>@deepseek-ai/dsh-brand</code> 中打造了一套精巧的 <span class="term" data-definition="品牌化类型（Branded Type）通过在原始类型上交叉挂载一个仅存在于编译期的幽灵唯一符号属性，赋予相同底层类型互不兼容的名义身份（Nominal Identity）。">品牌化类型（Branded&lt;B&gt;）</span>：给每一把字符串或数字钥匙铣出独一无二的防呆齿槽，插错锁孔在写代码那一秒直接标红报错。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔐</div>
+            <h4 class="pattern-title">编译期专属防呆齿槽</h4>
+            <p class="pattern-desc">利用 <span class="term" data-definition="unique symbol（唯一符号类型）是 TypeScript 中每个声明都全局独一无二的符号类型，用作幽灵属性键可彻底阻断外部伪造或意外重名。">unique symbol（唯一符号）</span> 在类型层面打上专属标签，<code>SessionId</code> 与 <code>ToolCallId</code> 从此泾渭分明。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚡</div>
+            <h4 class="pattern-title">运行时零内存零开销</h4>
+            <p class="pattern-desc">依靠 <span class="term" data-definition="类型擦除（Type Erasure）指 TypeScript 编译为 JavaScript 后所有纯类型标记完全消失，运行时保留纯粹的原始字符串或数字，不增加一字节包装对象开销。">类型擦除（Type Erasure）</span>，打包后的代码里依然是纯粹的字符串和数字，JSON 序列化与相等比较直接原速运行。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚪</div>
+            <h4 class="pattern-title">领域入口守门员函数</h4>
+            <p class="pattern-desc">同名构造函数（如 <code>SessionSeq(n)</code>）把 <span class="term" data-definition="边界校验（Boundary Validation）指在外部原始数据首次进入受信任领域模型时一次性检查合法性（如非负安全整数），后续内部流转凭品牌类型免检通行。">边界校验（Boundary Validation）</span> 与打钢印合二为一，守住合法性第一关。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：原始数据如何过安检、打钢印、防混用？</h2>
+        <p>
+          更妙的是，DSH 连同属「非负整数」的两个近亲概念也用 <code>BrandedNumber</code> 严格拆开：<code>SessionSeq</code> 代表账本里<strong>真实存在的一条事件下标</strong>，而 <code>SessionLogOffset</code> 代表<strong>前缀长度或读取游标</strong>（当账本有 5 条事件 <code>0..4</code> 时，长度 <code>5</code> 是合法的 <code>SessionLogOffset</code>，却绝非存在的事件下标！）。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，观察一枚外部原始数字如何通过安检门并在跨函数调用时拦住错位传参：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p020-raw","label":"1. 网络请求或命令行传入原始裸值：id = \"session-42\" (string)，pos = 0 (number)"},
+          {"highlight":"flow-p020-gate","label":"2. 进入领域构造函数 SessionSeq(0)：校验是否为非负安全整数且排除 -0，检验通过后盖上 BrandedNumber<\"SessionSeq\"> 钢印","packet":true,"from":"p020-raw","to":"p020-gate"},
+          {"highlight":"flow-p020-tsc","label":"3. TypeScript 编译器认准钢印：允许将 SessionSeq 传给 session.eventAt(seq) 精确读取第 0 号事件","packet":true,"from":"p020-gate","to":"p020-tsc"},
+          {"highlight":"flow-p020-runtime","label":"4. 编译输出纯 JavaScript：钢印自动擦除，底层直接执行 this.log[0]，零包装对象损耗！","packet":true,"from":"p020-tsc","to":"p020-runtime"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p020-raw">
+              <div class="flow-actor-icon">📥</div>
+              <span>外部原始输入<br>(string / number)</span>
+            </div>
+            <div class="flow-actor" id="flow-p020-gate">
+              <div class="flow-actor-icon">🛂</div>
+              <span>领域安检构造函数<br>(SessionSeq / SessionId)</span>
+            </div>
+            <div class="flow-actor" id="flow-p020-tsc">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>编译期齿槽核验<br>(TypeScript Checker)</span>
+            </div>
+            <div class="flow-actor" id="flow-p020-runtime">
+              <div class="flow-actor-icon">🚀</div>
+              <span>零开销运行时<br>(Pure JS Primitive)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪品牌化标识从安检盖章到零开销执行的全过程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">Branded&lt;'SessionId'&gt;</span>
+            <span class="badge-desc">唯一标识一个会话实例及其磁盘持久化目录，杜绝与工具调用号 <code>ToolCallId</code> 混传。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">BrandedNumber&lt;'SessionSeq'&gt;</span>
+            <span class="badge-desc">账本中某条<strong>已存在事件</strong>的精确位置（<code>0 .. log.length - 1</code>），用于索引单条事件或分叉截点。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">BrandedNumber&lt;'SessionLogOffset'&gt;</span>
+            <span class="badge-desc">账本的<strong>前缀长度、切片起点或下一次写入位置</strong>（可等于 <code>log.length</code>），防止把账本总长度当成最后一条事件下标去读出 <code>undefined</code>。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：仅 39 行的零依赖钢印工厂</h2>
+        <p>
+          整个 <code>@deepseek-ai/dsh-brand</code> 包总共只有 39 行代码，零外部依赖、零运行时状态（即使包管理器重复安装了两份副本也完全互通）。我们先看它的核心定义：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/util/brand/src/index.ts · L15–L30</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">declare const</span> BRAND: <span class="code-keyword">unique symbol</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** A string carrying a compile-time-only brand `B`. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">Branded</span>&lt;B <span class="code-keyword">extends</span> <span class="code-keyword">string</span>&gt; = <span class="code-keyword">string</span> &amp; { <span class="code-keyword">readonly</span> [BRAND]: B }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** A number carrying a compile-time-only brand `B`. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">BrandedNumber</span>&lt;B <span class="code-keyword">extends</span> <span class="code-keyword">string</span>&gt; = <span class="code-keyword">number</span> &amp; { <span class="code-keyword">readonly</span> [BRAND]: B }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Apply a compile-time string brand without changing the value.</span></span>
+<span class="code-line"><span class="code-comment"> * @param value - string admitted by the domain that owns the target brand.</span></span>
+<span class="code-line"><span class="code-comment"> * @returns the same string with the requested compile-time brand.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">brandString</span>&lt;T <span class="code-keyword">extends</span> <span class="code-function">Branded</span>&lt;<span class="code-keyword">string</span>&gt;&gt;(<span class="code-property">value</span>: <span class="code-keyword">string</span> | T): T {</span>
+<span class="code-line">  <span class="code-keyword">return</span> value <span class="code-keyword">as</span> T</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">用 <code>declare const</code> 仅在类型空间声明一个不占用任何运行时内存的唯一符号 <code>BRAND</code>。</p>
+              <p class="tl"><code>Branded&lt;B&gt;</code> 用交叉类型 <code>&amp;</code> 给普通 <code>string</code> 挂上只读幽灵属性 <code>{ readonly [BRAND]: B }</code>：任何裸字符串都造不出这个未导出的符号键，从而锁死随意赋值。</p>
+              <p class="tl"><code>BrandedNumber&lt;B&gt;</code> 同理，为序号、偏移量等数值型标识提供互不混用的专属钢印。</p>
+              <p class="tl"><code>brandString</code> 是受控的盖章辅助函数：运行时原封不动返回传入的 <code>value</code>，在编译期为其赋予目标品牌类型 <code>T</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/session/src/types.ts</code>，看领域层如何利用同名类型与函数声明，把运行时合法性安检和编译期钢印合为一体：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/types.ts · L32–L45</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Sequence number of one existing event in a Session log. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SessionSeq</span> = <span class="code-function">BrandedNumber</span>&lt;<span class="code-string">'SessionSeq'</span>&gt;</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Admit a numeric value as an existing Session event position.</span></span>
+<span class="code-line"><span class="code-comment"> * @param value - non-negative safe integer admitted by the owning log operation.</span></span>
+<span class="code-line"><span class="code-comment"> * @returns the same number with the Session-sequence brand.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">SessionSeq</span>(<span class="code-property">value</span>: <span class="code-keyword">number</span>): SessionSeq {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!Number.<span class="code-function">isSafeInteger</span>(value) || value &lt; <span class="code-number">0</span> || Object.<span class="code-function">is</span>(value, -<span class="code-number">0</span>)) {</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">TypeError</span>(<span class="code-string">`SessionSeq must be a non-negative safe integer, got ${String(value)}`</span>)</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> <span class="code-function">brandNumber</span>&lt;SessionSeq&gt;(value)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义 <code>SessionSeq</code> 类型，钢印名字就叫 <code>'SessionSeq'</code>。</p>
+              <p class="tl">利用 TypeScript 允许类型与值同名的特性，导出同名的准入构造函数 <code>SessionSeq(value)</code>。</p>
+              <p class="tl">严密拦截三类脏数字：小数/NaN/超出安全整数精度的数、负数，以及在 JSON 往返中会引发隐蔽歧义的负零 <code>-0</code>（普通比较 <code>-0 &lt; 0</code> 为假，必须用 <code>Object.is(value, -0)</code> 精准揪出！）。</p>
+              <p class="tl">一旦遇到非法数字立即当场抛出 <code>TypeError</code>，拒绝带病入库。</p>
+              <p class="tl">安检合格后调用 <code>brandNumber&lt;SessionSeq&gt;(value)</code> 盖章放行。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：把低级错位 Bug 消灭在运行之前</h2>
+        <p>
+          在《AGENTS.md》工程公约中有一条明确规定：<strong>所有跨包边界的不透明标识必须品牌化（<code>Branded&lt;B&gt;</code>），严禁暴露裸 <code>string</code></strong>。当你指挥大模型重构几十个文件时，这项规矩就是最省心的自动护栏——参数顺序一旦写反，<code>pnpm run typecheck</code> 会在 1 秒内精确指出哪一行拿错了钥匙。
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 架构师找茬挑战：点击下方存在越界混用隐患的那一行代码</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行只是读取会话当前的下一个写入偏移量（等于事件总条数），类型是 SessionLogOffset，本身完全合法。">
+              <span class="line-num">1</span>
+              <code>const nextOffset: SessionLogOffset = session.seq</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行先判断账本是否为空，防御逻辑正常，继续往下看！">
+              <span class="line-num">2</span>
+              <code>if (nextOffset === 0) return undefined</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="抓到真凶！session.seq 返回的是 SessionLogOffset（等于 log.length，例如有 3 条事件时值为 3），用 as unknown as SessionSeq 强行绕过品牌防呆锁去读 eventAt(3)，永远只会越界读出 undefined！正确做法是基于 nextOffset - 1 构造合法位置。">
+              <span class="line-num">3</span>
+              <code>return session.eventAt(nextOffset as unknown as SessionSeq)</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p020">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="Branded 类型利用编译期幽灵符号属性实现名义类型隔离，编译产物中完全擦除类型信息，既在编译阶段阻止了参数顺序颠倒，又保持了原生字符串在序列化与内存占用上的零额外成本。"
+               data-explanation-wrong="回想一下类型擦除机制：如果包装成 new IdWrapper() 类实例，每次 JSON 序列化和字典键查找都需要额外拆箱转换；而普通 type Alias = string 在结构化类型系统下完全可互换，无法拦截同为 string 的错位传参。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · API 参数防呆设计</span>
+              <p>你正在设计子智能体通信接口 <code>routeReply(parentSessionId, childSessionId, toolCallId)</code>，三个参数在网络传输时都是字符串，你在评审中发现调用方极易把后两个参数写反。</p>
+            </div>
+            <h3 class="quiz-question">采用 <code>Branded&lt;B&gt;</code> 定义这三个 ID 参数相比封装成 JavaScript 包装类（Class）的核心优势是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>能够在运行时自动加密字符串内容，防止日志泄露</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>允许任意混传这三个参数且不触发任何编译器检查</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>编译期严格拦截张冠李戴的错位传参，同时运行时保持纯原生字符串形态，JSON 序列化与哈希查找零开销</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="在 JavaScript 浮点数规范中，-0 === 0 为 true 且 -0 < 0 为 false，但 -0 并非规范的非负事件序号（String(-0) 为 '0'，而在某些序列化或严格相等校验中与 +0 行为不同）。SessionSeq 入口使用 Object.is(value, -0) 将其在源头果断拦截，确保进入会话账本的序号 100% 规范无歧义。"
+               data-explanation-wrong="试算一下 JavaScript 的怪癖：Number.isSafeInteger(-0) 返回 true，且 -0 < 0 返回 false！如果漏掉 Object.is(value, -0) 这一项判断，负零就会蒙混过关混入无损 JSON 账本校验层。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 边界安检细节</span>
+              <p>阅读 <code>SessionSeq(value)</code> 源码时，你注意到判断条件在 <code>!Number.isSafeInteger(value) || value &lt; 0</code> 之后，还专门加了一项 <code>|| Object.is(value, -0)</code>。</p>
+            </div>
+            <h3 class="quiz-question">为什么要专门加上 <code>Object.is(value, -0)</code> 这道检查？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为在 JS 中 -0 满足 isSafeInteger 且 -0 &lt; 0 为 false，必须用 Object.is 显式拦截以保证持久化序号的无损规范性</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Object.is 可以把负数自动转换成正数</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了兼容不支持小于号运算符的老旧浏览器</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p020')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p020')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 020 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p019.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 019 讲</span>
+        <span class="tb-pager-title">走进 vendor/cordis：服务基类与依赖注入在源码里长什么样？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p021.html">
+        <span class="tb-pager-dir">下一讲 · 第 021 讲 →</span>
+        <span class="tb-pager-title">智能体专属领地 core/scope：把能力精准圈定在单个会话内</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 4 章 · 第 020 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

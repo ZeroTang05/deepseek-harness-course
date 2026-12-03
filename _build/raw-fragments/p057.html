@@ -1,0 +1,294 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：跨国企业总台的多语种文书处理室与专线电话交换机</h2>
+        <p>
+          当智能体走出程序员的代码编辑器、真正接手日常企业办公时，立刻会撞上两堵高墙：第一堵墙是满天飞的 Word 合同、带复杂跨表公式的 Excel 财报与 PPT 演示稿——普通文本读取器打开它们只会看到乱码或压缩包碎片；第二堵墙是散落在飞书、钉钉、Linear 与 GitHub 里的实时协作流——没人坐在聊天框前手动复制粘贴，智能体怎么第一时间收到外部事件通知？
+        </p>
+        <p>
+          DeepSeek Harness 在底座中搭建了一座<strong>跨国企业总台</strong>：左边是配备专业排版与算表设备的<strong>多语种文书处理室（<code>office-kit</code>）</strong>，右边是 24 小时值守验明来电身份并自动派单立案的<strong>专线电话交换机（<code>connector</code> 与 <code>webhook</code>）</strong>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📊</div>
+            <h4 class="pattern-title">office-kit：公式重算与高清渲染室</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.officeKit</code>，融合 <span class="term" data-definition="LibreOffice Kit：开源办公套件 LibreOffice 的底层编程引擎，支持无界面执行 Office 文档格式互转、表格公式全量重算及高精度页面光栅化渲染。">LibreOffice Kit</span> 与 <span class="term" data-definition="Poppler：高性能开源 PDF 渲染工具集（含 pdfinfo 与 pdftoppm），通过轻量级子进程快速将 PDF 指定页面转为 PNG 图片。">Poppler</span> 双引擎，支持格式互转、Excel 公式重算以及把指定页面/单元格区域渲染成 PNG 供视觉模型审阅。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">💬</div>
+            <h4 class="pattern-title">connector/feishu：受管 CLI 连接器</h4>
+            <p class="pattern-desc">向 <code>ctx.cliAccounts</code> 注册飞书官方 <code>lark-cli</code>，自动补全缺失二进制下载、管理登录态检查，并联动 <code>ctx.skills</code> 暴露配套操作指南。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📡</div>
+            <h4 class="pattern-title">webhook：外部事件自动立案交换机</h4>
+            <p class="pattern-desc">挂载为 <code>ctx.webhookRuntime</code>，接收经签名核验的 <span class="term" data-definition="Webhook（网络钩子回调）：外部平台（如 GitHub、Linear）在发生新提交或新工单时，主动向宿主发送的实时 HTTP 事件推送。">Webhook</span> 投递，按匹配规则自动创建绑定工作区与权限预设的全新根会话。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么 AI 改完 Excel 必须过一遍 OfficeKit 的 recalculate？</strong>
+            <p>用 Python 脚本修改 <code>.xlsx</code> 里的公式单元格后，文件内缓存的旧计算结果并不会自动更新！<code>officeKit.recalculate()</code> 调用真实表格引擎重算全表公式并刷新缓存值，再配合 <code>renderImages()</code> 导出局部截图，让智能体亲眼确认数字没错、文字没出格。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互追踪：有界排队转换与外部事件自动建会话</h2>
+        <p>
+          渲染几百页的 PPT 或并发接收十几条外部 Webhook 推送，极易耗尽宿主的内存与进程句柄。点击下方总台架构图中的各个核心部件，查看它们如何用精巧的队列与事务保护系统稳定：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">文书处理室（packages/document/office-kit）</div>
+            <div class="arch-component" data-desc="ConversionQueue（有界准入共享队列）：请求入队时只收轻量元数据，绝不提前把大文件读进内存！等排到并发槽位且预留好 maxSourceBytes 额度后才调用 source.read() 延迟读盘；相同文件与操作的并发读者自动合并共享同一次转换，且前台（foreground）预览可优先插队或淘汰排队中的后台预热任务。">
+              <span class="arch-icon">🚦</span>
+              <strong>ConversionQueue 准入队列</strong>
+            </div>
+            <div class="arch-component" data-desc="双渲染后端调度（LibreOffice 槽位池 + Poppler 子进程）：Word/Excel/PPT 走可复用的 LibreOffice 转换槽并在独立 0o600 权限临时目录中隔离执行；纯 PDF 截图默认优先走免占槽位的 Poppler（pdftoppm），并返回缺失字体列表 missingFonts。">
+              <span class="arch-icon">🖨️</span>
+              <strong>LibreOffice + Poppler 引擎</strong>
+            </div>
+            <div class="arch-component" data-desc="OutputStore（按会话归属的输出仓库）：转换或重算产出的文件按 owner（即 Session ID）分目录存放，受保留时长与总字节上限约束；一旦监听到 session/disposed 事件，立即自动清理该会话名下的全部衍生文件。">
+              <span class="arch-icon">🗄️</span>
+              <strong>OutputStore 会话输出库</strong>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">外部连接与事件交换机（connector/feishu &amp; experimental/webhook）</div>
+            <div class="arch-component" data-desc="Feishu 插件（dsh-feishu）：启动时检测 lark-cli 是否就位，若缺失则后台自动触发下载并在完成后调用 skill.relist() 刷新技能目录；与用户本地终端共享默认授权账号，支持在前端插件页可视化执行关联应用、登录与登出。">
+              <span class="arch-icon">🐦</span>
+              <strong>Feishu CLI 账号与技能联动</strong>
+            </div>
+            <div class="arch-component" data-desc="WebhookRuntime + createWebhookSession：dispatch() 先将外部事件深拷贝并 deepFreeze（深度冻结，防止多条规则互相篡改对象），异步运行匹配规则；一旦规则返回会话请求，立即挂载指定 workspacePath、agentPreset 与 permissionPreset 创建正式会话，中途任一步骤失败均触发完整的解绑与销毁回滚！">
+              <span class="arch-icon">⚡</span>
+              <strong>Webhook 冻结派发与建会话事务</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意模块，查看它在高并发办公与外部事件接入时的核心保护逻辑</div>
+        </div>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>外部 Webhook 验签到达总台</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>快照并深度冻结事件防篡改</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>匹配规则生成会话与权限配置</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>绑定工作区拉起智能体自动处理</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：延迟有界读盘契约与非阻塞事件交换机</h2>
+        <p>
+          先打开 <code>packages/document/office-kit/src/types.ts</code>，精读 <code>OfficeKitSource</code> 接口。很多文档服务一收到 20 个并发预览请求，就先把 20 份几十兆的文件全读进内存排队，直接导致进程内存溢出崩溃（OOM）；看看 DSH 如何从源头接口上杜绝这种隐患：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/document/office-kit/src/types.ts · L13–L26</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/** Authorized source metadata and its deferred bounded read. */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">OfficeKitSource</span> {</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">key</span>: OfficeSourceKey</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">version</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** Authorized stat size; omission reserves the provider's entire input limit. */</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">bytes</span>?: <span class="code-keyword">number</span></span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Read only after provider admission; do not capture already-buffered input in queued production requests.</span></span>
+<span class="code-line"><span class="code-comment">   * @param signal - shared conversion lifetime, independent of an individual reader.</span></span>
+<span class="code-line"><span class="code-comment">   * @param maxBytes - reserved source capacity; read at most this plus one overflow sentinel byte.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns owned bytes and the actual read version; a changed version rejects conversion.</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-function">read</span>(<span class="code-property">signal</span>: AbortSignal, <span class="code-property">maxBytes</span>: <span class="code-keyword">number</span>): Promise&lt;{ <span class="code-keyword">readonly</span> <span class="code-property">bytes</span>: Uint8Array; <span class="code-keyword">readonly</span> <span class="code-property">version</span>: <span class="code-keyword">string</span> }&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释一句话点透灵魂：已获授权的源文件元数据，以及它的<strong>延迟有界读取函数</strong>。</p>
+              <p class="tl">导出 <code>OfficeKitSource</code> 接口。</p>
+              <p class="tl">品牌化源文件唯一键（由会话 ID、工作区根目录与绝对路径拼成），用于队列合并与缓存别名索引。</p>
+              <p class="tl">预检时的文件版本号（如修改时间戳与大小指纹）。</p>
+              <p class="tl">文件预估字节数；若未知则保守预留整个 <code>maxInputBytes</code> 配额以防超卖内存。</p>
+              <p class="tl">可选字节大小字段。</p>
+              <p class="tl">重点工程警告开始。</p>
+              <p class="tl"><strong>严禁在排队阶段闭包持有已读入内存的字节数组</strong>！只有队列准入放行那一刻才调用 <code>read</code> 真正读盘。</p>
+              <p class="tl">传入的是共享转换任务的取消信号（多个读者共享同一任务时，单个读者取消不会误杀其他读者正在等的任务）。</p>
+              <p class="tl">传入已预留的最大字节上限（最多多读 1 个哨兵字节即可立刻判定超限，无需把超大文件读完）。</p>
+              <p class="tl">返回读到的字节及实际读取时刻的版本号；若排队期间文件被改写导致版本不一致，立即报 <code>source-changed</code> 拒绝脏数据！</p>
+              <p class="tl">闭合 JSDoc 注释。</p>
+              <p class="tl">声明异步拉取式 <code>read</code> 方法签名。</p>
+              <p class="tl">接口结束。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/experimental/webhook/src/index.ts</code>，看看专线交换机的核心派发方法 <code>dispatch</code> 如何做到「同步严审、冻结共享、异步隔离」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/experimental/webhook/src/index.ts · L125–L133</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">dispatch</span>&lt;K <span class="code-keyword">extends</span> <span class="code-keyword">string</span>&gt;(<span class="code-property">delivery</span>: VerifiedWebhookDelivery&lt;K&gt;): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.closing) <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">'webhook runtime is closing'</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> snapshot = <span class="code-function">snapshotDelivery</span>(delivery)</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> registration <span class="code-keyword">of</span> [...<span class="code-keyword">this</span>.rules.<span class="code-function">values</span>()]) {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (registration.closing || registration.rule.kind !== snapshot.kind) <span class="code-keyword">continue</span></span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-function">startInvocation</span>(registration, snapshot)</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">采用 <span class="term" data-definition="Fire-and-forget（即发即忘异步投递）：网关收到外部 HTTP 回调并核验格式无误后立即返回 200 响应，耗时的规则判断与拉起智能体会话在后台受控执行，避免外部平台因等待超时反复重推。">Fire-and-forget</span> 模式，同步返回 <code>void</code>，绝不阻塞网关 HTTP 响应线程。</p>
+              <p class="tl">若运行时正在关停排空，同步抛错拒绝新投递。</p>
+              <p class="tl"><code>snapshotDelivery</code> 同步校验必填字段，将载荷深拷贝为无损 JSON 并执行 <span class="term" data-definition="deepFreeze（递归深度冻结）：递归调用 Object.freeze 锁死对象及其所有嵌套子属性，任何规则回调试图修改它都会立即报错，确保多规则并发读取绝对安全。">deepFreeze</span> 深度冻结！</p>
+              <p class="tl">用展开运算符 <code>[...this.rules.values()]</code> 拍下当前规则列表快照，防止遍历途中规则增删引发迭代器错乱。</p>
+              <p class="tl">跳过正在卸载排空的规则，并严格按事件种类 <code>kind</code>（如 <code>'github'</code> 或 <code>'linear'</code>）精确匹配。</p>
+              <p class="tl">启动独立受控的异步调用：单条规则报错会被内部捕获记录日志，绝不牵连同批次其他规则，且规则卸载时会等待所有在途调用排空。</p>
+              <p class="tl">结束循环。</p>
+              <p class="tl">方法结束。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：CLI 优先连接策略与显式安全预设</h2>
+        <p>
+          仔细观察飞书连接器（<code>dsh-feishu</code>）与 Webhook 运行时（<code>dsh-webhook</code>），你会发现两条能帮你省下数月重复造轮子工夫的工程捷径：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧰</div>
+            <div>
+              <strong>成熟官方 CLI + 技能说明书 = 最稳健的企业连接器</strong>
+              <p>飞书拥有几十个复杂的文档、日历、多维表格接口。<code>dsh-feishu</code> 没有手写几百个脆弱的胶水工具函数，直接托管官方维护的 <code>lark-cli</code>，由 <code>ctx.cliAccounts</code> 管好安装与账号授权，再配一份 <code>SKILL.md</code> 教模型怎么查命令帮助——上游新增功能当天就能用，维护负担降到十分之一！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🛡️</div>
+            <div>
+              <strong>无人值守会话强制要求显式权限预设（permissionPreset）</strong>
+              <p>外部 Webhook 触发创建的会话往往在半夜无人盯屏时自动运行。因此 <code>WebhookSessionRequest</code> 把 <code>agentPreset</code> 和 <code>permissionPreset</code>（沙盒与审批策略）全部列为<strong>必填项</strong>，绝不允许无人值守任务稀里糊涂落入未声明的宽松权限环境。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">溯源账本不留盲区</strong>
+            <p>由 Webhook 拉起的会话，其首条提示词消息的 <code>source</code> 字段会完整镌刻 <code>provider</code>、<code>source</code>、<code>deliveryId</code> 与 <code>ruleId</code>。事后做安全审计或故障复盘时，打开会话日志一眼就能查清是哪一条外部推送、命中哪条规则唤醒了这台智能体。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p057">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="ConversionQueue 在入队时仅登记元数据，只有轮到并发槽位且预留内存额度足够时才调用 source.read() 读盘；同时前台（foreground）请求在队列满时能优先淘汰后台（background）预热任务，并在读取前后比对文件 version 防止脏转换。"
+               data-explanation-wrong="回看 OfficeKitSource 与 ConversionQueue 源码：排队请求严禁提前把文件字节读进内存，且前台预览请求拥有高于后台预热任务的调度与抢占优先级。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 大体积办公文档并发预览</span>
+              <p>前端文件树正在以 <code>background</code>（后台预热）优先级排队转换工作区里的 8 个大型 PPT 文件（队列刚好满员），此时用户突然点击打开了第 9 个急需立刻查看的 Excel 报表（<code>foreground</code> 前台优先级）。</p>
+            </div>
+            <h3 class="quiz-question"><code>OfficeKit</code> 内部的 <code>ConversionQueue</code> 会如何应对这次突发请求？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先把 9 个文件的字节全部一次性读进内存，再让用户干等前面 8 个后台任务慢慢跑完</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>排队期间不读入文件字节；前台请求自动淘汰一个尚未开始的后台排队任务腾出位置，并在下一个可用转换槽位优先执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接清空整个输出缓存目录并重启 LibreOffice 进程</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="dispatch 先用 snapshotDelivery 深拷贝并 deepFreeze 冻结事件对象，多条规则各自在独立的异步 Promise 链中隔离运行：规则 A 试图原地修改冻结对象会抛错并被其自身 catch 捕获写警告日志，而规则 B 不受任何干扰，照常完成工作区绑定与新会话创建。"
+               data-explanation-wrong="查看 WebhookRuntime.dispatch 与 startInvocation 源码：投递对象已被递归冻结不可篡改，且每条规则都在独立的 try/catch 异步任务中运行，单条规则的异常被严格遏制在自身内部。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多规则 Webhook 异常隔离</span>
+              <p>你为 <code>github</code> 事件同时注册了两条规则：规则 A 里不小心写了一句原地修改入参 <code>delivery.event.action = 'hacked'</code> 的代码，而规则 B 是规范编写的自动代码审查建会话逻辑。当一条真实的 GitHub PR 事件通过 <code>dispatch()</code> 投递进来时，结果会怎样？</p>
+            </div>
+            <h3 class="quiz-question">根据 <code>WebhookRuntime</code> 的隔离机制，最准确的运行结果是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>规则 A 成功篡改了共享对象，导致规则 B 看到错误的事件内容</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>规则 A 报错导致整个 dispatch 函数崩溃，规则 B 根本没机会执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因事件已被 deepFreeze 深度冻结，规则 A 的篡改操作立即触发异常并被单独捕获记录日志；规则 B 拿到完好无损的事件，顺利创建审查会话</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p057')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p057')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

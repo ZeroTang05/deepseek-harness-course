@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 086 讲：国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p086" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 086 讲 · 国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 14 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/client/locale/src</span>
+            <span class="tb-pill tb-pill-muted">📂 scripts/verify-client-ui-i18n.ts</span>
+        </div>
+        <span class="module-number">086</span>
+        <h1 class="module-title">国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？</h1>
+        <p class="module-subtitle">结合 client/locale 与 verify-client-ui-i18n 门禁，看类型化多语言词典如何在编译与检查双阶段锁死文案质量</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>活字印刷厂只准从标准字盘检字排版，严禁工匠私刻木头散字上机</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：标准字盘检字与严禁私刻木头散字</h2>
+        <p>
+          走进一座精密运转的活字印刷厂，所有铅字都按编号整整齐齐码放在官方字盘架上。排版工匠上机拼版时，只准按图纸编号从标准字盘里取字；如果哪个工匠图一时省事，自己拿小刀削一块木头散字塞进印版，到了印制英文版、日文版或法文版时，那块私刻木头字就会原形毕露变成刺眼的乱码错印。
+        </p>
+        <p>
+          在多人与多智能体高频协作的前端仓库里，随手在按钮里写死一句 <code>&lt;button&gt;Save&lt;/button&gt;</code> 或 <code>placeholder="请输入内容"</code> 就是私刻木头散字。DeepSeek Harness 通过 <code>client/locale</code> 运行时服务与 <code>verify-client-ui-i18n</code> 静态扫描器构筑了双保险<span class="term" data-definition="国际化硬门禁（i18n Hard Gate）指将多语言规范直接编译进类型系统与自动化 CI 语法树检查器，任何直接在 UI 组件中硬编码自然语言文案的代码都会在提交前被自动拦截报错。">国际化硬门禁</span>，让半个未入典的硬编码单词都混不进代码库！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📚</div>
+            <h4 class="pattern-title">编译期第一把锁：类型化字盘对齐</h4>
+            <p class="pattern-desc">每个插件将自己的文案键集合合并进 <code>LocaleNamespaceMap</code>；若中文词典比英文词典少译哪怕一个键，TypeScript 编译当场标红拒绝通过。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔬</div>
+            <h4 class="pattern-title">门禁期第二把锁：AST 语法树缉私</h4>
+            <p class="pattern-desc"><code>verify-client-ui-i18n.ts</code> 解析超过 450 个客户端源码文件的<span class="term" data-definition="抽象语法树（Abstract Syntax Tree, 简称 AST）是编译器将源代码解析成的树状语法结构，能精确区分哪些字符串是 JSX 界面文本、无障碍标签属性或函数返回文案。">抽象语法树（AST）</span>，精准揪出一切散落在词典文件之外的自然语言文本。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔁</div>
+            <h4 class="pattern-title">运行期平滑兜底：多级语言回退链</h4>
+            <p class="pattern-desc">内置中、英、日、西、法、德、俄、葡 8 种语言并支持动态安装第三方语言包，每门语言都沿着无环<span class="term" data-definition="回退链（Fallback Chain）指当活跃语言的词典缺失某个键时，按预声明路径逐级向上查找（最终必定汇聚至完整英文词典），同时在当前命名空间未命中时自动复查公共 common 词典。">回退链</span>安全收敛到英文基线。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🤖</div>
+          <div class="callout-content">
+            <strong class="callout-title">AI 辅助编程时代最具性价比的架构护栏</strong>
+            <p>大模型写 React 代码时受海量开源语料影响，极易顺手写出硬编码英文按钮或漏掉无障碍 <code>aria-label</code> 翻译。有了机械执行的 <code>verify-client-ui-i18n</code> 门禁，AI 写完一跑检查立刻收到精确到行列号的报错并自行改入词典，彻底解放人类 Code Review 精力！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一句界面文案从词典定义到屏幕渲染的全生命周期</h2>
+        <p>
+          当一个 UI 插件想要在按钮上显示「复制链接」四个字时，它必须在构建与运行两个阶段走完下面这条严丝合缝的流水线。点击「下一步」跟拍全过程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p086-dict","label":"1. 插件在专属 locales.ts 标准字盘文件中定义多语言词典，并将键联合类型合并入 LocaleNamespaceMap"},
+          {"highlight":"flow-p086-tsc","label":"2. TypeScript 编译器校验 ctx.locale.register 调用，确保 zh 与 en 基线词典键名 100% 对齐无遗漏","packet":true,"from":"p086-dict","to":"p086-tsc"},
+          {"highlight":"flow-p086-gate","label":"3. verify-client-ui-i18n 遍历全部 TSX 组件 AST，确认 JSX 标签、title、aria-label 中零硬编码散字","packet":true,"from":"p086-tsc","to":"p086-gate"},
+          {"highlight":"flow-p086-slot","label":"4. 组件向 ui-slots 注册时声明 locale 命名空间，渲染引擎自动合成类型窄化的 t(key, params) 翻译函数","packet":true,"from":"p086-gate","to":"p086-slot"},
+          {"highlight":"flow-p086-runtime","label":"5. 运行时 LocaleRuntime 按「活跃语言回退链 -> common 共享词典」查出模板并替换 {name} 参数呈现在屏幕上！","packet":true,"from":"p086-slot","to":"p086-runtime"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p086-dict">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>词典字盘文件<br>(locales.ts)</span>
+            </div>
+            <div class="flow-actor" id="flow-p086-tsc">
+              <div class="flow-actor-icon">📐</div>
+              <span>类型对齐锁<br>(TypeScript)</span>
+            </div>
+            <div class="flow-actor" id="flow-p086-gate">
+              <div class="flow-actor-icon">🚨</div>
+              <span>AST 缉私门禁<br>(verify-i18n)</span>
+            </div>
+            <div class="flow-actor" id="flow-p086-slot">
+              <div class="flow-actor-icon">🔌</div>
+              <span>插槽注入座<br>(PropsLocale)</span>
+            </div>
+            <div class="flow-actor" id="flow-p086-runtime">
+              <div class="flow-actor-icon">🌐</div>
+              <span>运行时翻译器<br>(LocaleRuntime)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪多语言文案的双阶段校验与运行时解析</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">JSX 文本与子表达式</span>
+            <span class="badge-desc">门禁拦截范围 1：直接写在标签内部的文字（如 <code>&lt;span&gt;Loading&lt;/span&gt;</code>）或三元表达式拼出的自然语言字面量。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">文案属性与无障碍标签</span>
+            <span class="badge-desc">门禁拦截范围 2：<code>placeholder</code>、<code>title</code>、<code>alt</code>、<code>aria-label</code> 以及一切以 <code>Label</code>、<code>Tooltip</code>、<code>Message</code>、<code>Heading</code> 结尾的组件属性（以 <code>Key</code> 结尾的词条键属性豁免）。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">具名文案变量与返回字符串</span>
+            <span class="badge-desc">门禁拦截范围 3：连先把硬编码文字存进 <code>const emptyMessage = 'No items'</code> 变量再传进 JSX 的「绕道小聪明」，也会被 AST 变量名正则当场识破！</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：字盘白名单守卫与多级翻译查找链</h2>
+        <p>
+          先打开门禁脚本 <code>scripts/verify-client-ui-i18n.ts</code>，看看 <code>localeOwner</code> 函数是如何用最简明干脆的规则划定「全仓库唯一合法字盘位置」的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/verify-client-ui-i18n.ts · L69–L75</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">localeOwner</span>(<span class="code-property">file</span>: <span class="code-keyword">string</span>): <span class="code-keyword">boolean</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> normalized = file.<span class="code-function">replaceAll</span>(<span class="code-string">'\\'</span>, <span class="code-string">'/'</span>)</span>
+<span class="code-line">  <span class="code-keyword">const</span> base = normalized.<span class="code-function">slice</span>(normalized.<span class="code-function">lastIndexOf</span>(<span class="code-string">'/'</span>) + <span class="code-number">1</span>)</span>
+<span class="code-line">  <span class="code-keyword">return</span> base === <span class="code-string">'locale.ts'</span></span>
+<span class="code-line">    || base === <span class="code-string">'locales.ts'</span></span>
+<span class="code-line">    || normalized.<span class="code-function">includes</span>(<span class="code-string">'/locales/'</span>)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义字盘持有者判定函数 <code>localeOwner</code>，传入仓库相对文件路径。</p>
+              <p class="tl">先把 Windows 反斜杠统一归一化为<span class="term" data-definition="POSIX 路径分隔符指类 Unix 系统统一使用的正斜杠（/），在跨平台工具脚本中先做分隔符归一化可保证 Windows 与 macOS/Linux 检查结果完全一致。">POSIX 正斜杠</span>，确保跨操作系统行为一致。</p>
+              <p class="tl">切出末尾纯文件名 <code>base</code>。</p>
+              <p class="tl">铁律一目了然：整个前端只有文件名为 <code>locale.ts</code>、<code>locales.ts</code> 或位于 <code>/locales/</code> 目录下的源码文件有资格存放界面译文，其他任何组件或辅助文件全部纳入 AST 硬编码扫描！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/client/locale/src/client/index.ts</code>，阅读 <code>LocaleRuntime.translate</code> 的 9 行核心实现，看它如何优雅地兼顾「插件专属词条」「全局共享常用词」与「动态参数插值」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/client/locale/src/client/index.ts · L470–L478</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">translate</span>(<span class="code-property">ns</span>: <span class="code-keyword">string</span>, <span class="code-property">key</span>: <span class="code-keyword">string</span>, <span class="code-property">params</span>?: Record&lt;<span class="code-keyword">string</span>, <span class="code-keyword">unknown</span>&gt;): <span class="code-keyword">string</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> chain = <span class="code-keyword">this</span>.<span class="code-function">fallbackChain</span>(<span class="code-keyword">this</span>.<span class="code-property">snapshot</span>.<span class="code-property">active</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> template = <span class="code-keyword">this</span>.<span class="code-function">lookup</span>(ns, key, chain)</span>
+<span class="code-line">      ?? (ns !== COMMON_NS ? <span class="code-keyword">this</span>.<span class="code-function">lookup</span>(COMMON_NS, key, chain) : <span class="code-keyword">undefined</span>)</span>
+<span class="code-line">      ?? key</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!params) <span class="code-keyword">return</span> template</span>
+<span class="code-line">    <span class="code-keyword">return</span> template.<span class="code-function">replace</span>(<span class="code-string">/\{(\w+)\}/g</span>, (match, <span class="code-property">name</span>: <span class="code-keyword">string</span>) =&gt;</span>
+<span class="code-line">      name <span class="code-keyword">in</span> params ? <span class="code-function">String</span>(params[name]) : match)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">每个通过 <code>ctx.locale.bind(ns)</code> 注入给组件的 <code>t(key, params)</code> 最终都调用这个内部方法。</p>
+              <p class="tl">先取出当前活跃语言的有序回退链 <code>chain</code>（例如 <code>['zh', 'en']</code> 或社区方言包 <code>['zh-HK', 'zh', 'en']</code>）。</p>
+              <p class="tl">第一步先在插件自己的<span class="term" data-definition="命名空间（Namespace）是为不同功能插件划分的独立词典分区（如 'sidebarRight'、'remoteConnection'），防止不同插件定义同名键（如 'title'）时发生冲突。">命名空间</span> <code>ns</code> 中顺着回退链查找译文。</p>
+              <p class="tl">若未命中，自动去全局共享的 <code>COMMON_NS</code>（<code>'common'</code>）词典里复查——像「取消」「保存」「关闭」这类高频通用词，全客户端只需在 <code>common</code> 定义一次，所有插件都能直接通过 <code>t('cancel')</code> 合法调用！</p>
+              <p class="tl">拿到模板后，若传入了 <code>params</code>（如 <code>{ count: 3 }</code>），用正则将 <code>{count}</code> 占位符安全替换为对应字符串；未提供参数名则保留原占位符便于肉眼发现遗漏。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战挑战：把自己变成 i18n 门禁审查官</h2>
+        <p>
+          注意 <code>LocaleRuntime</code> 里还有一个极贴心的细节：插件自身全权拥有自己的设置界面（<code>client/locale</code> 直接把「界面语言切换下拉框」注册进了 <code>settings.general.item</code> 插槽），并且切换语言时还会同步更新网页顶层 <code>&lt;html lang="..."&gt;</code> 属性，让屏幕阅读器与浏览器内置字体排版引擎同步切换最佳字形！
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 找茬挑战：哪一行代码会被 verify-client-ui-i18n 当场抓获？</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">假设文件路径为 <code>packages/client/ui-demo/src/client/SearchBox.tsx</code>（非词典文件），请点击下方会被门禁脚本判定违规报错的那一行：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="从框架注入属性中解构出类型化翻译函数 t 是完全标准的合规写法...">
+              <span class="line-num">1</span>
+              <code>export function SearchBox({ t, onClear }: SearchBoxProps) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="使用 t('search.placeholder') 从词典读取占位符文本完全符合门禁要求...">
+              <span class="line-num">2</span>
+              <code>  return &lt;div className="search-row"&gt;</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这里的 placeholder 通过 t() 动态获取，属于合法的动态调用表达式...">
+              <span class="line-num">3</span>
+              <code>    &lt;input placeholder={t('search.placeholder')} /&gt;</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="aria-label 属于 COPY_ATTRIBUTES 重点监控的无障碍文案属性！直接在 TSX 中硬编码英文字符串 &quot;Clear search&quot; 会导致视障用户在中文界面下听到突兀的英文播报，verify-client-ui-i18n 会精准报错 aria-label attribute: &quot;Clear search&quot;，必须改为 t('search.clearAria')！">
+              <span class="line-num">4</span>
+              <code>    &lt;button type="button" aria-label="Clear search" onClick={onClear}&gt;</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="按钮内部文本已经正确使用了 t('common.clear')，往上一行看看无障碍属性！">
+              <span class="line-num">5</span>
+              <code>      {t('common.clear')}&lt;/button&gt;&lt;/div&gt; }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p086">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="verify-client-ui-i18n.ts 第 340 行专门设置了 MINIMUM_CLIENT_UI_SOURCES = 450 的下限断言！如果重构目录导致 glob 路径意外漏匹配，文件数跌破下限会立即抛出异常报错，防止门禁在不知不觉中变成「扫描 0 个文件却天天显示绿灯」的假门禁。"
+               data-explanation-wrong="这是 DSH 防御性门禁工程的经典手笔（见 verify-client-ui-i18n.ts 第 15 行与第 341 行）：给文件发现器设置最小数量防线，一旦未来有人调整目录结构导致 glob 规则失效漏扫，门禁会第一时间自我报警，绝不静默放行！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 门禁脚本自身的防退化设计</span>
+              <p>阅读 <code>scripts/verify-client-ui-i18n.ts</code> 时，你注意到脚本开头定义了一个常量 <code>MINIMUM_CLIENT_UI_SOURCES = 450</code>，一旦扫描到的前端文件总数少于 450 个，哪怕一个违规字符串都没搜出来，脚本也会直接抛出错误中断 CI。</p>
+            </div>
+            <h3 class="quiz-question">为什么一个检查门禁脚本还要特意校验「被检查的文件总数不能太少」？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了强迫团队凑够文件数量指标</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Node.js 的 globSync 函数少于 450 个文件无法运行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止未来重构包目录时意外写错文件路径匹配规则，导致门禁静默漏扫大批文件却虚假报告「0 违规通过」</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="启动阶段几十个插件会密集调用 locale.register 注册各自命名空间的词典：如果每次注册词典都触发 locale/change 事件，监听该事件重新注册插槽的消费者就会陷入启动风暴；因此词典注册只递增 revision 刷新已渲染视图，仅在活跃语种真正切换时才派发 locale/change 事件。"
+               data-explanation-wrong="回看 LocaleRuntime.publish 的注释与实现：启动时每个前端包都会注册词典，若每次注册都广播 locale/change 事件会引发监听者反复重注册插槽的性能风暴；因此词典补充只推进 revision 通知视图重绘，语种切换才触发 locale/change。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 事件风暴抑制与渲染刷新分离</span>
+              <p>你在阅读 <code>LocaleRuntime.publish</code> 源码时发现：当新插件调用 <code>locale.register(...)</code> 补充词典时，系统只递增 <code>snapshot.revision</code> 通知视图订阅者刷新，特意将 <code>localeChanged</code> 设为 <code>false</code> 从而不触发 <code>ctx.emit('locale/change')</code> 事件；只有用户真正切换语种时才派发该事件。</p>
+            </div>
+            <h3 class="quiz-question">这种精细区分保护了客户端启动阶段的什么关键性能？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>避免浏览器本地缓存 Cookie 超出 4KB 大小上限</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>防止启动时几十个包依次注册词典触发连锁的 <code>locale/change</code> 事件风暴（部分监听器会响应此事件重建插槽），同时仍靠 <code>revision</code> 让已挂载界面即时拿到新词典</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Cordis 框架禁止在同一个进程内触发超过一次自定义事件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p086')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p086')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 086 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p085.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 085 讲</span>
+        <span class="tb-pager-title">实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p087.html">
+        <span class="tb-pager-dir">下一讲 · 第 087 讲 →</span>
+        <span class="tb-pager-title">纯浏览器沙盘 webworker-runtime：把整套底座塞进 WebWorker 运行</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 14 章 · 第 086 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

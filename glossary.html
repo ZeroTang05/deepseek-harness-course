@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>核心术语词典与仓库包地图 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <link rel="stylesheet" href="./assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="./assets/course-manifest.js" defer></script>
+  <script src="./assets/main.js" defer></script>
+  <script src="./assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="glossary" data-base-path=".">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-current">核心术语词典与仓库源码地图</span>
+        </div>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 全书搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link" href="pages/p001.html">🚀 第 001 讲</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="module" style="min-height:auto">
+      <div class="module-content" style="max-width:980px">
+        <header class="module-header animate-in">
+          <span class="tb-pill">附录速查手册 · 第 112 页</span>
+          <h1 class="module-title" style="margin-top:10px">全书核心术语词典与源码包地图</h1>
+          <p class="module-subtitle">随时检索 DeepSeek Harness 的专有工程词汇大白话解释，或按仓库目录反查对应的精读课节。</p>
+        </header>
+
+        <div style="margin-bottom:var(--space-8)">
+          <input type="search" id="glossary-filter" placeholder="输入关键词实时筛选术语或仓库目录（如 Seam、Waterfall、sandbox、typert）..."
+                 style="width:100%;padding:14px 18px;border-radius:var(--radius-md);border:2px solid var(--color-border);font-size:var(--text-base);background:var(--color-surface);outline:none"
+                 oninput="(function(v){var q=v.trim().toLowerCase();document.querySelectorAll('.glossary-item,.glossary-pkg-row').forEach(function(el){el.style.display=(!q||el.dataset.search.includes(q))?'':'none';});})(this.value)">
+        </div>
+
+        <h2 class="screen-heading">一、核心架构术语大白话速查（30 条基石词条）</h2>
+        <div class="pattern-cards">
+          <div class="pattern-card glossary-item" data-search="harness（智能体运行底座） 核心概念 包裹在大语言模型外围的整套工程系统，负责管理记忆账本、拼装提示词、执行工具、隔离沙盒与拦截权限，相当于给大脑配齐躯干与安全护栏。">
+        <span class="tb-pill" style="margin-bottom:8px">核心概念</span>
+        <h4 class="pattern-title">Harness（智能体运行底座）</h4>
+        <p class="pattern-desc">包裹在大语言模型外围的整套工程系统，负责管理记忆账本、拼装提示词、执行工具、隔离沙盒与拦截权限，相当于给大脑配齐躯干与安全护栏。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="cordis（全插件微内核框架） 核心概念 dsh 底层采用并内置维护的插件框架。系统没有特权内核，所有能力（含模型适配、工具、甚至主循环本身）都是平等挂载的插件。">
+        <span class="tb-pill" style="margin-bottom:8px">核心概念</span>
+        <h4 class="pattern-title">Cordis（全插件微内核框架）</h4>
+        <p class="pattern-desc">DSH 底层采用并内置维护的插件框架。系统没有特权内核，所有能力（含模型适配、工具、甚至主循环本身）都是平等挂载的插件。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="context / ctx（共享上下文） 核心概念 插件之间共享的服务注册中心。插件通过 ctx.tools、ctx.llm 等固定键名提供或获取能力，解耦具体实现类。">
+        <span class="tb-pill" style="margin-bottom:8px">核心概念</span>
+        <h4 class="pattern-title">Context / ctx（共享上下文）</h4>
+        <p class="pattern-desc">插件之间共享的服务注册中心。插件通过 ctx.tools、ctx.llm 等固定键名提供或获取能力，解耦具体实现类。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="inject（服务依赖声明） 核心概念 插件声明自己启动前必须等待哪些上游服务就绪的字段，框架据此自动决定激活顺序，无需手工编排启动脚本。">
+        <span class="tb-pill" style="margin-bottom:8px">核心概念</span>
+        <h4 class="pattern-title">inject（服务依赖声明）</h4>
+        <p class="pattern-desc">插件声明自己启动前必须等待哪些上游服务就绪的字段，框架据此自动决定激活顺序，无需手工编排启动脚本。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="reversible effect（可逆副作用） 核心概念 通过 ctx.effect() 注册的任何工具、提示词段落或事件监听器都会返回清理函数，插件卸载或热重载时自动逆序撤销，不留脏状态。">
+        <span class="tb-pill" style="margin-bottom:8px">核心概念</span>
+        <h4 class="pattern-title">Reversible Effect（可逆副作用）</h4>
+        <p class="pattern-desc">通过 ctx.effect() 注册的任何工具、提示词段落或事件监听器都会返回清理函数，插件卸载或热重载时自动逆序撤销，不留脏状态。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="profile（运行画像） 启动与装配 存储在用户主目录中的命名运行配置（如 web、headless、sdk、sdk-minimal、acp），定义了叠加哪些 bundle 与本地补丁。">
+        <span class="tb-pill" style="margin-bottom:8px">启动与装配</span>
+        <h4 class="pattern-title">Profile（运行画像）</h4>
+        <p class="pattern-desc">存储在用户主目录中的命名运行配置（如 web、headless、sdk、sdk-minimal、acp），定义了叠加哪些 Bundle 与本地补丁。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="bundle（配置包） 启动与装配 可复用的 cordis 插件配置层及其依赖代码包（如 dsh-base 底座包、dsh-web-app 网页应用包），上层可用补丁按行号 id 覆盖替换。">
+        <span class="tb-pill" style="margin-bottom:8px">启动与装配</span>
+        <h4 class="pattern-title">Bundle（配置包）</h4>
+        <p class="pattern-desc">可复用的 Cordis 插件配置层及其依赖代码包（如 dsh-base 底座包、dsh-web-app 网页应用包），上层可用补丁按行号 ID 覆盖替换。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="patch / cordis.patch.yml（配置补丁） 启动与装配 叠加在基础 bundle 之上的增量修改层，可按插件行 id 替换配置、禁用某个插件或插入新插件。">
+        <span class="tb-pill" style="margin-bottom:8px">启动与装配</span>
+        <h4 class="pattern-title">Patch / cordis.patch.yml（配置补丁）</h4>
+        <p class="pattern-desc">叠加在基础 Bundle 之上的增量修改层，可按插件行 ID 替换配置、禁用某个插件或插入新插件。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="turn（任务轮次 / 回合） 数据流与循环 从认领用户输入开启（turn/start），经历零到多个模型交互步（step），直到模型无需继续调用工具且无新消息欠账时闭合（turn/end）的完整周期。">
+        <span class="tb-pill" style="margin-bottom:8px">数据流与循环</span>
+        <h4 class="pattern-title">Turn（任务轮次 / 回合）</h4>
+        <p class="pattern-desc">从认领用户输入开启（turn/start），经历零到多个模型交互步（Step），直到模型无需继续调用工具且无新消息欠账时闭合（turn/end）的完整周期。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="step（模型执行步） 数据流与循环 turn 内部的单次循环单元：包含一次向大模型的请求流式响应，加上该次响应所触发的全部工具调用执行。">
+        <span class="tb-pill" style="margin-bottom:8px">数据流与循环</span>
+        <h4 class="pattern-title">Step（模型执行步）</h4>
+        <p class="pattern-desc">Turn 内部的单次循环单元：包含一次向大模型的请求流式响应，加上该次响应所触发的全部工具调用执行。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="inbox（收件箱队列） 数据流与循环 托管用户输入与外部注入消息的缓冲队列投影，负责在步前有序认领消息，并在步启动失败时安全退回未消费输入。">
+        <span class="tb-pill" style="margin-bottom:8px">数据流与循环</span>
+        <h4 class="pattern-title">Inbox（收件箱队列）</h4>
+        <p class="pattern-desc">托管用户输入与外部注入消息的缓冲队列投影，负责在步前有序认领消息，并在步启动失败时安全退回未消费输入。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="toolstep（单步工具快照） 数据流与循环 在每一步开始前冻结锁定的可用工具集合与 schema，确保网络抖动重试期间发送给模型的工具定义绝对一致。">
+        <span class="tb-pill" style="margin-bottom:8px">数据流与循环</span>
+        <h4 class="pattern-title">ToolStep（单步工具快照）</h4>
+        <p class="pattern-desc">在每一步开始前冻结锁定的可用工具集合与 Schema，确保网络抖动重试期间发送给模型的工具定义绝对一致。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="session log（会话事件日志） 记忆与持久化 只追加写入（append-only）的持久化事件序列，是模型历史、前端聊天界面、会话恢复与分支克隆的唯一事实来源。">
+        <span class="tb-pill" style="margin-bottom:8px">记忆与持久化</span>
+        <h4 class="pattern-title">Session Log（会话事件日志）</h4>
+        <p class="pattern-desc">只追加写入（Append-Only）的持久化事件序列，是模型历史、前端聊天界面、会话恢复与分支克隆的唯一事实来源。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="derivemessages（历史消息推导） 记忆与持久化 纯函数折叠器：遍历持久化的 sessionevent 日志，实时拼装还原出发送给大模型的标准多轮对话消息数组。">
+        <span class="tb-pill" style="margin-bottom:8px">记忆与持久化</span>
+        <h4 class="pattern-title">deriveMessages（历史消息推导）</h4>
+        <p class="pattern-desc">纯函数折叠器：遍历持久化的 SessionEvent 日志，实时拼装还原出发送给大模型的标准多轮对话消息数组。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="session projection（会话状态投影） 记忆与持久化 订阅已提交的会话事件并增量折叠出业务只读快照（如轮次大纲、待办状态、统计计数）的标准扩展机制。">
+        <span class="tb-pill" style="margin-bottom:8px">记忆与持久化</span>
+        <h4 class="pattern-title">Session Projection（会话状态投影）</h4>
+        <p class="pattern-desc">订阅已提交的会话事件并增量折叠出业务只读快照（如轮次大纲、待办状态、统计计数）的标准扩展机制。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="adjacent migration（相邻代迁移） 记忆与持久化 会话存储格式升级策略：每个迁移包只负责 vn 到 vn+1 的纯转换，写入时在原文件旁生成新版本号文件，绝不覆盖或删除旧版历史文件。">
+        <span class="tb-pill" style="margin-bottom:8px">记忆与持久化</span>
+        <h4 class="pattern-title">Adjacent Migration（相邻代迁移）</h4>
+        <p class="pattern-desc">会话存储格式升级策略：每个迁移包只负责 vN 到 vN+1 的纯转换，写入时在原文件旁生成新版本号文件，绝不覆盖或删除旧版历史文件。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="waterfall（瀑布流事件） 事件机制 环绕式拦截中间件模式。监听器接收参数与 next 委托函数，调用 next() 将处理权传给下一环，不调 next() 则直接短路拍板。">
+        <span class="tb-pill" style="margin-bottom:8px">事件机制</span>
+        <h4 class="pattern-title">Waterfall（瀑布流事件）</h4>
+        <p class="pattern-desc">环绕式拦截中间件模式。监听器接收参数与 next 委托函数，调用 next() 将处理权传给下一环，不调 next() 则直接短路拍板。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="capability seam（能力接缝） 架构哲学 将一项可替换能力拆分为服务定义（definition）、服务提供者（provider）与消费者（consumer）三个角色的设计范式。">
+        <span class="tb-pill" style="margin-bottom:8px">架构哲学</span>
+        <h4 class="pattern-title">Capability Seam（能力接缝）</h4>
+        <p class="pattern-desc">将一项可替换能力拆分为服务定义（Definition）、服务提供者（Provider）与消费者（Consumer）三个角色的设计范式。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="execution world（执行世界） 执行与安全 成套配对的文件系统、子进程与沙盒提供者组合。将三者同时切换为 ssh 提供者，即可让所有上层工具透明迁移到远程主机运行。">
+        <span class="tb-pill" style="margin-bottom:8px">执行与安全</span>
+        <h4 class="pattern-title">Execution World（执行世界）</h4>
+        <p class="pattern-desc">成套配对的文件系统、子进程与沙盒提供者组合。将三者同时切换为 SSH 提供者，即可让所有上层工具透明迁移到远程主机运行。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="request / spec split（请求与规格分离） 架构哲学 包边界显式化模板：调用方传入允许缺省的 request，实现方先通过显式 resolve(request) 补齐为字段完备的 spec，再交由执行函数运行。">
+        <span class="tb-pill" style="margin-bottom:8px">架构哲学</span>
+        <h4 class="pattern-title">Request / Spec Split（请求与规格分离）</h4>
+        <p class="pattern-desc">包边界显式化模板：调用方传入允许缺省的 Request，实现方先通过显式 resolve(request) 补齐为字段完备的 Spec，再交由执行函数运行。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="branded&lt;b&gt;（品牌化类型标识） 类型安全 利用 typescript 交叉类型给底层同为 string 的不同业务 id（如 sessionid、toolcallid）打上编译期专属标签，防止跨边界混传。">
+        <span class="tb-pill" style="margin-bottom:8px">类型安全</span>
+        <h4 class="pattern-title">Branded&lt;B&gt;（品牌化类型标识）</h4>
+        <p class="pattern-desc">利用 TypeScript 交叉类型给底层同为 string 的不同业务 ID（如 SessionId、ToolCallId）打上编译期专属标签，防止跨边界混传。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="spill（超长输出溢写） 上下文治理 当工具返回内容超过阈值时，自动将完整输出写入本地临时文件，仅向模型返回精简头尾预览与文件读取指引，防止撑爆上下文窗口。">
+        <span class="tb-pill" style="margin-bottom:8px">上下文治理</span>
+        <h4 class="pattern-title">Spill（超长输出溢写）</h4>
+        <p class="pattern-desc">当工具返回内容超过阈值时，自动将完整输出写入本地临时文件，仅向模型返回精简头尾预览与文件读取指引，防止撑爆上下文窗口。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="compaction（上下文压缩） 上下文治理 当长对话接近模型 token 上限时，通过卸载历史大图、修剪旧工具输出并生成结构化摘要事件来释放上下文空间的机制。">
+        <span class="tb-pill" style="margin-bottom:8px">上下文治理</span>
+        <h4 class="pattern-title">Compaction（上下文压缩）</h4>
+        <p class="pattern-desc">当长对话接近模型 Token 上限时，通过卸载历史大图、修剪旧工具输出并生成结构化摘要事件来释放上下文空间的机制。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="ptc（programmatic tool calling，编程式工具调用） 执行与安全 让大模型编写一段在受限 node/python 沙盒中运行的脚本，在脚本内循环或并发调用多个工具并汇总结果，大幅减少模型往返轮次。">
+        <span class="tb-pill" style="margin-bottom:8px">执行与安全</span>
+        <h4 class="pattern-title">PTC（Programmatic Tool Calling，编程式工具调用）</h4>
+        <p class="pattern-desc">让大模型编写一段在受限 Node/Python 沙盒中运行的脚本，在脚本内循环或并发调用多个工具并汇总结果，大幅减少模型往返轮次。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="preset（智能体预设配方） 多智能体协作 由独立 cordis.yml 定义的会话级插件与人设组合，配合 isolate 隔离域可为不同子智能体定制专属工具集与模型策略。">
+        <span class="tb-pill" style="margin-bottom:8px">多智能体协作</span>
+        <h4 class="pattern-title">Preset（智能体预设配方）</h4>
+        <p class="pattern-desc">由独立 cordis.yml 定义的会话级插件与人设组合，配合 isolate 隔离域可为不同子智能体定制专属工具集与模型策略。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="typert（运行时类型图） 全栈与多端 在编译期提取 typescript 接口结构生成紧凑类型图，在运行时驱动远程 rpc 参数自动校验与序列化的基础设施。">
+        <span class="tb-pill" style="margin-bottom:8px">全栈与多端</span>
+        <h4 class="pattern-title">Typert（运行时类型图）</h4>
+        <p class="pattern-desc">在编译期提取 TypeScript 接口结构生成紧凑类型图，在运行时驱动远程 RPC 参数自动校验与序列化的基础设施。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="slots（客户端界面插槽） 全栈与多端 web 客户端声明的命名 ui 挂载孔位（如侧边栏标签、输入框工具栏），各 ui-* 功能插件向插槽注册组件而不互相耦合。">
+        <span class="tb-pill" style="margin-bottom:8px">全栈与多端</span>
+        <h4 class="pattern-title">Slots（客户端界面插槽）</h4>
+        <p class="pattern-desc">Web 客户端声明的命名 UI 挂载孔位（如侧边栏标签、输入框工具栏），各 ui-* 功能插件向插槽注册组件而不互相耦合。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="agent experience / ax（代理体验） ai 工程学 以 ai 智能体作为核心使用者的接口设计学科：关注工具 schema 自解释性、渐进式信息加载以及报错信息的可自愈指引能力。">
+        <span class="tb-pill" style="margin-bottom:8px">AI 工程学</span>
+        <h4 class="pattern-title">Agent Experience / AX（代理体验）</h4>
+        <p class="pattern-desc">以 AI 智能体作为核心使用者的接口设计学科：关注工具 Schema 自解释性、渐进式信息加载以及报错信息的可自愈指引能力。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="harnesserror（结构化底座错误） ai 工程学 携带明确错误码、本地化说明与可操作修复提示的标准错误类，用于预期的工具执行失败与受控边界报错。">
+        <span class="tb-pill" style="margin-bottom:8px">AI 工程学</span>
+        <h4 class="pattern-title">HarnessError（结构化底座错误）</h4>
+        <p class="pattern-desc">携带明确错误码、本地化说明与可操作修复提示的标准错误类，用于预期的工具执行失败与受控边界报错。</p>
+      </div>
+          <div class="pattern-card glossary-item" data-search="keyless snapshot replay（无密钥快照回放） ai 工程学 将真实大模型交互录制为静态夹具，测试时无需联网和 api key 即可重放整条产品配置管线，精确校验发给模型的请求与终端输出。">
+        <span class="tb-pill" style="margin-bottom:8px">AI 工程学</span>
+        <h4 class="pattern-title">Keyless Snapshot Replay（无密钥快照回放）</h4>
+        <p class="pattern-desc">将真实大模型交互录制为静态夹具，测试时无需联网和 API Key 即可重放整条产品配置管线，精确校验发给模型的请求与终端输出。</p>
+      </div>
+        </div>
+
+        <h2 class="screen-heading" style="margin-top:var(--space-12)">二、仓库源码目录 → 对应精读课节双向索引</h2>
+        <div class="badge-list">
+          <div class="badge-item glossary-pkg-row" data-search=".agents/notes 架构决策记录（agent notes）与反思维链泄漏：让代码库永葆清澈">
+        <code class="badge-code">.agents/notes</code>
+        <span class="badge-desc"><a href="pages/p109.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[109] 架构决策记录（Agent Notes）与反思维链泄漏</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search=".agents/skills 什么是代理体验（ax）？给大模型写的工具说明书（准则 p.1）怎么写？ 可自愈报错与渐进式上下文设计：如何让 ai 犯错后一步自己改对？ 架构决策记录（agent notes）与反思维链泄漏：让代码库永葆清澈">
+        <code class="badge-code">.agents/skills</code>
+        <span class="badge-desc"><a href="pages/p105.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[105] 什么是代理体验（AX）？给大模型写的工具说明书（准则 P.1）怎么写？</a> <a href="pages/p106.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[106] 可自愈报错与渐进式上下文设计</a> <a href="pages/p109.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[109] 架构决策记录（Agent Notes）与反思维链泄漏</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="apps/cli 初识 deepseek harness：五种运行形态全景导览">
+        <code class="badge-code">apps/cli</code>
+        <span class="badge-desc"><a href="pages/p002.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[002] 初识 DeepSeek Harness</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="apps/desktop electron 桌面应用 apps/desktop：内置运行时隔离与 node ipc 握手">
+        <code class="badge-code">apps/desktop</code>
+        <span class="badge-desc"><a href="pages/p088.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[088] Electron 桌面应用 apps/desktop</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="apps/desktop-host electron 桌面应用 apps/desktop：内置运行时隔离与 node ipc 握手">
+        <code class="badge-code">apps/desktop-host</code>
+        <span class="badge-desc"><a href="pages/p088.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[088] Electron 桌面应用 apps/desktop</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/agent-lifecycle.md 步（step）与轮（turn）的呼吸律动：何时继续，何时交卷？">
+        <code class="badge-code">docs/agent-lifecycle.md</code>
+        <span class="badge-desc"><a href="pages/p011.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[011] 步（Step）与轮（Turn）的呼吸律动</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/agents.md 架构决策记录（agent notes）与反思维链泄漏：让代码库永葆清澈">
+        <code class="badge-code">docs/AGENTS.md</code>
+        <span class="badge-desc"><a href="pages/p109.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[109] 架构决策记录（Agent Notes）与反思维链泄漏</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/architecture.md 大脑与躯干：为什么光有大语言模型干不了工程活？ 初识 deepseek harness：五种运行形态全景导览 按下回车的那一毫秒：从用户输入到收件箱认领的数据起点 流式吐字的双轨制：界面实时闪烁流与落盘定格消息 步（step）与轮（turn）的呼吸律动：何时继续，何时交卷？ 模型可见即落盘：聊天记录是如何从事件流实时推导出来的？ 步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码 单入口铁律 verify-application-entrypoints：严禁私开后门启动路径 实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？ 极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码 哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？">
+        <code class="badge-code">docs/architecture.md</code>
+        <span class="badge-desc"><a href="pages/p001.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[001] 大脑与躯干</a> <a href="pages/p002.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[002] 初识 DeepSeek Harness</a> <a href="pages/p007.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[007] 按下回车的那一毫秒</a> <a href="pages/p009.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[009] 流式吐字的双轨制</a> <a href="pages/p011.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[011] 步（Step）与轮（Turn）的呼吸律动</a> <a href="pages/p014.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[014] 模型可见即落盘</a> <a href="pages/p030.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[030] 步前准入关卡 agent/pre-step</a> <a href="pages/p081.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[081] 单入口铁律 verify-application-entrypoints</a> <a href="pages/p085.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[085] 实时跟拍与历史回放合一</a> <a href="pages/p090.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[090] 极简树特例 sdk-minimal</a> <a href="pages/p093.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[093] 哲学一</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/capability-seams.md 能力接缝（capability seam）初体验：三角色拆分如何实现无痛换芯？ 哲学二：能力接缝（capability seam）三元论——拆与合的黄金边界">
+        <code class="badge-code">docs/capability-seams.md</code>
+        <span class="badge-desc"><a href="pages/p018.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[018] 能力接缝（Capability Seam）初体验</a> <a href="pages/p094.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[094] 哲学二</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/cookbook 哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级 全书大贯通毕业实战：从零设计并接入一个完整的 dsh 能力插件">
+        <code class="badge-code">docs/cookbook</code>
+        <span class="badge-desc"><a href="pages/p098.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[098] 哲学六</a> <a href="pages/p110.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[110] 全书大贯通毕业实战</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/cordis-primer.md 打破特权内核：全插件框架 cordis 的五个核心直觉 共享上下文（context）与依赖注入：插件如何找到彼此？ 可逆副作用（reversible effects）：卸载插件为何不留残渣？ 五种广播信号灯：emit、parallel、serial、bail 与 waterfall 洋葱圈拦截术：瀑布流监听器为什么必须调用 next()？ 哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？">
+        <code class="badge-code">docs/cordis-primer.md</code>
+        <span class="badge-desc"><a href="pages/p003.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[003] 打破特权内核</a> <a href="pages/p004.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[004] 共享上下文（Context）与依赖注入</a> <a href="pages/p005.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[005] 可逆副作用（Reversible Effects）</a> <a href="pages/p016.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[016] 五种广播信号灯</a> <a href="pages/p017.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[017] 洋葱圈拦截术</a> <a href="pages/p093.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[093] 哲学一</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/core-guidelines 哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错 哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码 事件驱动生命周期 vs 轮询泥潭（准则 b.1 &amp; b.2） 无回调公共接口（准则 g.2）与精确契约表达规范 什么是代理体验（ax）？给大模型写的工具说明书（准则 p.1）怎么写？ 凡立规则必配门禁（准则 g.3）：解剖 scripts/ 下 40+ 个自动化守护神">
+        <code class="badge-code">docs/core-guidelines</code>
+        <span class="badge-desc"><a href="pages/p096.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[096] 哲学四</a> <a href="pages/p097.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[097] 哲学五</a> <a href="pages/p099.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[099] 事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</a> <a href="pages/p100.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[100] 无回调公共接口（准则 G.2）与精确契约表达规范</a> <a href="pages/p105.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[105] 什么是代理体验（AX）？给大模型写的工具说明书（准则 P.1）怎么写？</a> <a href="pages/p107.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[107] 凡立规则必配门禁（准则 G.3）</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/defensive-patterns 哲学三：单一事实来源——事件溯源与纯投影为何能根治状态混乱？ 哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码 无回调公共接口（准则 g.2）与精确契约表达规范 并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案 远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性 源码平面与产物平面隔离：百包大型 monorepo 如何零构建秒跑测试？">
+        <code class="badge-code">docs/defensive-patterns</code>
+        <span class="badge-desc"><a href="pages/p095.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[095] 哲学三</a> <a href="pages/p097.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[097] 哲学五</a> <a href="pages/p100.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[100] 无回调公共接口（准则 G.2）与精确契约表达规范</a> <a href="pages/p101.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[101] 并发、取消与销毁顺序防御模式</a> <a href="pages/p102.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[102] 远程网关与客户端组件防御模式</a> <a href="pages/p103.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[103] 源码平面与产物平面隔离</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/development.md 源码平面与产物平面隔离：百包大型 monorepo 如何零构建秒跑测试？">
+        <code class="badge-code">docs/development.md</code>
+        <span class="badge-desc"><a href="pages/p103.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[103] 源码平面与产物平面隔离</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/event-producer-consumer.md 三大事件域各司其职：会话事件、智能体事件与能力事件">
+        <code class="badge-code">docs/event-producer-consumer.md</code>
+        <span class="badge-desc"><a href="pages/p015.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[015] 三大事件域各司其职</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/session-format-status.md 永不覆写历史的升级术：jsonl.zstd 存储与相邻代迁移链源码 哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级">
+        <code class="badge-code">docs/session-format-status.md</code>
+        <span class="badge-desc"><a href="pages/p036.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[036] 永不覆写历史的升级术</a> <a href="pages/p098.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[098] 哲学六</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/subsystems 急刹车与故障保护：点击停止或断网重试时数据流怎么走？ 只追加的时光机：为什么会话日志是唯一的事实来源？ 智能体专属领地 core/scope：把能力精准圈定在单个会话内 解剖 sessioneventmap：每一条持久化事件信封里装了哪些字段？ 历史重演引擎 derivemessages()：从扁平事件流折叠出多轮对话 活体说明书 core/system-prompt：分段组装与增量更新源码 工具注册表与快照 toolstep：为什么单步内绝不中途换工具？ 统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码 状态投影接缝 session-projection：从事件流增量折叠业务视图 海量会话检索 session-query：逻辑语料库、谱系树与 sqlite 全文索引 子进程树管家 subprocess：为什么只杀父进程会留下僵尸孤儿？ 持久伪终端 terminal：跨轮次保留现场的交互式 pty 是如何管理的？ 工作目录的真相 working-directory：切换目录为何不破坏沙盒边界？ 二进制附件仓库 attachment：图片与文件的哈希寻址存储源码 工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码 操控桌面与浏览器 computer-use 与 browser-use：独占提供者注册源码 运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？ 收件箱通信与级联打断：父子智能体如何异步对话、等待与止损？ 共享作战室 team：根会话任务看板、认领锁与多智能体协作策略源码 行动清单 todo：todo_write 状态机与防遗忘过期提醒源码 先谋后动 plan：规划协作模式的进入、权限收紧与审阅退出源码 定时唤醒闹钟 schedule：宿主托管的延迟跟进与周期调度源码 权限审批闸门 user-approval 与权限预设 permission-presets 源码 设置中心 settings：文件持久化用户配置、schema 校验与热广播源码 高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？ 聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生">
+        <code class="badge-code">docs/subsystems</code>
+        <span class="badge-desc"><a href="pages/p012.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[012] 急刹车与故障保护</a> <a href="pages/p013.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[013] 只追加的时光机</a> <a href="pages/p021.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[021] 智能体专属领地 core/scope</a> <a href="pages/p022.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[022] 解剖 SessionEventMap</a> <a href="pages/p023.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[023] 历史重演引擎 deriveMessages()</a> <a href="pages/p025.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[025] 活体说明书 core/system-prompt</a> <a href="pages/p026.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[026] 工具注册表与快照 ToolStep</a> <a href="pages/p033.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[033] 统一模型方言 llm/llm</a> <a href="pages/p037.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[037] 状态投影接缝 session-projection</a> <a href="pages/p038.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[038] 海量会话检索 session-query</a> <a href="pages/p039.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[039] 子进程树管家 subprocess</a> <a href="pages/p041.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[041] 持久伪终端 terminal</a> <a href="pages/p044.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[044] 工作目录的真相 working-directory</a> <a href="pages/p049.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[049] 二进制附件仓库 attachment</a> <a href="pages/p050.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[050] 工作成果交付单 deliverables</a> <a href="pages/p056.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[056] 操控桌面与浏览器 computer-use 与 browser-use</a> <a href="pages/p058.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[058] 运行时自我进化 extensions</a> <a href="pages/p061.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[061] 收件箱通信与级联打断</a> <a href="pages/p062.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[062] 共享作战室 team</a> <a href="pages/p065.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[065] 行动清单 todo</a> <a href="pages/p066.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[066] 先谋后动 plan</a> <a href="pages/p068.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[068] 定时唤醒闹钟 schedule</a> <a href="pages/p072.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[072] 权限审批闸门 user-approval 与权限预设 permission-presets 源码</a> <a href="pages/p073.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[073] 设置中心 settings</a> <a href="pages/p080.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[080] 高性能画面桥 shared-texture</a> <a href="pages/p084.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[084] 聊天流渲染管线 ui-conversation</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/testing.md python sdk 与二进制分发 python/：跨语言投影对齐的工程艺术 无密钥确定性回放测试（keyless snapshot replay）：驯服随机的 ai 测试">
+        <code class="badge-code">docs/testing.md</code>
+        <span class="badge-desc"><a href="pages/p091.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[091] Python SDK 与二进制分发 python/</a> <a href="pages/p108.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[108] 无密钥确定性回放测试（Keyless Snapshot Replay）</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="docs/tool-execution-pipeline.md 模型决定动手：工具调用如何穿过安检门执行并拿回结果 三段式工具管线：pre-execute、execute 与 post-execute 源码">
+        <code class="badge-code">docs/tool-execution-pipeline.md</code>
+        <span class="badge-desc"><a href="pages/p010.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[010] 模型决定动手</a> <a href="pages/p027.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[027] 三段式工具管线</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/account 账号体系 account 与现场反馈采集 feedback 源码解析">
+        <code class="badge-code">packages/account</code>
+        <span class="badge-desc"><a href="pages/p075.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[075] 账号体系 account 与现场反馈采集 feedback 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/acp 编辑器自动化协议 packages/acp：面向 ide 集成的无头服务端源码">
+        <code class="badge-code">packages/acp</code>
+        <span class="badge-desc"><a href="pages/p092.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[092] 编辑器自动化协议 packages/acp</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/api 远程网关 api：@remote 服务方法如何自动完成 json 边界校验与暴露？">
+        <code class="badge-code">packages/api</code>
+        <span class="badge-desc"><a href="pages/p078.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[078] 远程网关 api</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/attachment 二进制附件仓库 attachment：图片与文件的哈希寻址存储源码">
+        <code class="badge-code">packages/attachment</code>
+        <span class="badge-desc"><a href="pages/p049.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[049] 二进制附件仓库 attachment</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/boot 可逆副作用（reversible effects）：卸载插件为何不留残渣？ 积木式装机：profile、bundle 与 patch 如何拼出一台智能体 装机启动全链路 boot：从敲下 dsh 命令到整棵插件树激活就绪">
+        <code class="badge-code">packages/boot</code>
+        <span class="badge-desc"><a href="pages/p005.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[005] 可逆副作用（Reversible Effects）</a> <a href="pages/p006.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[006] 积木式装机</a> <a href="pages/p076.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[076] 装机启动全链路 boot</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/browser-use 操控桌面与浏览器 computer-use 与 browser-use：独占提供者注册源码">
+        <code class="badge-code">packages/browser-use</code>
+        <span class="badge-desc"><a href="pages/p056.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[056] 操控桌面与浏览器 computer-use 与 browser-use</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/bundle 积木式装机：profile、bundle 与 patch 如何拼出一台智能体 极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码 编辑器自动化协议 packages/acp：面向 ide 集成的无头服务端源码">
+        <code class="badge-code">packages/bundle</code>
+        <span class="badge-desc"><a href="pages/p006.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[006] 积木式装机</a> <a href="pages/p090.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[090] 极简树特例 sdk-minimal</a> <a href="pages/p092.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[092] 编辑器自动化协议 packages/acp</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/client 浏览器里的 cordis 世界：web 客户端外壳、wire 连接线与远程代理 插槽化界面 ui-slots：侧边栏、顶栏与输入框如何像乐高一样拼装？ 聊天流渲染管线 ui-conversation：从原始事件到工具卡片的纯派生 实时跟拍与历史回放合一：增量流帧如何与持久化日志无缝交接？ 国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？">
+        <code class="badge-code">packages/client</code>
+        <span class="badge-desc"><a href="pages/p082.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[082] 浏览器里的 Cordis 世界</a> <a href="pages/p083.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[083] 插槽化界面 ui-slots</a> <a href="pages/p084.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[084] 聊天流渲染管线 ui-conversation</a> <a href="pages/p085.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[085] 实时跟拍与历史回放合一</a> <a href="pages/p086.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[086] 国际化硬门禁 client/locale</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/compaction 上下文瘦身术 compaction：逼近窗口上限时的摘要压缩与系统头重建">
+        <code class="badge-code">packages/compaction</code>
+        <span class="badge-desc"><a href="pages/p051.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[051] 上下文瘦身术 compaction</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/computer-use 操控桌面与浏览器 computer-use 与 browser-use：独占提供者注册源码">
+        <code class="badge-code">packages/computer-use</code>
+        <span class="badge-desc"><a href="pages/p056.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[056] 操控桌面与浏览器 computer-use 与 browser-use</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/connector 办公文档引擎 document 与第三方连接器 connector 源码解析">
+        <code class="badge-code">packages/connector</code>
+        <span class="badge-desc"><a href="pages/p057.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[057] 办公文档引擎 document 与第三方连接器 connector 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/context 动态环境感知 context：agents.md 指令发现、时间与引用注入源码">
+        <code class="badge-code">packages/context</code>
+        <span class="badge-desc"><a href="pages/p052.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[052] 动态环境感知 context</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/core 大脑与躯干：为什么光有大语言模型干不了工程活？ 打破特权内核：全插件框架 cordis 的五个核心直觉 共享上下文（context）与依赖注入：插件如何找到彼此？ 可逆副作用（reversible effects）：卸载插件为何不留残渣？ 按下回车的那一毫秒：从用户输入到收件箱认领的数据起点 上场前的全身披挂：系统提示词与工具清单的动态组装 流式吐字的双轨制：界面实时闪烁流与落盘定格消息 模型决定动手：工具调用如何穿过安检门执行并拿回结果 步（step）与轮（turn）的呼吸律动：何时继续，何时交卷？ 急刹车与故障保护：点击停止或断网重试时数据流怎么走？ 只追加的时光机：为什么会话日志是唯一的事实来源？ 模型可见即落盘：聊天记录是如何从事件流实时推导出来的？ 三大事件域各司其职：会话事件、智能体事件与能力事件 五种广播信号灯：emit、parallel、serial、bail 与 waterfall 洋葱圈拦截术：瀑布流监听器为什么必须调用 next()？ 品牌化标识 branded&lt;b&gt;：用类型系统杜绝把 sessionid 传成 agentid 智能体专属领地 core/scope：把能力精准圈定在单个会话内 解剖 sessioneventmap：每一条持久化事件信封里装了哪些字段？ 历史重演引擎 derivemessages()：从扁平事件流折叠出多轮对话 会话分叉（fork）与前缀落盘：在任意回合克隆平行实验分支 活体说明书 core/system-prompt：分段组装与增量更新源码 工具注册表与快照 toolstep：为什么单步内绝不中途换工具？ 三段式工具管线：pre-execute、execute 与 post-execute 源码 契约与驱动分离：core/agent 如何让 agent-loop 也成为可换插件？ 拆解 agentloop 生命周期：初始化回滚、创建门闩与优雅停机 步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码 缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？ 内嵌流结算：assistant/message 与失败记录 assistant/attempt 编程式工具调用 ptc-runtime：让模型写代码批量编排百次工具调用 哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？ 事件驱动生命周期 vs 轮询泥潭（准则 b.1 &amp; b.2） 并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案">
+        <code class="badge-code">packages/core</code>
+        <span class="badge-desc"><a href="pages/p001.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[001] 大脑与躯干</a> <a href="pages/p003.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[003] 打破特权内核</a> <a href="pages/p004.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[004] 共享上下文（Context）与依赖注入</a> <a href="pages/p005.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[005] 可逆副作用（Reversible Effects）</a> <a href="pages/p007.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[007] 按下回车的那一毫秒</a> <a href="pages/p008.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[008] 上场前的全身披挂</a> <a href="pages/p009.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[009] 流式吐字的双轨制</a> <a href="pages/p010.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[010] 模型决定动手</a> <a href="pages/p011.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[011] 步（Step）与轮（Turn）的呼吸律动</a> <a href="pages/p012.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[012] 急刹车与故障保护</a> <a href="pages/p013.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[013] 只追加的时光机</a> <a href="pages/p014.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[014] 模型可见即落盘</a> <a href="pages/p015.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[015] 三大事件域各司其职</a> <a href="pages/p016.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[016] 五种广播信号灯</a> <a href="pages/p017.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[017] 洋葱圈拦截术</a> <a href="pages/p020.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[020] 品牌化标识 Branded&lt;B&gt;</a> <a href="pages/p021.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[021] 智能体专属领地 core/scope</a> <a href="pages/p022.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[022] 解剖 SessionEventMap</a> <a href="pages/p023.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[023] 历史重演引擎 deriveMessages()</a> <a href="pages/p024.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[024] 会话分叉（Fork）与前缀落盘</a> <a href="pages/p025.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[025] 活体说明书 core/system-prompt</a> <a href="pages/p026.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[026] 工具注册表与快照 ToolStep</a> <a href="pages/p027.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[027] 三段式工具管线</a> <a href="pages/p028.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[028] 契约与驱动分离</a> <a href="pages/p029.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[029] 拆解 AgentLoop 生命周期</a> <a href="pages/p030.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[030] 步前准入关卡 agent/pre-step</a> <a href="pages/p031.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[031] 缺席补齐机制</a> <a href="pages/p035.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[035] 内嵌流结算</a> <a href="pages/p045.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[045] 编程式工具调用 ptc-runtime</a> <a href="pages/p093.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[093] 哲学一</a> <a href="pages/p099.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[099] 事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</a> <a href="pages/p101.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[101] 并发、取消与销毁顺序防御模式</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/credentials 绝不裸奔的密钥 credentials：凭证引用隔离与人工授权流源码">
+        <code class="badge-code">packages/credentials</code>
+        <span class="badge-desc"><a href="pages/p074.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[074] 绝不裸奔的密钥 credentials</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/deliverables 工作成果交付单 deliverables：显式文件交付与工作区变更追踪源码">
+        <code class="badge-code">packages/deliverables</code>
+        <span class="badge-desc"><a href="pages/p050.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[050] 工作成果交付单 deliverables</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/document 办公文档引擎 document 与第三方连接器 connector 源码解析">
+        <code class="badge-code">packages/document</code>
+        <span class="badge-desc"><a href="pages/p057.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[057] 办公文档引擎 document 与第三方连接器 connector 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/experimental 办公文档引擎 document 与第三方连接器 connector 源码解析 纯浏览器沙盘 webworker-runtime：把整套底座塞进 webworker 运行">
+        <code class="badge-code">packages/experimental</code>
+        <span class="badge-desc"><a href="pages/p057.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[057] 办公文档引擎 document 与第三方连接器 connector 源码解析</a> <a href="pages/p087.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[087] 纯浏览器沙盘 webworker-runtime</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/extensions 运行时自我进化 extensions：智能体如何安全检视并热挂载新插件？">
+        <code class="badge-code">packages/extensions</code>
+        <span class="badge-desc"><a href="pages/p058.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[058] 运行时自我进化 extensions</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/feedback 账号体系 account 与现场反馈采集 feedback 源码解析">
+        <code class="badge-code">packages/feedback</code>
+        <span class="badge-desc"><a href="pages/p075.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[075] 账号体系 account 与现场反馈采集 feedback 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/fs 能力接缝（capability seam）初体验：三角色拆分如何实现无痛换芯？ 文件系统接缝 fs：读写改查工具与先读后写安全策略拦截源码 什么是代理体验（ax）？给大模型写的工具说明书（准则 p.1）怎么写？ 可自愈报错与渐进式上下文设计：如何让 ai 犯错后一步自己改对？">
+        <code class="badge-code">packages/fs</code>
+        <span class="badge-desc"><a href="pages/p018.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[018] 能力接缝（Capability Seam）初体验</a> <a href="pages/p046.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[046] 文件系统接缝 fs</a> <a href="pages/p105.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[105] 什么是代理体验（AX）？给大模型写的工具说明书（准则 P.1）怎么写？</a> <a href="pages/p106.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[106] 可自愈报错与渐进式上下文设计</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/goal 不达目的不罢休 goal：长程目标持久化与 turn-stopping 自动续跑源码">
+        <code class="badge-code">packages/goal</code>
+        <span class="badge-desc"><a href="pages/p067.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[067] 不达目的不罢休 goal</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/guard 洋葱圈拦截术：瀑布流监听器为什么必须调用 next()？ 循环卫士 packages/guard：重复调用提醒与超时熔断器源码">
+        <code class="badge-code">packages/guard</code>
+        <span class="badge-desc"><a href="pages/p017.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[017] 洋葱圈拦截术</a> <a href="pages/p032.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[032] 循环卫士 packages/guard</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/host 宿主服务层 host：目录选择器、静态资源托管与认证守卫源码 electron 桌面应用 apps/desktop：内置运行时隔离与 node ipc 握手">
+        <code class="badge-code">packages/host</code>
+        <span class="badge-desc"><a href="pages/p079.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[079] 宿主服务层 host</a> <a href="pages/p088.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[088] Electron 桌面应用 apps/desktop</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/identity 可观测性神经脉络 telemetry 与匿名身份 identity 源码">
+        <code class="badge-code">packages/identity</code>
+        <span class="badge-desc"><a href="pages/p070.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[070] 可观测性神经脉络 telemetry 与匿名身份 identity 源码</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/interaction 斜杠命令 commands 与结构化提问 ask-user：零浪费的人机对话通道 权限审批闸门 user-approval 与权限预设 permission-presets 源码">
+        <code class="badge-code">packages/interaction</code>
+        <span class="badge-desc"><a href="pages/p071.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[071] 斜杠命令 commands 与结构化提问 ask-user</a> <a href="pages/p072.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[072] 权限审批闸门 user-approval 与权限预设 permission-presets 源码</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/jobs 后台作业管家 jobs：长耗时异步任务托管与 job_* 控制工具源码">
+        <code class="badge-code">packages/jobs</code>
+        <span class="badge-desc"><a href="pages/p063.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[063] 后台作业管家 jobs</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/llm 大脑与躯干：为什么光有大语言模型干不了工程活？ 流式吐字的双轨制：界面实时闪烁流与落盘定格消息 急刹车与故障保护：点击停止或断网重试时数据流怎么走？ 统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码 提供商适配器实战：deepseek 与多模型适配器如何抹平接口差异？">
+        <code class="badge-code">packages/llm</code>
+        <span class="badge-desc"><a href="pages/p001.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[001] 大脑与躯干</a> <a href="pages/p009.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[009] 流式吐字的双轨制</a> <a href="pages/p012.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[012] 急刹车与故障保护</a> <a href="pages/p033.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[033] 统一模型方言 llm/llm</a> <a href="pages/p034.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[034] 提供商适配器实战</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/lsp 给智能体装上 ide 的眼睛 lsp：语言服务器标准输入输出桥接源码">
+        <code class="badge-code">packages/lsp</code>
+        <span class="badge-desc"><a href="pages/p047.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[047] 给智能体装上 IDE 的眼睛 lsp</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/mcp 拥抱开放生态 mcp：外部 mcp 服务器如何动态映射为原生工具？">
+        <code class="badge-code">packages/mcp</code>
+        <span class="badge-desc"><a href="pages/p054.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[054] 拥抱开放生态 mcp</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/plan 先谋后动 plan：规划协作模式的进入、权限收紧与审阅退出源码">
+        <code class="badge-code">packages/plan</code>
+        <span class="badge-desc"><a href="pages/p066.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[066] 先谋后动 plan</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/preset 千人千面的配方单 preset：用 cordis.yml 与 isolate 造出专职专家">
+        <code class="badge-code">packages/preset</code>
+        <span class="badge-desc"><a href="pages/p059.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[059] 千人千面的配方单 preset</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/ptc-runtime 编程式工具调用 ptc-runtime：让模型写代码批量编排百次工具调用">
+        <code class="badge-code">packages/ptc-runtime</code>
+        <span class="badge-desc"><a href="pages/p045.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[045] 编程式工具调用 ptc-runtime</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/readme.md 哲学二：能力接缝（capability seam）三元论——拆与合的黄金边界">
+        <code class="badge-code">packages/README.md</code>
+        <span class="badge-desc"><a href="pages/p094.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[094] 哲学二</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/sandbox 给进程戴上紧箍咒 sandbox：seatbelt、landlock 与 bwrap 沙盒源码">
+        <code class="badge-code">packages/sandbox</code>
+        <span class="badge-desc"><a href="pages/p042.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[042] 给进程戴上紧箍咒 sandbox</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/schedule 定时唤醒闹钟 schedule：宿主托管的延迟跟进与周期调度源码">
+        <code class="badge-code">packages/schedule</code>
+        <span class="badge-desc"><a href="pages/p068.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[068] 定时唤醒闹钟 schedule</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/sdk 进程外 typescript sdk：json-rpc 双向协议与子进程生命周期托管">
+        <code class="badge-code">packages/sdk</code>
+        <span class="badge-desc"><a href="pages/p089.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[089] 进程外 TypeScript SDK</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/session 只追加的时光机：为什么会话日志是唯一的事实来源？ 模型可见即落盘：聊天记录是如何从事件流实时推导出来的？ 永不覆写历史的升级术：jsonl.zstd 存储与相邻代迁移链源码 状态投影接缝 session-projection：从事件流增量折叠业务视图 工作目录的真相 working-directory：切换目录为何不破坏沙盒边界？ 可观测性神经脉络 telemetry 与匿名身份 identity 源码 哲学三：单一事实来源——事件溯源与纯投影为何能根治状态混乱？ 哲学六：零妥协的前向演进——只增不改的数据迁移与预稳定同步升级">
+        <code class="badge-code">packages/session</code>
+        <span class="badge-desc"><a href="pages/p013.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[013] 只追加的时光机</a> <a href="pages/p014.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[014] 模型可见即落盘</a> <a href="pages/p036.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[036] 永不覆写历史的升级术</a> <a href="pages/p037.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[037] 状态投影接缝 session-projection</a> <a href="pages/p044.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[044] 工作目录的真相 working-directory</a> <a href="pages/p070.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[070] 可观测性神经脉络 telemetry 与匿名身份 identity 源码</a> <a href="pages/p095.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[095] 哲学三</a> <a href="pages/p098.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[098] 哲学六</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/session-query 海量会话检索 session-query：逻辑语料库、谱系树与 sqlite 全文索引">
+        <code class="badge-code">packages/session-query</code>
+        <span class="badge-desc"><a href="pages/p038.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[038] 海量会话检索 session-query</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/settings 设置中心 settings：文件持久化用户配置、schema 校验与热广播源码">
+        <code class="badge-code">packages/settings</code>
+        <span class="badge-desc"><a href="pages/p073.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[073] 设置中心 settings</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/shared-texture 高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？">
+        <code class="badge-code">packages/shared-texture</code>
+        <span class="badge-desc"><a href="pages/p080.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[080] 高性能画面桥 shared-texture</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/shell 模型决定动手：工具调用如何穿过安检门执行并拿回结果 显式边界典范 shell：从 request 到 spec 的两阶段解析源码 哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错">
+        <code class="badge-code">packages/shell</code>
+        <span class="badge-desc"><a href="pages/p010.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[010] 模型决定动手</a> <a href="pages/p040.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[040] 显式边界典范 shell</a> <a href="pages/p096.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[096] 哲学四</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/skill 按需加载秘籍 skill：渐进式技能目录与 skill.md 懒加载源码">
+        <code class="badge-code">packages/skill</code>
+        <span class="badge-desc"><a href="pages/p055.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[055] 按需加载秘籍 skill</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/spill 撑爆上下文的克星 spill：超长工具输出自动溢写落盘机制源码">
+        <code class="badge-code">packages/spill</code>
+        <span class="badge-desc"><a href="pages/p048.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[048] 撑爆上下文的克星 spill</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/ssh 乾坤大挪移 ssh：换一套 provider 让全套工具瞬移到远程服务器">
+        <code class="badge-code">packages/ssh</code>
+        <span class="badge-desc"><a href="pages/p043.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[043] 乾坤大挪移 ssh</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/storage 非会话数据中心 storage 与工作区实体 workspace 源码解析">
+        <code class="badge-code">packages/storage</code>
+        <span class="badge-desc"><a href="pages/p069.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[069] 非会话数据中心 storage 与工作区实体 workspace 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/subagent 子智能体接缝 subagent：委派注册表、激活树与异构后端源码 收件箱通信与级联打断：父子智能体如何异步对话、等待与止损？">
+        <code class="badge-code">packages/subagent</code>
+        <span class="badge-desc"><a href="pages/p060.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[060] 子智能体接缝 subagent</a> <a href="pages/p061.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[061] 收件箱通信与级联打断</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/subprocess 子进程树管家 subprocess：为什么只杀父进程会留下僵尸孤儿？">
+        <code class="badge-code">packages/subprocess</code>
+        <span class="badge-desc"><a href="pages/p039.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[039] 子进程树管家 subprocess</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/team 共享作战室 team：根会话任务看板、认领锁与多智能体协作策略源码">
+        <code class="badge-code">packages/team</code>
+        <span class="badge-desc"><a href="pages/p062.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[062] 共享作战室 team</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/telemetry 可观测性神经脉络 telemetry 与匿名身份 identity 源码">
+        <code class="badge-code">packages/telemetry</code>
+        <span class="badge-desc"><a href="pages/p070.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[070] 可观测性神经脉络 telemetry 与匿名身份 identity 源码</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/terminal 持久伪终端 terminal：跨轮次保留现场的交互式 pty 是如何管理的？">
+        <code class="badge-code">packages/terminal</code>
+        <span class="badge-desc"><a href="pages/p041.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[041] 持久伪终端 terminal</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/test-support 无密钥确定性回放测试（keyless snapshot replay）：驯服随机的 ai 测试">
+        <code class="badge-code">packages/test-support</code>
+        <span class="badge-desc"><a href="pages/p108.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[108] 无密钥确定性回放测试（Keyless Snapshot Replay）</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/todo 行动清单 todo：todo_write 状态机与防遗忘过期提醒源码">
+        <code class="badge-code">packages/todo</code>
+        <span class="badge-desc"><a href="pages/p065.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[065] 行动清单 todo</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/typert 编译期魔法 typert：把 typescript 类型编译成运行时可读的类型图">
+        <code class="badge-code">packages/typert</code>
+        <span class="badge-desc"><a href="pages/p077.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[077] 编译期魔法 typert</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/util 初识 deepseek harness：五种运行形态全景导览 品牌化标识 branded&lt;b&gt;：用类型系统杜绝把 sessionid 传成 agentid 设置中心 settings：文件持久化用户配置、schema 校验与热广播源码 哲学四：显式优于隐式——拒绝隐藏默认值、拒绝硬编码、配错就地报错 堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁 可自愈报错与渐进式上下文设计：如何让 ai 犯错后一步自己改对？">
+        <code class="badge-code">packages/util</code>
+        <span class="badge-desc"><a href="pages/p002.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[002] 初识 DeepSeek Harness</a> <a href="pages/p020.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[020] 品牌化标识 Branded&lt;B&gt;</a> <a href="pages/p073.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[073] 设置中心 settings</a> <a href="pages/p096.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[096] 哲学四</a> <a href="pages/p104.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[104] 堵死类型逃生舱</a> <a href="pages/p106.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[106] 可自愈报错与渐进式上下文设计</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/web 联网搜索与抓取 web：搜索接缝与网页正文提纯工具源码">
+        <code class="badge-code">packages/web</code>
+        <span class="badge-desc"><a href="pages/p053.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[053] 联网搜索与抓取 web</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/workflow 确定性编排引擎 workflow：把多步多智能体流水线写成受控程序">
+        <code class="badge-code">packages/workflow</code>
+        <span class="badge-desc"><a href="pages/p064.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[064] 确定性编排引擎 workflow</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="packages/workspace 非会话数据中心 storage 与工作区实体 workspace 源码解析">
+        <code class="badge-code">packages/workspace</code>
+        <span class="badge-desc"><a href="pages/p069.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[069] 非会话数据中心 storage 与工作区实体 workspace 源码解析</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="python/readme.md python sdk 与二进制分发 python/：跨语言投影对齐的工程艺术">
+        <code class="badge-code">python/README.md</code>
+        <span class="badge-desc"><a href="pages/p091.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[091] Python SDK 与二进制分发 python/</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="python/sdk python sdk 与二进制分发 python/：跨语言投影对齐的工程艺术">
+        <code class="badge-code">python/sdk</code>
+        <span class="badge-desc"><a href="pages/p091.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[091] Python SDK 与二进制分发 python/</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="scripts/product-package-policy.ts 哲学二：能力接缝（capability seam）三元论——拆与合的黄金边界 凡立规则必配门禁（准则 g.3）：解剖 scripts/ 下 40+ 个自动化守护神">
+        <code class="badge-code">scripts/product-package-policy.ts</code>
+        <span class="badge-desc"><a href="pages/p094.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[094] 哲学二</a> <a href="pages/p107.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[107] 凡立规则必配门禁（准则 G.3）</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="scripts/run-gates.ts 凡立规则必配门禁（准则 g.3）：解剖 scripts/ 下 40+ 个自动化守护神">
+        <code class="badge-code">scripts/run-gates.ts</code>
+        <span class="badge-desc"><a href="pages/p107.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[107] 凡立规则必配门禁（准则 G.3）</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="scripts/verify-application-entrypoints.ts 单入口铁律 verify-application-entrypoints：严禁私开后门启动路径">
+        <code class="badge-code">scripts/verify-application-entrypoints.ts</code>
+        <span class="badge-desc"><a href="pages/p081.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[081] 单入口铁律 verify-application-entrypoints</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="scripts/verify-client-ui-i18n.ts 国际化硬门禁 client/locale：为什么前端代码里写不进半个硬编码单词？">
+        <code class="badge-code">scripts/verify-client-ui-i18n.ts</code>
+        <span class="badge-desc"><a href="pages/p086.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[086] 国际化硬门禁 client/locale</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="scripts/verify-empty-catch.ts 堵死类型逃生舱：零新增 as unknown 与单语句受控空 catch 门禁">
+        <code class="badge-code">scripts/verify-empty-catch.ts</code>
+        <span class="badge-desc"><a href="pages/p104.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[104] 堵死类型逃生舱</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="tsconfig.json 源码平面与产物平面隔离：百包大型 monorepo 如何零构建秒跑测试？">
+        <code class="badge-code">tsconfig.json</code>
+        <span class="badge-desc"><a href="pages/p103.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[103] 源码平面与产物平面隔离</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="vendor/cordis 打破特权内核：全插件框架 cordis 的五个核心直觉 共享上下文（context）与依赖注入：插件如何找到彼此？ 五种广播信号灯：emit、parallel、serial、bail 与 waterfall 走进 vendor/cordis：服务基类与依赖注入在源码里长什么样？">
+        <code class="badge-code">vendor/cordis</code>
+        <span class="badge-desc"><a href="pages/p003.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[003] 打破特权内核</a> <a href="pages/p004.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[004] 共享上下文（Context）与依赖注入</a> <a href="pages/p016.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[016] 五种广播信号灯</a> <a href="pages/p019.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[019] 走进 vendor/cordis</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="vendor/readme.md 走进 vendor/cordis：服务基类与依赖注入在源码里长什么样？">
+        <code class="badge-code">vendor/README.md</code>
+        <span class="badge-desc"><a href="pages/p019.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[019] 走进 vendor/cordis</a></span>
+      </div>
+          <div class="badge-item glossary-pkg-row" data-search="vendor/schemastery 哲学五：信任内部静态类型，严守外部物理边界——告别防御性冗余代码">
+        <code class="badge-code">vendor/schemastery</code>
+        <span class="badge-desc"><a href="pages/p097.html" style="color:var(--color-accent);text-decoration:none;font-weight:600;margin-right:10px">[097] 哲学五</a></span>
+      </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

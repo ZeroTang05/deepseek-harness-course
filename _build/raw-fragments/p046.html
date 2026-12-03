@@ -1,0 +1,368 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：外科主刀前必须先核对最新 CT 片的核查制度</h2>
+        <p>
+          在医院手术室里，哪怕主刀医生再自信，没调阅患者当天的最新 CT 影像之前，护士长绝不允许递出手术刀。大模型改代码同样面临「凭记忆盲改」的风险：它可能凭过时的印象直接覆盖文件，把人类刚写好的几十行逻辑瞬间冲掉。
+        </p>
+        <p>
+          DeepSeek Harness 用一套严密的三层协作机制，在底层落地的正是这套「先核对最新 CT 片、再精准下刀」的外科安全制度。整套机制由文件抽象层、编辑工具层与观察策略插件共同组成一条完整的<span class="term" data-definition="能力接缝（Capability Seam）是 DSH 的核心解耦模式，把一项能力拆分为服务定义（契约）、服务提供者（具体后端实现）和消费者（工具或策略）三个独立角色。">能力接缝（Capability Seam）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🗂️</div>
+            <h4 class="pattern-title">dsh-fs · 统一文件底座契约</h4>
+            <p class="pattern-desc">定义跨本地与远程执行世界的 <code>ctx.fs</code> 抽象服务，为每个目标文件颁发<span class="term" data-definition="品牌化不透明标识（Branded Opaque Token）指在 TypeScript 类型层打上专属标签的字符串（如 FsTargetKey 和 FsVersion），外部调用方只能原样传递，禁止自行拼接或解析内部格式。">品牌化不透明标识（Branded Opaque Token）</span>与版本凭证。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔪</div>
+            <h4 class="pattern-title">tool-str-replace-editor · 精准手术刀</h4>
+            <p class="pattern-desc">向大模型暴露 <code>view</code>、<code>create</code>、<code>str_replace</code>、<code>insert</code> 四种指令，要求待替换片段在全文中唯一精确匹配。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🩺</div>
+            <h4 class="pattern-title">fs-observation-policy · 术前核片门卫</h4>
+            <p class="pattern-desc">按会话独立记录模型已读过哪些文件及其版本号，拦截一切「未读先改」与「旧片动刀」的危险写入。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">双重保险：既防「没看过就瞎改」，也防「看片后别人偷偷改过」</strong>
+            <p>读取文件时，底座会记下此刻的文件版本戳 <code>FsVersion</code>；真正落盘修改时，底层 <code>fs-local</code> 会做原子比对——若你在模型思考期间手动保存了该文件，版本戳失配会立刻触发 <code>FS_STALE_VERSION</code> 拒写保护，绝不静默覆盖你的心血。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次安全编辑如何穿越「核片门卫」与「版本锁」？</h2>
+        <p>
+          编辑工具本身并不维护「谁读过哪个文件」的状态账本，它只负责在读写节点上派发标准事件。策略插件通过监听 <span class="term" data-definition="瀑布流事件（Waterfall Event）是 Cordis 插件框架的拦截链机制：上游发出询问，监听插件可计算并返回守护条件，决定后续动作如何执行。">瀑布流事件（Waterfall Event）</span> <code>fs/edit-intent</code> 动态注入版本校验票据。
+        </p>
+        <p>
+          点击下方「下一步」，追踪模型从首次查阅文件到完成原子替换的 6 步完整数据流：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p046-llm","label":"1. 大模型先发起 view 指令请求阅读 /workspace/src/app.ts，准备核对最新文件内容"},
+          {"highlight":"flow-p046-editor","label":"2. 编辑器工具通过 ctx.fs 读取全文并拿到当前版本戳 v1","packet":true,"from":"p046-llm","to":"p046-editor"},
+          {"highlight":"flow-p046-policy","label":"3. 工具广播 fs/observed 事件，策略门卫在当前会话账本里登记：app.ts 已读，版本为 v1","packet":true,"from":"p046-editor","to":"p046-policy"},
+          {"highlight":"flow-p046-editor","label":"4. 大模型看清代码后发起 str_replace，编辑器在落盘前先通过 fs/edit-intent 询问策略门卫","packet":true,"from":"p046-llm","to":"p046-editor"},
+          {"highlight":"flow-p046-policy","label":"5. 策略门卫查出该会话确实读过 v1，签发带版本条件 { version: v1 } 的放行许可","packet":true,"from":"p046-editor","to":"p046-policy"},
+          {"highlight":"flow-p046-fs","label":"6. 底层文件系统核验磁盘当前仍是 v1 后原子写入新内容，产出新版本 v2 并回写观察账本！","packet":true,"from":"p046-policy","to":"p046-fs"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p046-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大模型<br>(LLM)</span>
+            </div>
+            <div class="flow-actor" id="flow-p046-editor">
+              <div class="flow-actor-icon">✂️</div>
+              <span>替换编辑器<br>(str_replace_editor)</span>
+            </div>
+            <div class="flow-actor" id="flow-p046-policy">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>核片策略门卫<br>(ObservedStateGate)</span>
+            </div>
+            <div class="flow-actor" id="flow-p046-fs">
+              <div class="flow-actor-icon">💾</div>
+              <span>文件底座实现<br>(ctx.fs / fs-local)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍先读后写核查链</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          假如大模型偷懒跳过阅读，一上来就想硬改文件会发生什么？点开下方组件群聊剧场看看拦截现场：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p046">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>我猜 <code>/workspace/config.ts</code> 里肯定有一行 <code>port: 3000</code>，省点事不读了，直接调 <code>str_replace</code> 把它改成 <code>8080</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gate" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">卫</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">ObservedStateGate（观察策略门卫）</span>
+                <p>紧急拦停！我查了当前 <code>session</code> 的观察记录，你压根没读过 <code>/workspace/config.ts</code>。立刻抛出 <code>FS_NOT_OBSERVED</code>：必须先阅读文件才能编辑！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>收到报错提醒！我乖乖先调 <code>view</code> 查看 <code>/workspace/config.ts</code>……哇，幸好先读了，里面写的是 <code>listenPort: 3000</code>！现在按真实文本发起唯一替换。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="editor" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">刀</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">str_replace_editor（编辑工具）</span>
+                <p>核片通过！全文精确命中 1 处，携带刚才登记的 <code>replaceIfVersion</code> 凭证原子写入成功，已将最新版本号同步回门卫账本。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p046-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读观察状态结构、门卫拦截与唯一替换算法</h2>
+        <p>
+          先打开 <code>packages/fs/fs/src/types.ts</code>，看底座如何用<span class="term" data-definition="可辨识联合类型（Discriminated Union）指带有固定字面量标签字段（如 kind）的多分支类型，编译器能根据 kind 取值自动收窄每个分支拥有的属性。">可辨识联合类型（Discriminated Union）</span>表达一次权威的文件观察结果 <code>FsObservation</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/fs/src/types.ts · L47–L54</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * One authoritative observation of a target. A present observation carries the</span></span>
+<span class="code-line"><span class="code-comment"> * version used by guarded replacement; an absent observation authorizes only a</span></span>
+<span class="code-line"><span class="code-comment"> * guarded create, never an edit.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">FsObservation</span> =</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">kind</span>: <span class="code-string">'present'</span>; <span class="code-keyword">readonly</span> <span class="code-property">version</span>: FsVersion }</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">kind</span>: <span class="code-string">'absent'</span> }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释点明核心语义：每一次探测都会留下确凿的「在场」或「缺席」证据，绝不含糊。</p>
+              <p class="tl">定义一个闭合的联合类型 <code>FsObservation</code>（文件观察快照）。</p>
+              <p class="tl">分支一 <code>'present'</code>（文件存在）：必须随身携带当时的版本令牌 <code>FsVersion</code>，供后续覆盖或编辑做新鲜度核验。</p>
+              <p class="tl">分支二 <code>'absent'</code>（确认不存在）：只能授权安全新建（<code>createIfAbsent</code>），绝不允许直接拿来做编辑或删除。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>packages/fs/fs-observation-policy/src/index.ts</code> 中门卫的核心核验方法 <code>requirePresent</code>，短短 11 行就把「未读拦截」和「确认缺失报错」分得清清楚楚：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/fs-observation-policy/src/index.ts · L87–L97</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">requirePresent</span>(target: FsTarget, actor: <span class="code-keyword">object</span> | <span class="code-keyword">undefined</span>, verb: <span class="code-string">'edit'</span> | <span class="code-string">'delete'</span>): { <span class="code-property">version</span>: FsVersion } {</span>
+<span class="code-line">    <span class="code-keyword">const</span> owner = <span class="code-keyword">this</span>.<span class="code-function">owner</span>(actor)</span>
+<span class="code-line">    <span class="code-keyword">const</span> prior = owner ? <span class="code-keyword">this</span>.<span class="code-function">get</span>(owner, target.targetKey) : <span class="code-keyword">undefined</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (!owner || prior === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(<span class="code-string">`${verb} requires reading "${target.displayPath}" first`</span>, <span class="code-string">'FS_NOT_OBSERVED'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (prior.kind === <span class="code-string">'absent'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(<span class="code-string">`cannot ${verb} "${target.displayPath}": not found`</span>, <span class="code-string">'FS_NOT_FOUND'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">version</span>: prior.version }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">编辑（<code>edit</code>）与删除（<code>delete</code>）共用同一套前置核片门禁。</p>
+              <p class="tl">从调用上下文提取归属者 <code>agent.session</code>，用作 <span class="term" data-definition="弱引用映射表（WeakMap）以对象作为键名且不阻止垃圾回收：一旦某个会话对象销毁释放，它名下缓存的所有文件观察记录会自动从内存中清理干净。">弱引用映射表（WeakMap）</span> 的隔离键。</p>
+              <p class="tl">按目标唯一键 <code>target.targetKey</code> 查询该会话之前留下的观察记录。</p>
+              <p class="tl">若无归属会话或从未观察过该路径，当场抛出结构化错误码 <code>FS_NOT_OBSERVED</code>，明确提示模型「请先阅读该文件」。</p>
+              <p class="tl">若上次观察确认该路径根本不存在（<code>'absent'</code>），直接报 <code>FS_NOT_FOUND</code>。</p>
+              <p class="tl">核验通过！返回上次读到的确切版本号 <code>prior.version</code>，交由底层执行 <span class="term" data-definition="乐观并发控制（Compare-And-Swap, 简称 CAS）指写入时不提前长期锁死文件，是在真正提交瞬间比对当前版本号是否仍等于预期版本，一旦被他人改过就立即中止写入。">乐观并发控制（CAS）</span> 校验。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看 <code>packages/fs/tool-str-replace-editor/src/index.ts</code> 中的精确匹配检查——它坚决拒绝任何模棱两可的多处命中：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/fs/tool-str-replace-editor/src/index.ts · L302–L316</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">const</span> offsets = <span class="code-function">matchOffsets</span>(before, oldValue)</span>
+<span class="code-line">  <span class="code-keyword">const</span> offset = offsets[<span class="code-number">0</span>]</span>
+<span class="code-line">  <span class="code-keyword">if</span> (offset === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(</span>
+<span class="code-line">      <span class="code-string">`No replacement was performed, old_str \`${oldValue}\` did not appear verbatim in ${target.displayPath}.`</span>,</span>
+<span class="code-line">      <span class="code-string">'FS_EDIT_NOT_FOUND'</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">if</span> (offsets.length &gt; <span class="code-number">1</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> lines = <span class="code-function">lineNumbersAt</span>(before, offsets)</span>
+<span class="code-line">    <span class="code-keyword">throw new</span> <span class="code-function">FsError</span>(</span>
+<span class="code-line">      <span class="code-string">`No replacement was performed. Multiple occurrences of old_str \`${oldValue}\` in lines [${lines.join(', ')}]. Please ensure it is unique`</span>,</span>
+<span class="code-line">      <span class="code-string">'FS_AMBIGUOUS_EDIT'</span>,</span>
+<span class="code-line">    )</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">扫描原文本 <code>before</code>，找出待替换字符串 <code>oldValue</code> 所有精确出现的字节偏移位置。</p>
+              <p class="tl">命中 0 处时，抛出 <code>FS_EDIT_NOT_FOUND</code>，提醒模型检查空格、缩进是否与原文逐字一致。</p>
+              <p class="tl">命中超过 1 处（如全文有三个一模一样的 <code>return null</code>）时，绝不自作主张改第一个。</p>
+              <p class="tl">贴心地调用 <code>lineNumbersAt</code> 算出所有重复出现的行号（如 <code>[18, 42, 95]</code>）拼进报错，抛出 <code>FS_AMBIGUOUS_EDIT</code> 引导模型补充上下文行以锁定唯一位置。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：用可组合插件守住数据底线</h2>
+        <p>
+          仔细品味这三套包的职责切分，你会看到纯正的插件化架构功力：<code>fs-observation-policy</code> 甚至没有导入 <code>dsh-tools</code> 或 <code>dsh-session</code>，仅靠一个纯事件门卫与 <code>WeakMap</code> 就给整套文件系统加上了无内存泄漏的会话级先读后写锁。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧩</div>
+            <div>
+              <strong>策略与机制彻底分离（Policy vs. Mechanism）</strong>
+              <p>自动化脚本或无智能体的底层内部调用不挂载该策略插件时，<code>ctx.fs</code> 依然保持纯粹的高性能原子读写；挂载插件后，智能体工具立刻自动获得先读后写保护。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧭</div>
+            <div>
+              <strong>报错信息即自愈路标（Actionable Diagnostics）</strong>
+              <p>无论是 <code>FS_NOT_OBSERVED</code> 还是带具体行号列表的 <code>FS_AMBIGUOUS_EDIT</code>，报错文案都直接告诉模型下一步该调什么工具或补什么参数，让模型一轮之内自我修正。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 架构师找茬挑战：揪出下面自研文件修改函数中的致命并发漏洞</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">
+            某团队模仿 DSH 写了一段编辑逻辑，虽然加了「先检查已读记录」，但在人类与 AI 协同改同一个文件时仍会静默覆盖人类的修改。请点击藏有隐患的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这一行正常读取该会话保存的历史观察记录，本身没有问题。">
+              <span class="line-num">1</span>
+              <code>const prior = sessionObservedMap.get(target.targetKey)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="拦截未读文件的判断逻辑是正确的，继续往下看真正写入磁盘的那一步！">
+              <span class="line-num">2</span>
+              <code>if (!prior || prior.kind === 'absent') throw new Error('FS_NOT_OBSERVED')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取最新文本并拼接替换字符串本身也没错，关键看下一步怎么写回磁盘。">
+              <span class="line-num">3</span>
+              <code>const nextText = currentText.replace(oldStr, newStr)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="一针见血！这里调用 writeText 时漏传了 { kind: 'replaceIfVersion', version: prior.version } 守护参数，退化成了无条件覆盖！一旦人类在模型读完之后修改保存过该文件，无条件写入就会把人类的新代码直接抹掉。">
+              <span class="line-num">4</span>
+              <code>await ctx.fs.writeText(target, nextText) // 直接落盘写回</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p046">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="准确无误！主智能体与子智能体拥有各自独立的 Session 对象；ObservedStateGate 以 agent.session 为 WeakMap 键隔离状态，子智能体自己尚未阅读该文件，因此会被 FS_NOT_OBSERVED 安全拦下，防止它凭空猜测文件内容。"
+               data-explanation-wrong="回看 ObservedStateGate.owner() 源码：观察记录是以各自的 agent.session 对象作为 WeakMap 主键隔离存储的。子智能体拥有独立会话且它的上下文里根本没有该文件全文，门卫会严格要求它先自行阅读。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 多智能体会话隔离</span>
+              <p>主智能体在会话 A 中刚刚用 <code>view</code> 读完了 <code>/workspace/src/router.ts</code>，随后派发了一个拥有独立新会话 B 的子智能体去修改同一个文件，但没有把文件内容传给子智能体。子智能体一上来直接调用 <code>str_replace</code> 修改 <code>/workspace/src/router.ts</code>。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>fs-observation-policy</code> 会做出什么裁决？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接放行，因为整个 Node 进程里只要有任何一个智能体读过该路径就算全局已读</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>抛出 FS_NOT_OBSERVED 拒绝修改，因为观察账本按各自的 session 隔离，子智能体在会话 B 中尚未读取该文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动把原文件清空并重新创建一个同名新文件</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="完全正确！每次成功的写或改都会在文件底座产生全新的 FsVersion，工具末尾立即通过 ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, exec) 把账本刷新为新版本 v2，保证模型连续多次编辑同一文件时顺畅丝滑。"
+               data-explanation-wrong="回想工具链闭环：如果写完不更新观察账本里的版本号，门卫手里还攥着旧版本 v1，而磁盘文件已经变成 v2，第二次编辑立刻就会因为版本失配报错。因此工具每次成功写入后都会立刻 emit 最新版本！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 连续多次修改同一文件</span>
+              <p>大模型先调用了一次 <code>view</code> 读出文件（版本 <code>v1</code>），紧接着成功执行了第一次 <code>str_replace</code>（磁盘文件升级为版本 <code>v2</code>）。随后模型没有再次调用 <code>view</code>，紧接着对同一文件的另一处发起了第二次 <code>str_replace</code>，期间外部没有任何人动过这个文件。</p>
+            </div>
+            <h3 class="quiz-question">第二次 <code>str_replace</code> 能成功吗？底层靠什么机制支撑这一行为？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>会失败并报 FS_STALE_VERSION，模型每改一次都必须强制重新全文 view 一遍</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>能成功，因为第一次修改后门卫就永久关闭了对该文件的版本校验</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>能成功，因为第一次 str_replace 落盘拿到新版本 v2 后，立即广播 fs/observed 将会话账本同步刷新到了 v2</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p046')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p046')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

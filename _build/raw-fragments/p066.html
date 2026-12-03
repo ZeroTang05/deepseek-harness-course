@@ -1,0 +1,317 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：房屋动工砸墙前必须由业主签字的效果图审图阶段</h2>
+        <p>
+          家里做全屋翻新时，哪怕施工队手艺再高超，你也绝不会允许工人一进门就抡起大锤砸承重墙。正规流程一定是先进入<strong>勘测与出图阶段</strong>：设计师量房、查管线、画好完整施工蓝图递交给你；只有你签下「同意施工」，施工队才能正式动土。
+        </p>
+        <p>
+          在软件工程中重构几十个核心模块同样如此。<code>@deepseek-ai/dsh-plan-mode</code>（服务名 <code>ctx.planMode</code>）为每个智能体维护了一份持久化的<strong>规划协作状态</strong>：开启期间，每次模型请求都会注入部署方定制的 <code>plan:policy</code> 只读规划守则，并在方案成熟后通过专属工具呈交人类拍板。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>开启审图模式（/plan 指令或 API 切换）</strong>
+              <p>用户输入 <code>/plan 重构支付对账流程</code>，控制器标记会话进入规划状态，并在系统提示词中挂载 <code>plan:policy</code> 与 <code>plan:status</code> 约束段落。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong><span class="term" data-definition="渐进式工具披露（Progressive Tool Disclosure）：只在相关协作阶段首次激活时才把专属工具暴露给模型，避免无关会话浪费上下文 Token 或引发误调用。">渐进式工具披露（Progressive Tool Disclosure）</span></strong>
+              <p>一旦智能体首次选中或进入规划模式，控制器立即为该智能体动态挂载 <code>exit_plan_mode</code> 工具；从未开启过规划模式的普通会话根本看不见这个工具。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>呈交 Markdown 蓝图与业主签字（exit_plan_mode）</strong>
+              <p>模型调研完代码后调用 <code>exit_plan_mode</code> 提交以 <code>#</code> 标题开头的完整方案，通过<span class="term" data-definition="用户提问通道（userQuestions）：DSH 统一的人机结构化问答能力接缝，供工具挂起当前执行并向客户端弹出审批或选择题卡片。">用户提问通道（userQuestions）</span>请人类选择「批准执行（Approve）」或「继续打磨（Keep planning）」。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚖️</div>
+          <div class="callout-content">
+            <strong class="callout-title">关键架构边界：软引导与硬沙盒各司其职</strong>
+            <p><code>plan-mode</code> 本身属于模型提示词层面的<span class="term" data-definition="软引导（Soft Guidance）：通过系统提示词与协作工具引导模型遵守只读调研纪律，与操作系统级沙盒隔离互不耦合。">软引导（Soft Guidance）</span>；物理层面的文件写拦截与危险命令审批由独立的沙盒策略（Sandbox）和审批策略（Approval）各自把关，双方互不读写对方状态，职责干净正交。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：回合边界排队与审图三岔路口</h2>
+        <p>
+          DSH 有一条铁律：所有会话事件必须严格包裹在回合（Turn）边界之内或合规时机落盘。倘若智能体正在跑第 2 步工具时，用户在界面上点了开启或关闭规划模式，控制器如何做到既不破坏当前步上下文，又在下一步准时生效？
+        </p>
+        <p>
+          答案藏在 <code>pendingIntents</code>（待决意图缓存）与 <code>agent/pre-step</code> 步前边界的精妙配合里。点击下方群聊剧场的「下一条对话」，旁观一次从立项审图到打回修改、最终获批出关的完整交互：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p066">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="user" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">主</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">人类业主（User）</span>
+                <p>输入指令：<code>/plan 给订单表加上幂等去重索引</code>。先给我看方案，别直接改库！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="ctrl" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">控</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">PlanModeController（规划控制器）</span>
+                <p>当前处于回合间隙，我立即向账本写入 <code>plan/mode: { active: true }</code>，为你解锁 <code>exit_plan_mode</code> 工具，并把用户消息送进收件箱发车！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（设计师大脑）</span>
+                <p>收到 <code>plan:policy</code> 约束！我已只读查阅完迁移脚本，现调用 <code>exit_plan_mode</code> 递交《# 订单表幂等索引迁移方案》请业主审阅。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="ask" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">审</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">UserQuestions（审图弹窗）</span>
+                <p>业主点击了「Keep planning（继续规划）」并留言：「请补充历史脏数据清理步骤」。我将抛出 <code>PLAN_REVISION_REQUESTED</code> 把意见退回给大脑！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（设计师大脑）</span>
+                <p>收到修改意见！我仍在规划模式内，补充完脏数据归档步骤后再次调用 <code>exit_plan_mode</code> 呈报二稿。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="ctrl" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">控</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">PlanModeController（规划控制器）</span>
+                <p>业主已点「Approve（批准）」！我先登记一条静默退出意图 <code>{ active: false, narrate: false }</code>，等紧接着的下一步 <code>agent/pre-step</code> 确认放行时正式写入退出事件，大脑可以放手施工啦！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p066-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">A</div>
+            <p>点选 <strong>Approve</strong>：返回 <code>approved: true</code>，下一步自动退出规划开始施工</p>
+          </div>
+          <div class="flow-arrow">⇄</div>
+          <div class="flow-step">
+            <div class="flow-step-num">B</div>
+            <p>点选 <strong>Keep planning</strong>：报 <code>PLAN_REVISION_REQUESTED</code>，留在规划内改稿重提</p>
+          </div>
+          <div class="flow-arrow">⇄</div>
+          <div class="flow-step">
+            <div class="flow-step-num">C</div>
+            <p>直接<strong>关闭审阅框</strong>：调 <code>concludeTurn()</code> 立即结束本轮，把话语权交还用户</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：审阅裁决与步前原子落盘</h2>
+        <p>
+          打开 <code>packages/plan/plan-mode/src/index.ts</code>，先看 <code>exit_plan_mode</code> 工具拿到人类审阅答复后的核心裁决片段。注意它是如何处理反馈意见与静默退出标记的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/plan/plan-mode/src/index.ts · L392–L403</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">if</span> (item?.<span class="code-property">selected</span>.<span class="code-property">length</span> !== <span class="code-number">1</span> || item.<span class="code-property">selected</span>[<span class="code-number">0</span>] !== APPROVE_LABEL || item.<span class="code-property">custom</span> !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">          <span class="code-keyword">const</span> feedback = item?.<span class="code-property">custom</span> ?? <span class="code-string">''</span></span>
+<span class="code-line">          <span class="code-keyword">throw new</span> <span class="code-function">PlanModeError</span>(feedback === <span class="code-string">''</span></span>
+<span class="code-line">            ? <span class="code-string">'The user chose to keep planning; revise the plan and present it again.'</span></span>
+<span class="code-line">            : <span class="code-string">`The user chose to keep planning; their feedback: ${feedback}`</span>, <span class="code-string">'PLAN_REVISION_REQUESTED'</span>)</span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-comment">// Keep plan guidance for the rest of this assistant tool batch. The</span></span>
+<span class="code-line">        <span class="code-comment">// silent selection is appended at the next accepted in-turn pre-step,</span></span>
+<span class="code-line">        <span class="code-comment">// before its request assembly.</span></span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-property">pendingIntents</span>.<span class="code-function">set</span>(agent.<span class="code-property">session</span>, { <span class="code-property">active</span>: <span class="code-keyword">false</span>, <span class="code-property">narrate</span>: <span class="code-keyword">false</span> })</span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-function">offerExit</span>(agent)</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">approved</span>: <span class="code-keyword">true</span> }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">严格校验批准条件：必须唯一选中 <code>'Approve'</code> 且没有附带自定义打回备注 <code>custom</code>。</p>
+              <p class="tl">只要用户选了继续规划或填了额外修改意见，提取用户的文字反馈 <code>feedback</code>。</p>
+              <p class="tl">抛出结构化的<span class="term" data-definition="编码化工具错误（Coded Tool Error）：继承自 HarnessError 的业务异常，工具管线会将其捕获并转化为 isError: true 的模型可见工具结果，指导模型自我修正。">编码化工具错误</span> <code>PLAN_REVISION_REQUESTED</code>，让模型直接从报错详情里读到甲方的改稿要求。</p>
+              <p class="tl">若获批准，注释点明精髓：当前助手消息同一批次的其他工具仍保持规划约束，把退出动作暂存入 <code>pendingIntents</code>。</p>
+              <p class="tl"><code>narrate: false</code> 表示无需再插一条旁白通知——因为工具返回值本身已经告诉模型「方案已获批，请从下一步开始实施」。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看紧随其后的步前边界提交方法 <code>onBoundary</code>（由 <code>agent/pre-step</code> 在确认下游接受本步后调用）：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/plan/plan-mode/src/index.ts · L504–L517</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">onBoundary</span>(session: Session): UserMessage | <span class="code-keyword">undefined</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> pending = <span class="code-keyword">this</span>.<span class="code-property">pendingIntents</span>.<span class="code-function">get</span>(session)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (pending === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> target = pending.<span class="code-property">active</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (target === <span class="code-keyword">this</span>.<span class="code-function">loggedActive</span>(session)) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">pendingIntents</span>.<span class="code-function">delete</span>(session)</span>
+<span class="code-line">      <span class="code-keyword">return</span></span>
+<span class="code-line">    }</span>
+<span class="code-line">    session.<span class="code-function">append</span>(<span class="code-string">'plan/mode'</span>, { <span class="code-property">active</span>: target })</span>
+<span class="code-line">    <span class="code-comment">// Delete only after append succeeds so a later accepted in-turn pre-step</span></span>
+<span class="code-line">    <span class="code-comment">// can retry a failed durable write.</span></span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">pendingIntents</span>.<span class="code-function">delete</span>(session)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (pending.<span class="code-property">narrate</span>) <span class="code-keyword">return</span> <span class="code-keyword">this</span>.<span class="code-function">narration</span>(target)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">用<span class="term" data-definition="弱引用映射（WeakMap）：以对象实例（如 Session）为键的哈希表，当会话对象被垃圾回收时自动释放内存条目，天然杜绝内存泄漏。">弱引用映射（WeakMap）</span>查询该会话是否有挂起的切换意图，没有则立即返回。</p>
+              <p class="tl">幂等消解：如果挂起的目标状态与账本中已落盘的状态相同（例如用户在同一步内先点开又点关），清理挂起项直接返回，不产生废日志。</p>
+              <p class="tl">调用 <code>session.append('plan/mode', { active: target })</code> 将状态变更正式写入持久化会话账本。</p>
+              <p class="tl">防御性顺序：<strong>只有上面那行 <code>append</code> 成功后才删除 <code>pendingIntents</code></strong>；万一磁盘写入抛错，意图保留供后续步重试，绝不静默丢状态。</p>
+              <p class="tl">若是人类手动切换（<code>narrate: true</code>），生成单句系统通知消息并入本步上下文，确保模型明确知晓协作模式已切换。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：KV 缓存友好性与热重载防护</h2>
+        <p>
+          仔细观察 <code>PlanModeController</code> 的源码细节，还能挖出两个极高段位的生产级工程考量：一个是<strong>保护大模型提示词前缀缓存（KV Cache）</strong>，另一个是<strong>跨生命周期的插件热重载防护</strong>。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">⚡</div>
+            <div>
+              <strong>进入过一次就永久保留工具声明，最大化命中推理缓存</strong>
+              <p>一旦会话首次进入过规划模式（<code>state.entered === true</code>），即便后来批准退出，<code>exit_plan_mode</code> 工具声明和 <code>plan:policy</code> 静态文本仍保留在固定槽位，仅把短小的 <code>plan:status</code> 翻转为 <code>inactive</code>。这样避免频繁增删工具列表导致整段系统提示词前缀失效重算！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🛡️</div>
+            <div>
+              <strong>等待人类审图期间的热重载断路保护（PLAN_REVIEW_INTERRUPTED）</strong>
+              <p>人类审阅一份复杂架构方案可能花上二十分钟。如果这期间后台的 <code>dsh-plan-mode</code> 插件被重载（旧实例 <code>disposed = true</code>，失去了 <code>pre-step</code> 监听器），旧工具实例醒来后会立即抛出 <code>PLAN_REVIEW_INTERRUPTED</code>，防止出现「嘴上回复已批准退出、实际账本永远写不进去」的幽灵错位。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">日常使用与架构选型提示</strong>
+            <p>当你面对涉及跨包接口调整、数据库结构变更或还不确定技术路线的需求时，先用 <code>/plan</code> 让智能体在零改动风险下把文件链路摸透并输出带标题的方案；你也可以随时用 <code>/plan off</code> 直接取消待决进入或退出当前规划态。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p066">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="当用户在审阅弹窗上执行关闭取消（ASK_CANCELLED）时，说明用户不想局限于批准/改稿两个按钮，想自己打字补充新想法；此时工具调用 exec.concludeTurn() 直接平稳结束当前回合，省下一次无谓的模型空等调用，同时保持规划模式继续生效。"
+               data-explanation-wrong="回看源码中捕获 UserQuestionError (ASK_CANCELLED) 的分支：关闭弹窗代表用户想亲自接管输入说点别的，此时调用 exec.concludeTurn() 结束当前回合并返回 approved: false，规划模式依然保持激活。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 交互取消的优雅降级</span>
+              <p>智能体在规划模式中调用 <code>exit_plan_mode</code> 弹出了方案审阅卡片。你看完方案突然意识到自己刚才漏提了一个核心业务前提，于是直接按 <code>Esc</code> 关闭了审阅弹窗，准备在聊天框里重新打字说明。</p>
+            </div>
+            <h3 class="quiz-question">你按下关闭弹窗后，<code>exit_plan_mode</code> 内部会执行什么动作？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>默认视同批准通过，自动退出规划模式并让模型立刻开始改代码</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>返回 approved: false 并调用 concludeTurn() 立即收束本轮，保留规划模式等你输入新消息</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>让整个智能体会话崩溃报错并清空此前的调研历史</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="plan-mode 的定位是模型协作软引导（Soft Guidance），物理文件写权限与命令限制由沙盒（Sandbox）和审批（Approval）子系统独立负责；若需杜绝任何物理写入，必须同时配置对应的只读沙盒与审批策略。"
+               data-explanation-wrong="牢记文档开篇强调的正交原则：plan-mode 只负责提示词软引导与审阅流转，绝不替沙盒和审批层做硬拦截；物理层面的严格禁止写入必须由沙盒策略与审批策略配置保障。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 软引导与硬边界的职责划分</span>
+              <p>某金融团队准备基于 DSH 组装一套面向生产排障的预设，安全合规部门要求：「处于审图规划阶段时，即使模型出现严重幻觉发出了写文件调用，底层操作系统也必须 100% 物理拦截。」</p>
+            </div>
+            <h3 class="quiz-question">仅挂载 <code>dsh-plan-mode</code> 插件够满足这条物理级合规红线吗？为什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不够；plan-mode 提供的是提示词软引导，物理级读写封锁需要同步配置独立的沙盒（Sandbox）与审批（Approval）策略</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完全足够；plan-mode 会在 Linux 内核层自动挂载只读文件系统命名空间</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>完全足够；开启 plan-mode 后底座会卸载除 exit_plan_mode 以外的所有工具</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p066')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p066')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

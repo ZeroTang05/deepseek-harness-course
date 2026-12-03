@@ -1,0 +1,329 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：侦察蜂采蜜归巢的摇摆舞通报与蜂王撤退集结令</h2>
+        <p>
+          观察一座高效运转的蜂巢：蜂王派出三只侦察蜂分头去东、南、西三片山谷寻找花源后，蜂王绝不会每隔两秒钟飞出巢门挨个喊「找到了没」。它在巢内从容处理其他事务或安静休眠；哪只侦察蜂先探明花丛归来，就会主动飞回巢脾跳起摇摆舞唤醒同伴；倘若暴风雨突袭、蜂王决定全巢撤离，一声集结令就能让在外的侦察蜂立刻收拢止损。
+        </p>
+        <p>
+          DeepSeek Harness 的父子智能体协同完全遵循这套异步蜂群法则。委派工具 <code>tool-subagent</code> 派出子任务后毫秒级返回子智能体路径名，搭配控制套件 <code>tool-subagent-control</code> 提供的四大协作工具，构成非阻塞异步通信、按需冷恢复与级联止损闭环。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>异步发车即返（Non-blocking Delegation）</strong>
+              <p>调用 <code>subagent</code> 在收件箱接单瞬间立即返回 <code>started subagent agent-1</code>；父智能体可继续做手头工作，或在只剩等待时直接结束当前轮次，零轮询空转消耗。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>双态收件箱投递与冷恢复（Steer &amp; Cold Resume）</strong>
+              <p>通过 <code>send_message</code> 发信时：运行中的目标在下一步（<span class="term" data-definition="Steer（运行中转向注入）：向正在执行轮次的智能体 nextStep 收件箱插入消息，使其在当前工具步骤结束后立即读到最新指示调整方向。">Steer</span>）立即收到；已收工闲置的目标则由管理器从磁盘会话账本自动执行 <span class="term" data-definition="Cold Resume（按需冷恢复）：当消息发往已释放内存的本地子智能体时，管理器自动按原持久化 Session 重建 Agent 实例并开启新轮次。">Cold Resume（按需冷恢复）</span> 唤醒接单。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>区分「亲口来信」与「系统结算单」</strong>
+              <p>子智能体主动发信记为 <code>agent-message</code>（转发态 <code>relay</code>），运行底座汇报子任务收工记为 <span class="term" data-definition="subagent-settled（子智能体结算通知源）：运行底座生成的完工状态账单，在消息来源上严格区别于子智能体自己撰写的消息，防止把系统状态误算作子智能体发言。">subagent-settled（系统通知态 notice）</span>；若子智能体收工前刚给父节点发过信，结算单自动省略末尾重复正文。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>血统鉴权打断与根会话级联回收（Lineage Interrupt &amp; Drain）</strong>
+              <p><code>interrupt_agent</code> 严格核验调用者必须位于目标的真实创建祖先链（<span class="term" data-definition="Ancestor Authority（祖先控制权）：仅允许用户本人或目标子智能体创建血统链上的在线祖先节点发起打断，平级兄弟节点无权互相打断。">Ancestor Authority</span>）上；而当顶层根会话关闭时，<code>drainDescendants</code> 一次性级联回收整棵树所有在途活动。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：潜入蜂巢内部，旁听父智能体、子智能体与管家的对话</h2>
+        <p>
+          当主智能体 <code>lead</code> 派出侦察员 <code>scout</code> 调查数据库慢查询，中途发现新线索临时改口，最后汇总完工——它们三个角色在收件箱与会话账本之间如何精确配合？点击下方剧场的「下一条对话」逐步观摩：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p061">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="lead" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">王</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">lead（主智能体 · 根会话）</span>
+                <p>我调用 <code>subagent({ name: "scout", prompt: "排查订单表慢查询索引" })</code>！拿到回执后我手里没别的活了，直接结束本轮思考去休息，绝不写死循环干等。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="mgr" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">管</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">SubagentManager（子智能体生命周期管家）</span>
+                <p>已在后台拉起本地子智能体 <code>scout</code>！用户刚刚给沉睡的 <code>lead</code> 补充了一条线索，<code>lead</code> 醒来调用了 <code>send_message({ agent: "scout", message: "重点看 created_at 联合索引" })</code>——我查到 <code>scout</code> 正在跑第 2 步，立刻塞进它的 <code>inbox.nextStep</code> 实现运行中转向！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="scout" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">侦</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">scout（侦察子智能体）</span>
+                <p>刚跑完上一条 SQL 检查，下一步开头就读到了 <code>lead</code> 的补充信件（<code>source.kind = "agent-message"</code>）！果然是联合索引最左前缀缺失，我现在调用 <code>send_message</code> 向 <code>lead</code> 提交完整诊断报告，然后结束轮次。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="mgr" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">管</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">SubagentManager（子智能体生命周期管家）</span>
+                <p>检测到 <code>scout</code> 已自然收工且收件箱清空：我先释放它的内存句柄与并发槽位，再看一眼它的 <code>omitClosingText</code> 标记为 <code>true</code>（因为它刚亲自给 <code>lead</code> 发过汇报信），所以我只向 <code>lead</code> 补发一条精简的 <code>subagent-settled</code> 完工回执，唤醒 <code>lead</code> 给用户作最终总结！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p061-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          那如果用户在界面上直接关闭或归档了顶层主会话，后台还在狂奔的 3 个子智能体和 1 个刚启动到一半的孙智能体会变成孤儿进程吗？点击「下一步」看级联回收闸门如何动作：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p061-close","label":"1. 宿主准备释放顶层根智能体 lead，首先触发 SubagentManager.drainDescendants([lead])"},
+          {"highlight":"flow-p061-gate","label":"2. 管家立即将 lead 加入 closingRoots 关门集合，此后树内任何节点企图再派生新子任务一律当场拒绝","packet":true,"from":"p061-close","to":"p061-gate"},
+          {"highlight":"flow-p061-abort","label":"3. 遍历所有归属该根且尚在孵化半途的 materializations，逐一触发 controller.abort() 掐断半成品","packet":true,"from":"p061-gate","to":"p061-abort"},
+          {"highlight":"flow-p061-dispose","label":"4. 对树下全部已驻留激活项执行 disposeRoots，并发等待所有子进程与本地句柄彻底归零后才放行根释放！","packet":true,"from":"p061-abort","to":"p061-dispose"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p061-close">
+              <div class="flow-actor-icon">🛑</div>
+              <span>根会话关闭请求<br>(Root Teardown)</span>
+            </div>
+            <div class="flow-actor" id="flow-p061-gate">
+              <div class="flow-actor-icon">🚧</div>
+              <span>封锁准入闸门<br>(closingRoots)</span>
+            </div>
+            <div class="flow-actor" id="flow-p061-abort">
+              <div class="flow-actor-icon">✂️</div>
+              <span>中止在途孵化<br>(Abort Pending)</span>
+            </div>
+            <div class="flow-actor" id="flow-p061-dispose">
+              <div class="flow-actor-icon">🧹</div>
+              <span>全树静默回收<br>(disposeRoots)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察根会话退出时的零孤儿级联清理流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：防自旋的收件箱等待器与级联清场方法</h2>
+        <p>
+          当智能体在一段 PTC 代码模式脚本（<code>run_code</code>）里连续调用 <code>wait_agent</code> 等待子任务消息时，有一个极隐蔽的陷阱：收件箱里刚到达的消息要等整段代码工具执行完才会真正被主循环消费。如果不记录「哪条消息已经唤醒过一次等待」，脚本里的第二次 <code>wait_agent</code> 就会被同一条旧消息0毫秒假唤醒，陷入疯狂空转！打开 <code>packages/subagent/tool-subagent-control/src/wait-agent.ts</code>，看这 7 行代码如何用 <span class="term" data-definition="rootCallId（根工具调用 ID）：标识模型发起的最外层工具调用编号；在一段 PTC 脚本内多次调用子工具时，它们共享同一个 rootCallId。">rootCallId</span> 破解死循环：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subagent/tool-subagent-control/src/wait-agent.ts · L50–L56</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> <span class="code-function">onInput</span> = (): <span class="code-keyword">void</span> =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">const</span> pending = agent.<span class="code-property">inbox</span>.<span class="code-property">nextStep</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (pending.<span class="code-function">some</span>(message =&gt; seen?.<span class="code-function">has</span>(message.<span class="code-property">id</span>) !== <span class="code-keyword">true</span>)) {</span>
+<span class="code-line">        reported.<span class="code-function">set</span>(agent, { rootCallId, <span class="code-property">ids</span>: <span class="code-keyword">new</span> <span class="code-function">Set</span>(pending.<span class="code-function">map</span>(message =&gt; message.<span class="code-property">id</span>)) })</span>
+<span class="code-line">        <span class="code-function">finish</span>(() =&gt; { <span class="code-function">resolve</span>({ <span class="code-property">timedOut</span>: <span class="code-keyword">false</span> }) })</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义收件箱变动检查回调 <code>onInput</code>（只窥探不取走消息，消费权仍归主循环）。</p>
+              <p class="tl">读取当前智能体 <code>inbox.nextStep</code> 中排队等待下一步处理的所有消息。</p>
+              <p class="tl">核心防自旋判断：只有队列里存在至少一条「当前 <code>rootCallId</code> 尚未汇报过的全新消息 ID」时才算真正有新动静。</p>
+              <p class="tl">将当前待处理集合的所有消息 ID 记入 <code>reported</code> WeakMap，绑定在本次 <code>rootCallId</code> 名下。</p>
+              <p class="tl">调用统一清理包装器 <code>finish</code>（一次性摘除定时器、收件箱监听与取消信号监听），返回 <code>{ timedOut: false }</code> 通知调用方新消息已就位！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/subagent/subagent/src/manager.ts</code>，逐行精读刚才在动画中看到的整树级联回收核心方法 <code>drainDescendants</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/subagent/subagent/src/manager.ts · L311–L320</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span> <span class="code-function">drainDescendants</span>(<span class="code-property">parents</span>: <span class="code-keyword">readonly</span> Agent[]): Promise&lt;<span class="code-keyword">void</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> roots = <span class="code-keyword">new</span> <span class="code-function">Set</span>(parents.<span class="code-function">filter</span>(root =&gt; <span class="code-keyword">this</span>.<span class="code-property">ctx</span>.<span class="code-property">agents</span>.<span class="code-function">get</span>(root.<span class="code-property">id</span>) === root &amp;&amp; <span class="code-keyword">this</span>.<span class="code-function">rootOf</span>(root) === root))</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> root <span class="code-keyword">of</span> roots) <span class="code-keyword">this</span>.<span class="code-property">closingRoots</span>.<span class="code-function">add</span>(root)</span>
+<span class="code-line">    <span class="code-keyword">const</span> pending = [...<span class="code-keyword">this</span>.<span class="code-property">materializations</span>].<span class="code-function">filter</span>(item =&gt; roots.<span class="code-function">has</span>(item.<span class="code-property">root</span>))</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> item <span class="code-keyword">of</span> pending) item.<span class="code-property">controller</span>.<span class="code-function">abort</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> targets = [...<span class="code-keyword">this</span>.<span class="code-property">resident</span>.<span class="code-function">values</span>()].<span class="code-function">filter</span>(item =&gt; roots.<span class="code-function">has</span>(item.<span class="code-property">root</span>))</span>
+<span class="code-line">    <span class="code-keyword">const</span> disposal = <span class="code-keyword">this</span>.<span class="code-function">disposeRoots</span>(targets, <span class="code-string">'scoped activation(s)'</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> [disposed] = <span class="code-keyword">await</span> Promise.<span class="code-function">allSettled</span>([disposal, ...pending.<span class="code-function">map</span>(item =&gt; item.<span class="code-property">settled</span>)])</span>
+<span class="code-line">    <span class="code-keyword">if</span> (disposed.<span class="code-property">status</span> === <span class="code-string">'rejected'</span>) <span class="code-keyword">throw</span> disposed.<span class="code-property">reason</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收待排空的智能体数组，只有真正的树根节点（<code>this.rootOf(root) === root</code>）才有权触发整棵树关闭。</p>
+              <p class="tl">同时用对象引用相等校验 <code>ctx.agents.get(root.id) === root</code>，防止过期句柄误杀同 ID 的新实例。</p>
+              <p class="tl">第一步先落闸：把这些根节点记入 <code>closingRoots</code>，彻底封死任何子孙在此期间偷偷派发新任务的窗口。</p>
+              <p class="tl">找出所有归属这些根节点、刚刚通过准入但还没完成孵化的在途项 <code>materializations</code>。</p>
+              <p class="tl">逐一调用 <code>controller.abort()</code> 令在途孵化立刻停止并执行回滚清理。</p>
+              <p class="tl">筛出驻留表 <code>resident</code> 中所有挂在这些根节点名下的已上线子孙激活项（不论层级有多深）。</p>
+              <p class="tl">调用 <code>disposeRoots</code> 统一销毁全部驻留项，并用 <code>Promise.allSettled</code> 等到驻留销毁与半成品回滚双双尘埃落定。</p>
+              <p class="tl">若销毁过程出现异常，在等待全部在途任务收尾后再如实向外抛出错误，确保绝不留下半截悬空进程。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：单点打断与整树排空的精妙分野</h2>
+        <p>
+          初学者设计多智能体系统时最容易踩两个极端坑：要么父节点取消时忘了管子节点，导致后台僵尸模型调用偷偷烧光账户余额；要么打断一个子节点时不分青红皂白删光它的收件箱与历史，导致前功尽弃。DeepSeek Harness 在源码里给出了教科书级的精细切分：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏸️</div>
+            <h4 class="pattern-title">单点温柔打断（interrupt_agent）</h4>
+            <p class="pattern-desc">针对本地子智能体调用 <code>cancel({ kind: 'parent' }, { keepInbox: true })</code>：只叫停当前跑偏的这一轮，完好保留收件箱与历史账本，随后随时可发 <code>send_message</code> 指引它换个方向继续干！</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🧹</div>
+            <h4 class="pattern-title">根级彻底清场（drainDescendants）</h4>
+            <p class="pattern-desc">当顶层根智能体本身结束使命或被销毁时，封死准入闸门并将树上所有在途孵化与驻留节点全部等待至静默态（Quiescence），确保宿主机资源滴水不漏归零。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐞 揪出隐患挑战：找出下面这段自定义等待逻辑中的并发漏消息 Bug</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">对比我们在第三节读到的 <code>wait-agent.ts</code> 真实写法，点击下面代码中存在竞态丢消息风险的那一行：</p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="创建 Promise 本身没有问题，继续往下看检查顺序与事件订阅的先后关系！">
+              <span class="line-num">1</span>
+              <code>return new Promise((resolve) =&gt; {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="如果收件箱此刻已有消息立即返回是对的，问题出在没消息往后走的那一瞬间！">
+              <span class="line-num">2</span>
+              <code>  if (agent.inbox.nextStep.length &gt; 0) return resolve({ timedOut: false })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="异步校验本身很常见，想想 await 挂起期间如果子智能体刚好投递了消息会发生什么？">
+              <span class="line-num">3</span>
+              <code>  await someAsyncAuditCheck()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="太敏锐了！在第 2 行检查为空之后、第 4 行才挂载监听之前隔着第 3 行的异步挂起窗口，期间到达的子智能体汇报通知会直接擦肩而过导致永远超时！真实源码 wait-agent.ts 第 74 行专门强调：Subscribe before reading pending input so an arrival cannot fall between them（先订阅事件，再同步检查已有队列）。">
+              <span class="line-num">4</span>
+              <code>  ctx.on('agent/inbox/inserted', () =&gt; resolve({ timedOut: false }))</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭包结尾括号本身没有问题，看看第 4 行事件监听挂载的时机！">
+              <span class="line-num">5</span>
+              <code>})</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p061">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="send_message 支持树内任意可达的根与可持续成员跨分支互发消息，以便同伴之间直接共享线索；而 interrupt_agent 强制执行严格的 Ancestor Authority（祖先血统鉴权），只有目标节点的创建祖先或用户本人有权打断它，平级兄弟节点调用会触发 UNAUTHORIZED。"
+               data-explanation-wrong="回看 SubagentManager.interrupt 源码第 238 行：!activation.ancestors.includes(authority.agent.id) 会直接抛出 UNAUTHORIZED。平级子智能体之间可以互发 send_message 协作，但无权互相打断。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 通信与打断权限边界</span>
+              <p>主智能体 <code>lead</code> 同时派出了两个平级的本地子智能体 <code>frontend</code> 和 <code>backend</code>。<code>backend</code> 在分析接口时发现一个重要变更，它先给 <code>frontend</code> 发了一条消息，接着还想顺手调用 <code>interrupt_agent({ agent: "frontend" })</code> 把对方停下来。</p>
+            </div>
+            <h3 class="quiz-question">这两次工具调用在底座中分别会得到什么结果？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两次调用全部成功，同一棵树下任何节点都可以随意停掉其他节点</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两次调用全部报错拒绝，平级节点之间连消息都不能发</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span><code>send_message</code> 跨分支投递成功；<code>interrupt_agent</code> 因 <code>backend</code> 不在 <code>frontend</code> 的创建祖先链上而被 <code>UNAUTHORIZED</code> 拦截</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="当主智能体只剩等待子智能体结果时，最佳实践是直接结束当前轮次（空闲休眠零 Token 消耗），等子智能体完成时运行底座会自动投递 subagent-settled 通知开启新轮次；当本地可持续子智能体收工变为 inactive 后，调用 send_message 会触发按需冷恢复（Cold Resume）无缝续聊。"
+               data-explanation-wrong="回想 tool-subagent 的系统提示词指导：When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn。同时本地子智能体收工离线后可通过 send_message 自动冷恢复。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 异步等待与冷恢复机制</span>
+              <p>主智能体派出了 2 个耗时较长的本地 <code>spawn</code> 子智能体去分析大型日志，此时主智能体自己手头没有其他独立工作可做。两分钟后子智能体陆续完工并释放了内存驻留（状态变为 <code>inactive</code>），主智能体审阅报告后想让其中一位继续深挖某个异常堆栈。</p>
+            </div>
+            <h3 class="quiz-question">在这个全流程中，最高效且符合 DSH 机制的做法是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>主智能体必须连续调用 bash 执行 <code>sleep 5</code> 循环轮询，且子智能体变为 <code>inactive</code> 后就彻底报废只能重新创建</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>派出后主智能体直接结束当前轮次等待完工通知自动唤醒；后续直接对那个 <code>inactive</code> 子智能体调用 <code>send_message</code> 即可自动冷恢复其持久化会话继续深挖</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>必须让用户在浏览器上不断手动刷新页面才能触发子智能体回传结果</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p061')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p061')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

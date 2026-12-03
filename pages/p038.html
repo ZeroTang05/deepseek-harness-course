@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 038 讲：海量会话检索 session-query：逻辑语料库、谱系树与 SQLite 全文索引 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p038" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 038 讲 · 海量会话检索 session-query：逻辑语料库、谱系树与 SQLite 全文索引</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 6 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/session-query/session-query/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/session-query/session-query-sqlite/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/session-query.md</span>
+        </div>
+        <span class="module-number">038</span>
+        <h1 class="module-title">海量会话检索 session-query：逻辑语料库、谱系树与 SQLite 全文索引</h1>
+        <p class="module-subtitle">如何在成千上万条历史会话中毫秒级定位关键词并还原分叉族谱？精读 SQLite FTS 索引器实现</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>大型国家图书馆的电子检索目录卡与家谱族系图</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：国家图书馆的电子检索目录卡与分叉家谱图</h2>
+        <p>
+          想象一座藏书万卷的国家图书馆：绝大部分古籍静静躺在地下书库（磁盘归档文件 <code>persisted</code>），同时阅览室桌面上还有十几本正在续写的活页手稿（内存活跃会话 <code>live</code>），而且其中几本子手稿还是从某本母卷第 50 页分叉派生出来的子智能体任务。
+        </p>
+        <p>
+          当你输入一个报错关键词想在几毫秒内找出「半年前哪次会话修过这个 Bug」，并顺藤摸瓜看清它派生的所有子会话族谱时，<code>session-query</code> 与 <code>session-query-sqlite</code> 就化身整座图书馆的<strong>实时电子检索目录与家谱仪</strong>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📚</div>
+            <h4 class="pattern-title">内存优先逻辑语料库</h4>
+            <p class="pattern-desc">合并内存活跃会话与磁盘持久化会话构成统一的<span class="term" data-definition="内存优先逻辑语料库（Live-Preferred Logical Corpus）：将正在运行的内存会话与磁盘归档会话去重合并的查询视图；同一会话 ID 同时存在时始终以内存最新状态为准。">内存优先逻辑语料库</span>，刚敲完还没刷盘的最新一轮对话也能立即被搜到。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🌳</div>
+            <h4 class="pattern-title">防环容缺谱系追踪</h4>
+            <p class="pattern-desc">顺着 <code>parentSession</code> 向上追溯祖先、向下递归子孙还原完整<span class="term" data-definition="会话谱系追踪（Session Lineage Trace）：还原一条会话从根祖先到各级分叉/子智能体后代的完整树状关系的机制，内置环路拦截与缺失父节点标记。">会话谱系</span>，连内部事件被哪条压缩摘要替代都能一键溯源。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚡</div>
+            <h4 class="pattern-title">可丢弃双表 SQLite FTS5</h4>
+            <p class="pattern-desc">基于 Node.js 内置 SQLite 的 <span class="term" data-definition="SQLite FTS5（Full-Text Search 5）：SQLite 内置的高性能倒排全文检索引擎，支持 Unicode 分词、相关性排序与命中片段高亮提取。">FTS5 全文索引</span>，磁盘持久表配连接级内存临时表，损坏或升级 Schema 时可随时原地秒级重建。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔍</div>
+          <div class="callout-content">
+            <strong class="callout-title">只索引高信噪比语义正文，拒绝垃圾碎片干扰</strong>
+            <p>语义提取器（<code>extraction.ts</code>）只抽取正式对话消息、工具调用及结果、待办事项与错误摘要进入全文索引；模型冗长的内部推理草稿（<code>reasoning</code>）与底层流式增量碎片一律排除在外，确保搜出来的每一条命中都是干货。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次跨万条会话的全文检索是如何毫秒级落地的？</h2>
+        <p>
+          点击下方架构图中的各个核心部件，探索 <code>session-query</code>（语义与规则定义层）与 <code>session-query-sqlite</code>（物理倒排索引层）是如何协同工作的：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">双源实时语料与表面打标层（Corpus &amp; Surface Classification）</div>
+            <div class="arch-component active" data-desc="表面状态三分类（current / shadowed / log-only）：复用核心 foldSurface() 算法，精确标出每条事件是「当前模型可见上下文」「已被压缩摘要覆盖的历史原文」还是「仅留审计的底层记录」。">
+              <span class="arch-icon">🏷️</span>
+              <strong>事件表面三分类器</strong>
+            </div>
+            <div class="arch-component" data-desc="双层 FTS5 虚拟表（persisted_docs + temp.live_docs）：磁盘会话增量同步进持久化表 persisted_docs，正在活跃运行的会话写入内存临时表 temp.live_docs，查询时自动让 live 覆盖同 ID 的磁盘旧版本！">
+              <span class="arch-icon">🗄️</span>
+              <strong>持久表 + 临时活跃表</strong>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">安全护栏与查询执行层（Safety Guards &amp; Query Planner）</div>
+            <div class="arch-component" data-desc="PRAGMA application_id (0x44534851 = 'DSHQ')：打开数据库前先验明正身！若误指到其他业务的 SQLite 文件立即报错拒绝打开，绝不误删用户其他数据库；确认为自家派生索引且版本升级时才自动重置重建。">
+              <span class="arch-icon">🛡️</span>
+              <strong>application_id 防误伤锁</strong>
+            </div>
+            <div class="arch-component" data-desc="quoteFtsData 字面量短语转义：用户搜 C++ 报错如 'foo OR bar*' 时，若直接塞进 FTS5 MATCH 会因语法解析报错或注入算子；quoteFtsData 将所有输入包裹为纯数据短语，确保任意代码符号都能安全检索。">
+              <span class="arch-icon">🔐</span>
+              <strong>quoteFtsData 语法脱敏</strong>
+            </div>
+            <div class="arch-component" data-desc="traceSession &amp; traceEvent 双向溯源：不仅能查父子会话族谱树（遇到祖先被删时诚实标记 complete: false 与 unresolvedParentId），还能查单条被压缩遮蔽的事件究竟被哪条新摘要替代（replacementChain）。">
+              <span class="arch-icon">🧬</span>
+              <strong>会话与事件双向族谱</strong>
+            </div>
+          </div>
+
+          <div class="arch-description">表面状态三分类（current / shadowed / log-only）：复用核心 foldSurface() 算法，精确标出每条事件是「当前模型可见上下文」「已被压缩摘要覆盖的历史原文」还是「仅留审计的底层记录」。</div>
+        </div>
+
+        <p>
+          一条搜索词从用户输入到返回高亮摘要分页，依次走过四道严密工序：
+        </p>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>清洗保留字符并用 <code>quoteFtsData</code> 封装成纯字面量短语</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>校验过滤条件数量不超过 SQLite 参数与外层谓词预算上限</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>联合扫描 <code>persisted_docs</code> 与 <code>temp.live_docs</code> 按相关性排序</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>用无冲突私有字符标出高亮片段，并签发绑定请求参数的分页游标</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读防环谱系树算法与 FTS5 虚拟表定义</h2>
+        <p>
+          先打开 <code>packages/session-query/session-query/src/tracing.ts</code>，阅读 <code>traceSession</code> 向上回溯祖先链的核心循环——看它如何同时防御「恶意环路死循环」与「祖先文件已被用户手动删除」两种现实异常：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session-query/session-query/src/tracing.ts · L135–L151</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">let</span> parentId = target.<span class="code-property">header</span>.<span class="code-property">parentSession</span></span>
+<span class="code-line">  <span class="code-keyword">while</span> (parentId !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (ancestrySeen.<span class="code-function">has</span>(parentId)) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">SessionQueryError</span>(</span>
+<span class="code-line">        <span class="code-string">`session lineage contains a cycle at "${parentId}"`</span>,</span>
+<span class="code-line">        <span class="code-string">'SESSION_QUERY_INVALID_LINEAGE'</span>,</span>
+<span class="code-line">      )</span>
+<span class="code-line">    }</span>
+<span class="code-line">    ancestrySeen.<span class="code-function">add</span>(parentId)</span>
+<span class="code-line">    <span class="code-keyword">const</span> parent = byId.<span class="code-function">get</span>(parentId)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (parent === <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">      unresolvedParentId = parentId</span>
+<span class="code-line">      <span class="code-keyword">break</span></span>
+<span class="code-line">    }</span>
+<span class="code-line">    ancestors.<span class="code-function">push</span>(parent)</span>
+<span class="code-line">    parentId = parent.<span class="code-property">header</span>.<span class="code-property">parentSession</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">从目标会话头部的 <code>parentSession</code> 出发，沿着父亲指针一路向上攀爬。</p>
+              <p class="tl">环路熔断：每走一步先查集合 <code>ancestrySeen</code>；一旦发现祖先链绕回了自己或已见节点，当场抛出带明确错误码 <code>SESSION_QUERY_INVALID_LINEAGE</code> 的异常，绝不卡死主进程。</p>
+              <p class="tl">容缺优雅降级：如果在当前语料库里找不到 <code>parentId</code>（例如用户清理磁盘删掉了更早的父会话），记录下缺失的 <code>unresolvedParentId</code> 后跳出循环。</p>
+              <p class="tl">函数末尾会据此返回 <code>{ complete: false, unresolvedParentId }</code>，诚实告知调用方「已找到已知祖先与全部子孙，但族谱顶端在某处断代」，绝不伪造假根节点。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/session-query/session-query-sqlite/src/schema.ts</code>，查看支撑海量历史全文秒级检索的 SQLite FTS5 虚拟表结构定义：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session-query/session-query-sqlite/src/schema.ts · L126–L138</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  db.<span class="code-function">exec</span>(<span class="code-string">`</span></span>
+<span class="code-line"><span class="code-string">    CREATE VIRTUAL TABLE IF NOT EXISTS persisted_docs USING fts5(</span></span>
+<span class="code-line"><span class="code-string">      text,</span></span>
+<span class="code-line"><span class="code-string">      session_id UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      seq UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      type UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      time UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      surface UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      codepoint_length UNINDEXED,</span></span>
+<span class="code-line"><span class="code-string">      tokenize = 'unicode61'</span></span>
+<span class="code-line"><span class="code-string">    )</span></span>
+<span class="code-line"><span class="code-string">  `</span>)</span>
+<span class="code-line">  db.<span class="code-function">exec</span>(<span class="code-string">`PRAGMA user_version = ${SESSION_QUERY_SQLITE_SCHEMA_VERSION}`</span>)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">使用内置 <code>fts5</code> 引擎创建虚拟表 <code>persisted_docs</code>，仅对第一列语义正文 <code>text</code> 建立倒排分词索引。</p>
+              <p class="tl">关键空间与速度优化：将其余 6 个元数据列（会话 ID、序号、事件类型、时间、表面状态、码点长度）全部标为 <span class="term" data-definition="UNINDEXED（免建倒排索引列）：FTS5 虚拟表中随文档一并存储供 WHERE 过滤和 SELECT 返回、但不参与全文分词建索引的字段修饰符，大幅缩减索引体积并防止 ID 混入正文命中。">UNINDEXED</span>——既能在命中时直接随行读出元数据免去二次连表，又避免把 UUID 字符串切碎塞进倒排词典浪费空间！</p>
+              <p class="tl">指定 <code>tokenize = 'unicode61'</code> 启用标准多语言 Unicode 分词器，妥善处理大小写折叠与标点边界。</p>
+              <p class="tl">最后写入单调递增的 <code>PRAGMA user_version</code>（当前为 8）；下次启动若发现版本号变了，因为它是纯派生索引，直接删表重建即可，无需背负复杂的 SQL 迁移包袱！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、第 6 章收官升华与实战检验：区分「唯一事实账本」与「可丢弃派生读模型」</h2>
+        <p>
+          回顾整个第 6 章，你会看到 DeepSeek Harness 在数据架构上划出了一条极其清晰的楚河汉界：<code>JSONL.zstd</code> 会话文件是<strong>神圣不可覆写的唯一事实来源（Source of Truth）</strong>，必须用相邻代迁移链小心翼翼守护每一代原件；而 <code>session-projection</code> 缓存与 <code>session-query-sqlite</code> 索引则是<strong>随时可重建的派生读模型（Disposable Read Models）</strong>。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔐</div>
+            <div>
+              <strong>外部输入一律视为纯数据（Query as Inert Data）</strong>
+              <p>程序员搜历史记录时最爱搜 <code>AND</code>、<code>NEAR(a, b)</code>、双引号或括号等代码片段。<code>quoteFtsData</code> 把一切搜索词转义包裹为字面量短语，再用 Unicode 非字符（<code>\uFDD0</code> / <code>\uFDD1</code>）做无冲突高亮定界，彻底消灭 FTS 语法报错与高亮标签注入。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🪪</div>
+            <div>
+              <strong>删库重置前必验身份证（application_id 0x44534851）</strong>
+              <p>既然派生索引支持版本不匹配时自动清空重建，万一配置配错了路径指向用户的业务 SQLite 库怎么办？<code>openSearchDatabase</code> 先查 <code>PRAGMA application_id</code>（十六进制恰好拼出 ASCII <code>DSHQ</code>）并核对表名白名单，来路不明的数据库一律报错退出，滴水不漏。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🎓</div>
+          <div class="callout-content">
+            <strong class="callout-title">第 6 章全景融会贯通</strong>
+            <p>从统一方言 <code>llm/llm</code>、抹平差异的双适配器、干净分离定稿与废稿的内嵌流结算，到永不覆写的 <code>JSONL.zstd</code> 代际链、同步折叠的 <code>session-projection</code> 与秒级检索的 <code>session-query</code>——整套大模型输入输出与记忆底座已完整呈现在你眼前！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p038">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="JSONL 会话文件是不可丢失的唯一事实来源，必须保留原件走相邻代迁移；而 SQLite 全文索引库只是从会话文件派生出来的加速读模型，先通过 application_id (0x44534851) 确认是自家索引库后，遇到 Schema 版本升级直接清空旧表重新索引即可，省心且绝对准确。"
+               data-explanation-wrong="对比 p036 与 p038：JSONL 日志是唯一原始事实，删了数据就没了；而 session-query-sqlite 是纯派生全文索引，只要验证 PRAGMA application_id 确认未误指外部数据库，Schema 升级时直接原地重置重建就是最干净的做法。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 事实账本与派生索引的升级策略抉择</span>
+              <p>新同事对比第 36 讲与第 38 讲源码时提出了疑问：为什么 <code>session-persistence-jsonl</code> 升级格式版本时要大费周章写 <code>v0→v1→v2→v3→v4</code> 迁移链并保留所有旧文件，而 <code>session-query-sqlite</code> 发现 <code>SCHEMA_VERSION</code> 不一致时却直接 <code>DROP TABLE</code> 原地重置？</p>
+            </div>
+            <h3 class="quiz-question">最抓本质的架构解释是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>JSONL 账本是唯一事实来源，一旦丢失无法复原；而 SQLite FTS 库是可完全从账本派生的只读加速索引，验明 application_id 身份后原地重建最简洁可靠</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 SQLite 语法不支持 ALTER TABLE 语句</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为历史搜索记录不重要，重置后再也搜不到旧会话也无所谓</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="上下文压缩（Compaction）用摘要替换早期对话后，被替换的原始事件在事件日志中依然完整保留并被标记为 surface: 'shadowed'；通过全文检索或 filterEvents 限制或放开 surface 条件，既能搜到被折叠前的原始报错细节，又能通过 traceEvent 查清它被哪条新摘要接替。"
+               data-explanation-wrong="回顾 SessionEventSurface 的三种状态（current / shadowed / log-only）：被上下文压缩替换掉的早期消息并未从原始日志删除，它们带有 shadowed 标记继续留在索引中，随时支持精确检索与 replacementChain 溯源。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 搜索被上下文压缩折叠掉的早期报错</span>
+              <p>在一个长达 300 轮的重度重构会话中，第 12 轮出现过一串特殊的数据库死锁报错码 <code>DEADLOCK_ERR_77</code>，后来在第 80 轮触发了上下文压缩（Compaction），第 1～60 轮被压缩成了一段简短的高层摘要。</p>
+            </div>
+            <h3 class="quiz-question">此时用户通过 <code>session-query</code> 全文搜索 <code>"DEADLOCK_ERR_77"</code>，系统会给出什么结果？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>搜不到任何结果，因为第 12 轮事件在触发压缩时已经被从日志中物理抹除了</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>依然能毫秒级精准命中第 12 轮事件，其记录携带 surface: 'shadowed' 状态，且可通过 traceEvent 查出接替它的压缩摘要序号</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>搜索器会报错崩溃，因为一条会话里不允许同时存在原文和摘要</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p038')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p038')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 038 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p037.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 037 讲</span>
+        <span class="tb-pager-title">状态投影接缝 session-projection：从事件流增量折叠业务视图</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p039.html">
+        <span class="tb-pager-dir">下一讲 · 第 039 讲 →</span>
+        <span class="tb-pager-title">子进程树管家 subprocess：为什么只杀父进程会留下僵尸孤儿？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 6 章 · 第 038 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 080 讲：高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p080" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 080 讲 · 高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 13 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/shared-texture/shared-texture/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/shared-texture.md</span>
+        </div>
+        <span class="module-number">080</span>
+        <h1 class="module-title">高性能画面桥 shared-texture：宿主与客户端如何零拷贝共享渲染帧？</h1>
+        <p class="module-subtitle">当文档预览或远程画面需要高帧率呈现时，抽象共享纹理服务与客户端桥接插件如何协同工作</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>演播厅隔壁导播间通过双层隔音观察窗直接看到现场画面</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：演播厅隔壁导播间透过观察窗直接看现场画面</h2>
+        <p>
+          当智能体控制本地电脑屏幕、渲染高帧率实时预览或回传高清画面时，如果按普通 RPC 思路传图，相当于让摄影师每秒拍 60 张高清照片、洗印装盒、跑过走廊塞进导播间，导播再拆盒贴上监控墙。把画面像素从显卡读回内存、转成字节流跨 JavaScript 传输、再重新拷回浏览器显卡，不出三秒就会卡得风扇狂转。
+        </p>
+        <p>
+          <code>@deepseek-ai/dsh-shared-texture</code> 给出的高性能解法，就像<strong>在演播厅（Host 宿主进程）和隔壁导播间（Client 渲染页面）之间直接开了一扇双层隔音观察窗</strong>。
+        </p>
+        <p>
+          像素数据全程稳稳留在 <span class="term" data-definition="GPU（Graphics Processing Unit，图形处理器/显卡）拥有专用的高速显存，擅长并行合成与渲染高分辨率图像。">GPU（显卡显存）</span>里，JavaScript 连一个像素字节都不搬运，这种跨进程直接共享底层显存块的技术就是<span class="term" data-definition="零拷贝（Zero-Copy）指跨进程或跨层传输数据时省去 CPU 内存来回复制像素字节的开销，双方通过操作系统内核句柄直接指向同一块物理显存。">零拷贝（Zero-Copy）</span>纹理桥接。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🎬</div>
+            <h4 class="pattern-title">演播厅独占机位（<code>SharedTextureClaim</code>）</h4>
+            <p class="pattern-desc">宿主进程同一时刻只允许一个生产者申领独占使用权，拿到原生提交槽 <code>nativeSink</code> 后通过 macOS <span class="term" data-definition="IOSurface 是 macOS 内核提供的跨进程 GPU 显存共享机制，不同进程凭句柄即可直接读写同一块显卡纹理。">IOSurface</span> 或 Windows NT 句柄投递画面。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪟</div>
+            <h4 class="pattern-title">导播间只读观察窗（<code>onFrame</code>）</h4>
+            <p class="pattern-desc">客户端文档只负责接收呈现好的 <span class="term" data-definition="VideoFrame 是浏览器 WebCodecs 标准原生支持的视频帧对象，可直接画到 Canvas 或交给 WebGL/WebGPU 零拷贝渲染。"><code>VideoFrame</code>（原生视频帧）</span>与随帧元数据，无权反向修改尺寸或关闭纹理。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎫</div>
+            <h4 class="pattern-title">带锁归还借阅牌（<code>SharedTextureLease</code>）</h4>
+            <p class="pattern-desc">每一帧都是一张借阅租约：前端用完调用 <code>release()</code>，呈现宿主等 GPU 真正读完这帧像素后，才通知演播厅安全覆写下一帧。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚡</div>
+          <div class="callout-content">
+            <strong class="callout-title">控制面走 JS，像素面走 C++ 与 GPU</strong>
+            <p>JavaScript 只负责传递轻如鸿毛的租约生命周期与 JSON 元数据；沉重的像素帧走底层原生 C++ 插件表（<code>dsh_shared_texture_sink_v2</code>），单连接最多容纳 128 个在途未结算帧，流畅支撑丝滑高刷画面。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪与三面隔离：一帧零拷贝画面的完整借还闭环</h2>
+        <p>
+          共享纹理最怕发生「画面撕裂」——导播间的显卡还没画完上半截，演播厅的摄影机已经把下一帧新像素写进了同一块显存！因此，每一帧从发出到回收都遵循严格的<strong>投递（Delivery）与结算（Settlement）</strong>双阶段握手。
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p080-claim","label":"1. 宿主业务插件调用 ctx.sharedTexture.claim() 拿下唯一独占权，在 Windows 下还可先查 adapterLuid 对齐同一块显卡"},
+          {"highlight":"flow-p080-sink","label":"2. 宿主获取 nativeSink 不透明句柄交给本地原生 C++ 插件，将写好画面的 GPU 纹理句柄跨进程发出","packet":true,"from":"p080-claim","to":"p080-sink"},
+          {"highlight":"flow-p080-preload","label":"3. Desktop 呈现宿主导入 GPU 纹理包装为 VideoFrame，通过 preload 注入的 dshDesktop.textures 送入渲染进程","packet":true,"from":"p080-sink","to":"p080-preload"},
+          {"highlight":"flow-p080-client","label":"4. 前端插件通过 ctx.sharedTexture.onFrame 收到 SharedTextureLease 租约，将 VideoFrame 渲染上屏后调用 lease.release()","packet":true,"from":"p080-preload","to":"p080-client"},
+          {"highlight":"flow-p080-claim","label":"5. 呈现宿主等待浏览器 GPU 真正完成读取同步后，向宿主结算 released 状态，该显存块重新允许安全写入！","packet":true,"from":"p080-client","to":"p080-claim"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p080-claim">
+              <div class="flow-actor-icon">🎬</div>
+              <span>宿主独占申领<br>(Host Claim)</span>
+            </div>
+            <div class="flow-actor" id="flow-p080-sink">
+              <div class="flow-actor-icon">🔌</div>
+              <span>原生纹理槽<br>(nativeSink)</span>
+            </div>
+            <div class="flow-actor" id="flow-p080-preload">
+              <div class="flow-actor-icon">🌉</div>
+              <span>桌面呈现桥<br>(dshDesktop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p080-client">
+              <div class="flow-actor-icon">🖼️</div>
+              <span>前端租约消费<br>(VideoFrame)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍零拷贝显存帧的投递与安全归还闭环</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          更精妙的是，在宿主端和客户端端，它们都在访问名叫 <code>ctx.sharedTexture</code> 的属性，但两边拿到的是完全不同的对象！点击下方分层标签，看同一个 npm 包如何拆成三个独立子路径互不污染：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p080-host', this)">1. 根入口（Host 抽象服务面）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p080-types', this)">2. /types（纯净中立类型面）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p080-client', this)">3. /client（Client 渲染桥面）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p080-host" style="display: block">
+              <strong>文件：<code>packages/shared-texture/shared-texture/src/index.ts</code></strong>
+              <p class="layer-description">面向 Node 宿主进程，声明 <code>Context.sharedTexture: SharedTexture</code>（提供 <code>claim()</code>、<code>capabilities()</code>、<code>nativeSink()</code>、<code>adapterLuid()</code>）。它自身的 <code>apply()</code> 是空函数——真正的底层传输由 Desktop Host 继承实现。</p>
+            </div>
+            <div class="layer" id="layer-p080-types" style="display: none">
+              <strong>文件：<code>packages/shared-texture/shared-texture/src/types.ts</code></strong>
+              <p class="layer-description">故意不写任何 <code>declare module '@deepseek-ai/cordis'</code>！专门放 <code>SharedTextureLease</code>、<code>SharedTextureClientExport</code> 等纯接口，供 Electron <span class="term" data-definition="Preload（预加载脚本）是 Electron 在网页加载前运行于受控隔离环境的桥接脚本，负责把安全的原生能力挂载到页面全局变量（如 window.dshDesktop）。">Preload（预加载脚本）</span>等中立模块安全引用，防止把宿主或客户端的 Context 声明串味带偏。</p>
+            </div>
+            <div class="layer" id="layer-p080-client" style="display: none">
+              <strong>文件：<code>packages/shared-texture/shared-texture/src/client/index.ts</code></strong>
+              <p class="layer-description">面向浏览器客户端，声明 <code>Context.sharedTexture: SharedTextureClientExport</code>（只暴露 <code>onFrame</code>）。它在桌面壳环境下提取 <code>globalThis.dshDesktop?.textures</code> 注入上下文；在普通纯网页浏览器里则静默跳过，消费方用 <code>ctx.get('sharedTexture')</code> 即可优雅判断。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读显存租约与客户端按需挂载</h2>
+        <p>
+          我们先翻开 <code>packages/shared-texture/shared-texture/src/types.ts</code>，精读前端每一帧收到的借阅牌 <code>SharedTextureLease</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shared-texture/shared-texture/src/types.ts · L7–L16</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Borrowed shared frame; the consumer releases it once it no longer uses `frame`. The presentation host returns the</span></span>
+<span class="code-line"><span class="code-comment"> * texture to its producer only after the GPU work that read `frame` has completed.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">SharedTextureLease</span> {</span>
+<span class="code-line">  <span class="code-property">frame</span>: VideoFrame</span>
+<span class="code-line">  <span class="code-comment">/** The presenting Host consumer's metadata, parsed from the JSON text it sent; null when it sent none. */</span></span>
+<span class="code-line">  <span class="code-property">metadata</span>: <span class="code-keyword">unknown</span></span>
+<span class="code-line">  <span class="code-function">release</span>(): <span class="code-keyword">void</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释一语道破防撕裂核心机制：前端调完 <code>release()</code> 后，呈现宿主还会<strong>等读取该帧的 GPU 渲染指令真正执行完毕</strong>，才把纹理归还给生产者！</p>
+              <p class="tl">声明共享纹理租约接口 <code>SharedTextureLease</code>。</p>
+              <p class="tl"><code>frame</code>：浏览器标准 <code>VideoFrame</code> 句柄，底层直接指向共享 GPU 显存，零字节像素拷贝。</p>
+              <p class="tl"><code>metadata</code>：宿主随这一帧附带的辅助业务信息（如光标坐标、视口缩放比例等 JSON 解析结果），保留为 <code>unknown</code> 督促消费方按需校验。</p>
+              <p class="tl"><code>release()</code>：显式归还方法——每次收到租约必须归还，否则在途未决帧攒满 128 帧就会阻塞后续投递！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/shared-texture/shared-texture/src/client/index.ts</code>，看客户端插件如何用极简的 9 行代码抹平「桌面客户端」与「普通浏览器」的环境差异：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shared-texture/shared-texture/src/client/index.ts · L22–L30</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Provide the bridge that Desktop's product preload exposes as `dshDesktop.textures`; other documents get no</span></span>
+<span class="code-line"><span class="code-comment"> * `ctx.sharedTexture`.</span></span>
+<span class="code-line"><span class="code-comment"> * @param ctx - Plugin-owned Client context; the provision ends with it.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(ctx: Context): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> textures = (globalThis <span class="code-keyword">as typeof</span> globalThis &amp; SharedTextureHostExport).<span class="code-property">dshDesktop</span>?.<span class="code-property">textures</span></span>
+<span class="code-line">  <span class="code-keyword">if</span> (textures !== <span class="code-keyword">undefined</span>) ctx.<span class="code-function">provide</span>(<span class="code-string">'sharedTexture'</span>, textures)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">注释讲明契约：只有桌面版预加载脚本注入了 <code>dshDesktop.textures</code> 的页面才会获得 <code>ctx.sharedTexture</code> 服务。</p>
+              <p class="tl">标准 Cordis 客户端插件入口函数 <code>apply(ctx)</code>。</p>
+              <p class="tl">全仓库唯一允许触碰宿主全局变量 <code>globalThis.dshDesktop</code> 的收敛点，业务 UI 组件严禁到处直接探测全局变量。</p>
+              <p class="tl">当桥接对象存在时，通过 <code>ctx.provide('sharedTexture', textures)</code> 将其正式纳入依赖注入体系，随插件作用域自动管理生命周期。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：把平台重型绑定隔离在已发布包之外</h2>
+        <p>
+          仔细品味 <code>docs/subsystems/shared-texture.md</code> 的分层智慧：公开发布的 <code>@deepseek-ai/dsh-shared-texture</code> 包里连一行 Electron 导入、一行 C++ 头文件都没有！所有 Electron 通道与操作系统原生句柄都收拢在私有的 <code>apps/desktop</code> 应用层里。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🪶</div>
+            <div>
+              <strong>缝隙包极度轻量（Zero Native Weight in Seam Package）</strong>
+              <p>业务包依赖 <code>dsh-shared-texture</code> 只引入纯粹的接口契约，在纯命令行或纯 Web 部署下零原生编译负担；一旦跑进 Desktop 宿主，底层零拷贝高速公路立刻自动接通。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">💥</div>
+            <div>
+              <strong>异常状态分明：<code>released</code> 与 <code>invalidated</code></strong>
+              <p>如果渲染进程崩溃、GPU 进程重启或租约提前释放，尚未归还的在途帧会被明确结算为 <code>invalidated</code>（已失效），提醒宿主生产者彻底丢弃旧显存纹理，严防向失联缓冲区盲写引发崩溃。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p080">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="每一帧 SharedTextureLease 都占用着宿主侧一块受保护的 GPU 纹理槽位（单连接上限 128 个未结算帧），且没有注册消费者时新到的帧会被当场拒绝；消费者画完每一帧后必须及时调用 lease.release() 触发 GPU 同步归还闭环。"
+               data-explanation-wrong="回看 SharedTextureLease 与 onFrame 的契约注释：每一个投递出来的 lease 都由消费者接管所有权，必须调用 release() 归还；漏调会导致在途未决帧迅速触顶（128 帧上限），彻底卡死后续帧投递并耗尽显存。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 渲染卡死故障排查</span>
+              <p>前端同事写了一个实时画面预览组件，通过 <code>ctx.sharedTexture.onFrame(lease =&gt; drawToCanvas(lease.frame))</code> 把视频帧画到了画布上。刚启动前两秒画面极度丝滑，可刚播满大约 128 帧（约 2 秒钟），画面就彻底冻住不动了！</p>
+            </div>
+            <h3 class="quiz-question">结合本讲源码契约，导致播满 128 帧后瞬间卡死的直接原因是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>浏览器的 <code>&lt;canvas&gt;</code> 标签天生最多只允许绘制 128 次</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>组件在把 <code>lease.frame</code> 提交绘制后漏掉了调用 <code>lease.release()</code>，导致全部 128 个在途纹理槽位占满无法回收复用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>没有把每一帧像素用 <code>JSON.stringify</code> 转成字符串备份到 LocalStorage</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="在多显卡（核显 + 独显）的 Windows 机器上，如果生产者把纹理建在了另一块显卡上，跨显卡共享会失败或退化为昂贵拷贝；先调用 adapterLuid 读取 Chromium 合成器所在显卡标识并在同一适配器上创建纹理，才能真正实现零拷贝直通。"
+               data-explanation-wrong="查看 SharedTextureService.adapterLuid 源码注释：Windows 电脑常常同时装有集成显卡与独立显卡，查询 Chromium 合成器正在使用的显卡 LUID 是为了把生产者纹理直接建在同一块物理 GPU 上。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 双显卡机器跨设备协同</span>
+              <p>阅读宿主侧 <code>SharedTextureService</code> 接口时，你发现除了 <code>capabilities</code> 和 <code>nativeSink</code> 外，还专门提供了一个在 Windows 平台返回形如 <code>"0:1234"</code> 标识的 <code>adapterLuid(timeoutMs)</code> 方法。</p>
+            </div>
+            <h3 class="quiz-question">这个方法解决了什么实际的硬件工程痛点？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用来读取用户显示器的外壳颜色以便自动切换深浅色主题</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>用来生成随机的会话加密密钥</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在同时拥有核显与独显的 Windows 设备上，查明 Chromium 渲染合成器跑在哪块显卡上，指导宿主生产者在同一块 GPU 上创建共享纹理</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p080')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p080')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 080 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p079.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 079 讲</span>
+        <span class="tb-pager-title">宿主服务层 host：目录选择器、静态资源托管与认证守卫源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p081.html">
+        <span class="tb-pager-dir">下一讲 · 第 081 讲 →</span>
+        <span class="tb-pager-title">单入口铁律 verify-application-entrypoints：严禁私开后门启动路径</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 13 章 · 第 080 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

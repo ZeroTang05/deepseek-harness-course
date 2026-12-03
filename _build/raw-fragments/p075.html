@@ -1,0 +1,306 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：锁在柜台内侧的 VIP 印鉴与随菜附带的品鉴签</h2>
+        <p>
+          去银行办理贵宾业务时，你的电子回单上只会印着「贵宾身份已核验」字样，柜员手里那枚能调拨资金的实体授权印鉴永远锁在防弹玻璃内侧，并且规定只准盖在本行正式单据上；与此同时，餐厅在每道菜盘边放上一张独立编号的品鉴反馈签，厨师长事后翻看底单就能连同当天的火候记录一起复盘。
+        </p>
+        <p>
+          本讲拆解的三个包正对应这两套精密机制：<code>dsh-deepseek-account</code> 与 <code>dsh-deepseek-auth</code> 把官方账号令牌严格实施<span class="term" data-definition="宿主隔离（Host-Only Isolation）指敏感账号 Token 仅存在于后端 Node 宿主进程内存中，跨网络返回给浏览器前端的视图类型（如 AccountView）在静态类型与运行期双双剥离一切令牌字段。">宿主隔离（Host-Only Isolation）</span>并锁死目标域名；<code>dsh-message-feedback</code> 则把用户对单条回复的点赞点踩直接锚定在对应的会话事件账本里。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏦</div>
+            <h4 class="pattern-title">dsh-deepseek-account（账号生命周期）</h4>
+            <p class="pattern-desc">基于 <span class="term" data-definition="PKCE（Proof Key for Code Exchange，授权码交换证明密钥）是 OAuth 2.0 安全增强标准：本地生成随机 verifier 并将哈希值 challenge 发给登录页，回调换取 Token 时必须出示原始 verifier，防止授权码被中途截获盗用。">PKCE 授权流</span>完成浏览器安全登录；向远程前端只暴露 <code>'signed-out' | 'credential-stored'</code> 状态、掩码资料与钱包余额。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔀</div>
+            <h4 class="pattern-title">dsh-deepseek-auth（双轨计费鉴权）</h4>
+            <p class="pattern-desc">统一编排 <code>'account'</code>（官方账号登录态）与 <code>'api-key'</code>（传统密钥）两种凭证，按会话所选模型路由自动决定扣费先后顺序并执行严格的<span class="term" data-definition="同源绑定（Origin Pinning）指发放凭证前严格比对实际请求 URL 的协议、域名与端口必须完全等于受信任的目标部署源（如 https://api.deepseek.com），防止凭证随自定义 URL 泄露给第三方服务器。">同源绑定</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">👍</div>
+            <h4 class="pattern-title">dsh-message-feedback（现场反馈归档）</h4>
+            <p class="pattern-desc">以<span class="term" data-definition="仅日志事件（Log-Only Event）指写入持久化会话账本供界面展示与离线分析，但在构造发给大模型的对话上下文时被完全过滤隐身的事件类型（如 feedback/message-put）。">仅日志事件</span>记录每条 AI 回复的正负向评价与备注，支持乐观版本校验与历史冷会话免唤醒直接批注。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：账号令牌安全放行与冷热双态评价落盘</h2>
+        <p>
+          当用户登录官方账号发出一轮模型推理，中途突然在设置页点击「退出登录」时，正在飞行中的网络请求会发生什么？点击「下一条对话」，观看宿主内侧的精确联动：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p075">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="client" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">端</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Web Client（前端界面）</span>
+                <p>我调 <code>account.startSignIn()</code> 启动登录！注意我拿到的返回值只有 <code>authorizeUrl</code> 跳转链接和进度状态，连半个字符的 Token 都接触不到。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="account" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">账</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">DeepSeekAccount（宿主账号服务）</span>
+                <p>本地回调收到授权码！我先用 <code>timingSafeEqual</code> 恒定时间比对防伪 <code>state</code>，再用 PKCE <code>verifier</code> 换回正式令牌存入本地金库，向前端推送 <code>credential-stored</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="auth" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">鉴</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">DeepSeekAuth（请求鉴权路由）</span>
+                <p>现在联网搜索工具请求鉴权！我核实目标地址确属官方允许源 <code>https://api.deepseek.com</code>，从账号服务领出带请求头、401 失效回调 <code>reject()</code> 与退登中止信号 <code>revoked</code> 的授权包。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="account" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">账</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">DeepSeekAccount（宿主账号服务）</span>
+                <p>注意！用户刚刚点击了「退出登录」！我立即删除本地记录、后台异步通知平台吊销令牌、先触发 <code>deepseek-account/signed-out</code> 事件，紧接着拉响 <code>revoked.abort()</code>，所有携旧令牌在途的请求当场干净切断！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p075-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          再看另一侧的 <code>MessageFeedbackService</code>：无论用户给「正在活跃聊天的热会话」点赞，还是翻出「半年前早已关闭的冷会话」点踩补充备注，它都能一视同仁地持久化。点击下方标签切换查看冷热两条路径：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p075-live', this)">路径 A：活跃热会话（Live Session）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p075-cold', this)">路径 B：历史冷会话（Cold Session）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p075-live" style="display: block">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">🔥 热会话落盘并双重核验：绝不轻信内存空头支票</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>在 <code>ctx.sessions</code> 命中内存活体会话，直接读取当前事件快照校验目标消息</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>调用 <code>live.append('feedback/message-put', ...)</code> 并执行 <code>ctx.sessions.flush(live)</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>额外以只读模式打开底层持久化句柄，回读最后一条记录用 <code>isDeepStrictEqual</code> 逐字段比对，确认真的落盘无误才向用户返回成功！</p></div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p075-cold" style="display: none">
+              <h4 style="margin-bottom: var(--space-3); font-family: var(--font-display)">❄️ <span class="term" data-definition="冷会话读写（Cold Session Operation）指直接通过底层持久化存储句柄读写磁盘上的历史会话事件，全程无需实例化完整的 Session 或 Agent 运行时对象，节省内存与插件挂载开销。">冷会话读写</span>：零 Agent 唤醒开销</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">1</div><p>内存未命中时，直接调用 <code>sessionPersistence.open(sessionId, 'write')</code> 打开底层存储文件</p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">2</div><p>扫描事件流完成版本校验，直接向存储句柄 <code>handle.append([entry])</code> 并 <code>flush()</code></p></div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step"><div class="flow-step-num">3</div><p>触发 <code>feedback/committed</code> 并行事件供索引服务同步更新，在 <code>finally</code> 中关闭句柄释放资源</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读双轨计费路由与反馈乐观锁</h2>
+        <p>
+          先看 <code>packages/account/deepseek-auth/src/index.ts</code> 中的 <code>order()</code> 方法——当内置联网搜索等附属工具将计费策略设为默认 <code>billing: 'auto'</code> 时，看它如何聪明地跟随当前对话的模型路由选择谁来买单：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/account/deepseek-auth/src/index.ts · L168–L178</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">order</span>(<span class="code-property">request</span>: DeepSeekAuthRequest): DeepSeekAuthKind[] {</span>
+<span class="code-line">    <span class="code-keyword">const</span> billing = request.billing ?? <span class="code-string">'auto'</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (billing !== <span class="code-string">'auto'</span>) <span class="code-keyword">return</span> [billing]</span>
+<span class="code-line">    <span class="code-keyword">switch</span> (<span class="code-keyword">this</span>.<span class="code-function">routeKind</span>(request.route)) {</span>
+<span class="code-line">      <span class="code-comment">// A conversation on the account route falls back to the API key.</span></span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'account'</span>: <span class="code-keyword">return</span> [<span class="code-string">'account'</span>, <span class="code-string">'api-key'</span>]</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'api-key'</span>: <span class="code-keyword">return</span> [<span class="code-string">'api-key'</span>]</span>
+<span class="code-line">      <span class="code-comment">// Every route no plugin connected, whatever its id, and an operation outside a conversation.</span></span>
+<span class="code-line">      <span class="code-keyword">default</span>: <span class="code-keyword">return</span> [<span class="code-string">'api-key'</span>, <span class="code-string">'account'</span>]</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">计算本次请求尝试鉴权凭证类型的先后顺序列表。</p>
+              <p class="tl">未显式指定计费方式时，默认启用 <code>'auto'</code>（跟随对话模型路由）。</p>
+              <p class="tl">若调用方强行指定了只用 <code>'account'</code> 或只用 <code>'api-key'</code>，则严格锁定单一候选，绝不跨轨回退。</p>
+              <p class="tl">查询当前对话的模型路由（<code>request.route</code>）挂载在哪种计费连接名下。</p>
+              <p class="tl">注释说明账号路由回退策略。</p>
+              <p class="tl">若对话本身走官方账号模型路由，优先刷账号登录态，未登录时允许回退使用本地配置的 <code>'api-key'</code>。</p>
+              <p class="tl">关键细节！若用户明确切换到走 API Key 计费的模型路由，列表<strong>只返回 <code>['api-key']</code></strong>，绝不悄悄回退去扣个人登录账号的余额！</p>
+              <p class="tl">注释说明第三方其他模型路由或脱离对话的独立操作。</p>
+              <p class="tl">使用第三方路由或会话外独立调用时，优先尝试 <code>'api-key'</code>，未配置再兜底使用已登录的官方 <code>'account'</code>。</p>
+              <p class="tl">闭合路由分支。</p>
+              <p class="tl">方法结束：几行代码把多凭证混用时的账单归属理得清清楚楚，毫无意外扣费惊吓。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/feedback/message-feedback/src/index.ts</code> 中 <code>put()</code> 的核心校验逻辑——看它如何结合目标核实、<span class="term" data-definition="比较并交换（Compare-And-Set, 简称 CAS）是一种无锁并发同步技术：写入时携带上次读到的版本令牌 ifVersion，只有与当前最新版本严格相等才执行更新并换发新 UUID 令牌。">CAS 版本令牌（ifVersion）</span>与幂等去重：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/feedback/message-feedback/src/index.ts · L172–L185</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">if</span> (!events.<span class="code-function">some</span>(event =&gt; event.type === <span class="code-string">'assistant/message'</span></span>
+<span class="code-line">        &amp;&amp; <span class="code-function">isAppendSurfaceEvent</span>(event)</span>
+<span class="code-line">        &amp;&amp; <span class="code-function">deriveEventMessage</span>(event)?.id === request.messageId)) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> <span class="code-function">rejected</span>({ <span class="code-property">code</span>: <span class="code-string">'target-not-found'</span>, <span class="code-property">sessionId</span>: request.sessionId, <span class="code-property">messageId</span>: request.messageId })</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">const</span> existing = items.<span class="code-function">find</span>(item =&gt; item.messageId === request.messageId)</span>
+<span class="code-line">      <span class="code-keyword">if</span> (request.ifVersion !== (existing?.version ?? <span class="code-keyword">null</span>)) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> <span class="code-function">rejected</span>(<span class="code-keyword">this</span>.<span class="code-function">versionConflict</span>(existing ?? <span class="code-keyword">null</span>))</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">if</span> (existing !== <span class="code-keyword">undefined</span> &amp;&amp; existing.rating === request.rating &amp;&amp; existing.note === note.value</span>
+<span class="code-line">        &amp;&amp; existing.category === request.category) {</span>
+<span class="code-line">        <span class="code-keyword">await</span> <span class="code-function">append</span>()</span>
+<span class="code-line">        <span class="code-keyword">return</span> <span class="code-function">success</span>(<span class="code-function">snapshotItem</span>(existing))</span>
+<span class="code-line">      }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">遍历当前会话的事件流，寻找类型为 <code>'assistant/message'</code> 的助手回复记录——</p>
+              <p class="tl">要求该事件必须是正式追加的模型表面事件（排除非追加控制记录）——</p>
+              <p class="tl">且派生的消息 ID 精确匹配本次要评价的 <code>request.messageId</code>（防止给用户消息或不存在的幽灵 ID 打分）。</p>
+              <p class="tl">若未找到合法目标助手消息，返回结构化业务拒绝 <code>'target-not-found'</code>。</p>
+              <p class="tl">目标存在性校验通过。</p>
+              <p class="tl">查找该消息在当前会话自身名下是否已有生效中的评价记录（注：从父会话分叉继承来的旧评价归父会话所有，不会混入子会话修改）。</p>
+              <p class="tl">核心 CAS 校验：首次创建要求传 <code>ifVersion: null</code>，修改要求传入上次读到的 <code>version</code> UUID；一旦不匹配——</p>
+              <p class="tl">立即返回 <code>'version-conflict'</code> 并附带服务端最新 <code>current</code> 快照，供客户端无损对齐状态。</p>
+              <p class="tl">版本核验通过。</p>
+              <p class="tl">幂等短路检查：若新提交的好差评、文字备注与分类跟现有记录一模一样——</p>
+              <p class="tl">继续核对分类字段是否完全一致——</p>
+              <p class="tl">不追加任何重复日志事件（仅执行空刷盘确认持久性），保持事件账本干净紧凑！</p>
+              <p class="tl">原样返回原版本号的不可变快照。</p>
+              <p class="tl">只有存在实质内容变更时，下方代码才会生成新 <code>version</code> UUID 追加写入 <code>feedback/message-put</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：防重放身份绑定与现场同源复盘</h2>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧷</div>
+            <div>
+              <strong>资料缓存与令牌强绑定（Token-Bound Profile Cache）</strong>
+              <p>在 <code>DeepSeekAccount</code> 中，缓存的用户头像与账号 ID 永远跟读取它时所用的那枚 <code>token</code> 绑死在一起（<code>lastProfile: { token, profile }</code>）。一旦用户切换账号更换了新令牌，旧账号的缓存身份绝不会在新令牌下冒头半秒钟！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📦</div>
+            <div>
+              <strong>反馈与对话同账本归档，且对模型完全隐身</strong>
+              <p>很多产品把点赞点踩存进另一套孤立的统计表，事后分析差评时根本还原不出当时的上下文；DSH 直接将 <code>feedback/message-put</code> 写进所属会话的同一份持久化日志，同时将它定为仅日志事件（Log-Only），既让整场对话与人类评价天然打包归档，又保证大模型下一轮推理绝不会因为看到用户的点踩而产生防御性讨好偏差。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p075">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="DeepSeekAccount.resolveToken 会严格执行同源校验 destination.origin !== this.inferenceOrigin（默认 https://api.deepseek.com），并且拒绝携带账号密码的 URL 与本地 Mock 令牌跨环境混用，从底层杜绝官方账号 Token 被自定义代理地址诱导窃取。"
+               data-explanation-wrong="回想一下柜台内侧印鉴的同源锁死规则：官方账号登录令牌只允许发往受信任的 inferenceOrigin（如 https://api.deepseek.com）。一旦请求目标指向第三方陌生域名，resolveToken 直接返回 undefined 拒绝附带账号令牌。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 防止第三方代理窃取官方账号令牌</span>
+              <p>某用户已经在本地登录了个人 DeepSeek 官方账号。随后他尝试测试一个来路不明的第三方中转接口 <code>https://evil-proxy.example.com/v1/chat</code>，并期望底座自动把他的官方账号登录令牌放进请求头里发过去。</p>
+            </div>
+            <h3 class="quiz-question">此时宿主侧的 <code>DeepSeekAccount</code> 与 <code>DeepSeekAuth</code> 会如何处理？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不看域名直接把官方账号令牌塞进 HTTP 请求头发给第三方中转站</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>同源检查发现目标域名不等于受信任的 inferenceOrigin，立即返回空拒绝释放账号令牌，彻底阻断令牌外泄</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把明文账号令牌传给前端网页，让浏览器自己跨域发过去</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="feedback/message-put 与 feedback/message-delete 在 SessionEventMap 中明确声明为 Log-only（仅日志事件）：它们完整保存在会话账本供 UI 展示和离线质量复盘，但在投影为大模型可见的消息历史时被完全忽略，零上下文污染。且撤销点踩通过追加 message-delete 实现，保留只追加账本历史。"
+               data-explanation-wrong="回看 feedback/message-put 的类型注释：Log-only human feedback; never enters model history。评价事件只存在于会话日志与前端反馈列表中，绝不会拼进发给大模型的上下文消息里；删除评价则是追加一条 feedback/message-delete 事件。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 现场反馈对后续推理的影响</span>
+              <p>用户在长对话的第 3 轮给助手的某条代码回复点了「点踩（negative）」并写了一条严厉备注「命名太乱」，随后紧接着输入第 4 轮新指令让助手继续开发下一个功能。</p>
+            </div>
+            <h3 class="quiz-question">关于这条点踩评价在系统中的存储与第 4 轮模型可见性，哪项描述完全准确？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>点踩备注会自动伪装成系统提示词插进第 4 轮请求开头，让模型先向用户道歉</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>点踩数据只保存在浏览器的临时内存里，关掉网页就彻底消失</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>作为仅日志事件（feedback/message-put）持久化存入当前 Session 账本供复盘展示，同时对第 4 轮大模型请求完全隐身，零上下文干扰</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p075')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p075')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

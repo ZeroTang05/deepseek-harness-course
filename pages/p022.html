@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 022 讲：解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p022" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 022 讲 · 解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 4 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/session/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/session.md</span>
+        </div>
+        <span class="module-number">022</span>
+        <h1 class="module-title">解剖 SessionEventMap：每一条持久化事件信封里装了哪些字段？</h1>
+        <p class="module-subtitle">精读会话事件信封结构、声明合并（Declaration Merging）扩展机制与 ignorable 兼容标记</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>盖有时间戳、编号与挂号等级的标准邮政信封</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：盖有时间戳、编号与挂号等级的标准邮政信封</h2>
+        <p>
+          走进现代档案馆的邮政分拣室，不论里面装的是公文、发票还是会议纪要，外部都必须套上统一规格的<strong>标准邮政信封</strong>：右上角印着连续递增的流水号与精确邮戳时间，左上角印着信件类别，信封正面还盖着「必读挂号」或「平信备查」的投递等级章。
+        </p>
+        <p>
+          在 DeepSeek Harness 中，会话对象 <code>Session</code> 采用纯粹的 <span class="term" data-definition="事件溯源（Event Sourcing）指系统把每一次状态变化记录为不可篡改的只追加事件日志（Append-Only Log），当前对话与界面状态全部由重放这本账本推导得出。">事件溯源（Event Sourcing）</span> 架构。全系统遵循一条铁律：<strong>凡是大模型能看见的输入，都必须原原本本记进会话事件账本，且能仅凭账本百分百还原现场</strong>。
+        </p>
+        <p>
+          这本账本里的每一页纸，就是类型严密的信封 <code>SessionEvent</code>；而规定全系统信封种类与内件格式的字典，正是支持插件无缝扩充的 <span class="term" data-definition="SessionEventMap（会话事件映射表）是键为事件名（如 'user/message'）、值为对应 JSON 载荷类型的核心接口，定义了会话账本允许记录的全部事件契约。">SessionEventMap（会话事件映射表）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">✉️</div>
+            <h4 class="pattern-title">严格锁定的 7 字段信封壳</h4>
+            <p class="pattern-desc">每条事件顶层最多只允许出现 7 个法定属性键，混入任何未声明的私货字段都会在写入或加载入口当场报错拦截。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧩</div>
+            <h4 class="pattern-title">声明合并开放扩展</h4>
+            <p class="pattern-desc">插件利用 TypeScript <span class="term" data-definition="声明合并（Declaration Merging）允许外部插件包通过 declare module 重新打开核心包的接口并追加新键值，无需修改核心源码即可获得完整的编译期类型推导。">声明合并（Declaration Merging）</span> 向 <code>SessionEventMap</code> 登记新事件（如压缩或钩子记录），零侵入核心包。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📮</div>
+            <h4 class="pattern-title">默认必读的安全降级锁</h4>
+            <p class="pattern-desc">信封默认都是「必读挂号信」；仅当显式盖上 <span class="term" data-definition="ignorable（可忽略兼容标记）是事件信封上的可选布尔标记（ignorable: true），声明旧版或不加载某插件的读取器遇到不认识的该事件时可安全跳过，不影响历史还原。">ignorable: true</span> 印章时，不认识该类型的读取器才被允许跳过。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：拆开一只 SessionEvent 信封看清三大分区</h2>
+        <p>
+          在类型定义中，<code>SessionEvent</code> 是一个以 <code>type</code> 为判别键的 <span class="term" data-definition="可辨识联合类型（Discriminated Union）指联合类型中的每个分支都带有唯一字面量标签（如 event.type），一旦用 switch 判断了标签，编译器就自动推导出精确的 data 结构。">可辨识联合类型（Discriminated Union）</span>。更关键的是，它通过条件类型把所有事件分成了两大阵营：<strong>上台面产出模型消息的 <code>SurfaceEventType</code></strong> 与<strong>只留底账的辅助事件</strong>。
+        </p>
+        <p>
+          点击下方解剖图中的各个印章部位，逐一查看信封上 7 个字段的职责与准入规则：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">📌 第一区：每只信封必填的基础四要素（Core Envelope）</div>
+            <div class="arch-component active" data-desc="【type · 事件判别标签】例如 'turn/start'、'assistant/message'。当你在代码里写下 if (event.type === 'tool/call') 时，TypeScript 会自动把 event.data 精确收窄为包含 callId、name 和 arguments 的对象，全程无需手写类型强转。">
+              <span class="arch-icon">🏷️</span>
+              <span>type (事件类别)</span>
+            </div>
+            <div class="arch-component" data-desc="【seq & time · 连续序号与毫秒邮戳】seq 是从 0 开始绝不断号的 SessionSeq（永远满足 seq === log.length）；time 是写入瞬间的 Unix 毫秒整数。写入前整个信封都会被 deepFreeze 深度冻结，任何人都改不动已落账的历史。">
+              <span class="arch-icon">⏱️</span>
+              <span>seq &amp; time (编号与邮戳)</span>
+            </div>
+            <div class="arch-component" data-desc="【data · 无损 JSON 载荷】严格对应 SessionEventMap[type] 的业务数据。Session.append 在入账前会用 snapshotJsonValue 做单遍深拷贝与无损 JSON 校验，混入函数、Map、undefined、BigInt 或循环引用会立即在源头抛错拒绝。">
+              <span class="arch-icon">📦</span>
+              <span>data (无损 JSON 内件)</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">🎭 第二区：五大模型消息专属批注（SurfaceIntent · 非消息事件严禁携带）</div>
+            <div class="arch-component" data-desc="【surfaceOp · 台面入列指令】仅限 system / developer / user / assistant / tool/result 五类消息事件必填！'append' 表示正常追加到对话末尾；{ op: 'replace', startSeq, endSeq } 表示用当前节点替换遮蔽一段旧节点（如上下文压缩摘要）。普通事件如 turn/start 若敢传 surfaceOp，编译期和运行期双重报错！">
+              <span class="arch-icon">🎬</span>
+              <span>surfaceOp (台面动作)</span>
+            </div>
+            <div class="arch-component" data-desc="【sourceEventSeqs · 溯源引用清单】记录当前消息是由前文哪几条旧事件衍生而来的（压缩替换时必须完整列出所有被遮蔽的节点序号）。特例：assistant/message 因为在 data.stream 里直接内嵌了模型原始输出流，编译器明确禁止它再挂 sourceEventSeqs。">
+              <span class="arch-icon">🔗</span>
+              <span>sourceEventSeqs (溯源链)</span>
+            </div>
+          </div>
+          <div class="arch-zone">
+            <div class="arch-zone-label">🛡️ 第三区：跨版本与实验插件兼容阀（Compatibility Marker）</div>
+            <div class="arch-component" data-desc="【ignorable?: true · 可忽略平信章】省略该字段意味着「必读挂号信」——如果用户拿旧版客户端去打开包含新版未知必读事件的账本，读取器必须果断报错拒绝恢复，绝不允许静默丢弃关键事件导致半残会话乱跑！唯有纯观测或实验性 plugin:* 记录标为 ignorable: true 时，才允许无损跳过。">
+              <span class="arch-icon">🔖</span>
+              <span>ignorable (安全跳过章)</span>
+            </div>
+          </div>
+          <div class="arch-description">【type · 事件判别标签】例如 'turn/start'、'assistant/message'。当你在代码里写下 if (event.type === 'tool/call') 时，TypeScript 会自动把 event.data 精确收窄为包含 callId、name 和 arguments 的对象，全程无需手写类型强转。</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看门卫如何逐字核验信封与台面资格</h2>
+        <p>
+          打开 <code>packages/core/session/src/validation.ts</code>，在种子历史加载与校验入口处，一段干脆利落的 <code>switch</code> 把信封允许存在的全部 7 个顶层属性列得明明白白：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/validation.ts · L98–L112</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">const</span> event = value <span class="code-keyword">as</span> Record&lt;<span class="code-keyword">string</span>, <span class="code-keyword">unknown</span>&gt;</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> key <span class="code-keyword">in</span> event) {</span>
+<span class="code-line">    <span class="code-keyword">switch</span> (key) {</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'type'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'seq'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'time'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'data'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'surfaceOp'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'sourceEventSeqs'</span>:</span>
+<span class="code-line">      <span class="code-keyword">case</span> <span class="code-string">'ignorable'</span>:</span>
+<span class="code-line">        <span class="code-keyword">break</span></span>
+<span class="code-line">      <span class="code-keyword">default</span>:</span>
+<span class="code-line">        <span class="code-keyword">throw new</span> <span class="code-function">Error</span>(<span class="code-string">`seed event at index ${index} has an invalid event envelope`</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">将待检验的事件记录视作键值字典逐一扫描顶层属性。</p>
+              <p class="tl">前四项 <code>type</code>、<code>seq</code>、<code>time</code>、<code>data</code> 是每条持久化事件必备的基础四要素。</p>
+              <p class="tl">中间两项 <code>surfaceOp</code> 与 <code>sourceEventSeqs</code> 是消息事件进入有序对话台面的专用调度指令。</p>
+              <p class="tl">第七项 <code>ignorable</code> 是向前兼容的平信跳过开关（后续还会严格校验其值只能为 <code>undefined</code> 或字面量 <code>true</code>）。</p>
+              <p class="tl"><code>default</code> 分支零容忍：只要信封外壳多出任何一个野生字段，当场抛出信封格式非法异常，杜绝脏数据静默污染内存账本。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/session/src/types.ts</code>，看看全系统哪 5 类事件拥有进入大模型对话台面的特权通行证 <code>SurfaceEventType</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/session/src/types.ts · L459–L467</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SurfaceEventType</span> =</span>
+<span class="code-line">  | <span class="code-string">'system/message'</span></span>
+<span class="code-line">  | <span class="code-string">'developer/message'</span></span>
+<span class="code-line">  | <span class="code-string">'user/message'</span></span>
+<span class="code-line">  | <span class="code-string">'assistant/message'</span></span>
+<span class="code-line">  | <span class="code-string">'tool/result'</span></span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** A message-producing event carrying its required surface operation. */</span></span>
+<span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">SurfaceEvent</span> = <span class="code-function">SessionEvent</span>&lt;SurfaceEventType&gt;</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">全仓库只有这 5 种事件类型会真正衍生出发送给大语言模型的消息（系统指令、开发者增量变更、用户输入、助手回复、工具执行结果）。</p>
+              <p class="tl">注意看谁不在名单里：<code>turn/start</code>、<code>request/header</code>、<code>assistant/attempt</code>（失败重试流）以及 <code>tool/call</code> 全都是纯底账事件——因为模型所需的工具调用块已经包含在 <code>assistant/message</code> 内部了！</p>
+              <p class="tl"><code>SurfaceEvent</code> 将这五类事件收束为专用子集类型，编译器据此强制要求它们在 <code>session.append()</code> 时必须显式传入第三个参数 <code>{ surfaceOp }</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：「宁可拒载报错，绝不静默丢信」</h2>
+        <p>
+          在持久化协议演进中，最可怕的灾难就是「静默脑裂」：假设新版插件写入了一条改变后续上下文解释规则的关键事件，用户切回旧版程序打开该会话时，如果旧程序遇到不认识的事件直接悄悄丢掉，大模型就会在缺失关键前提的情况下胡乱修改用户代码！
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🛡️</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么 ignorable 默认缺席代表「必读」？</strong>
+            <p>DSH 故意把默认值定在安全一侧：如果开发者新增一个纯统计事件时忘了标 <code>ignorable: true</code>，最坏结果只是旧版打开时明确报错提示升级（小不便）；反过来若默认可忽略，漏标就会造成静默篡改对话历史的严重事故。实验包（<code>packages/experimental/</code>）则统一通过 <code>appendPluginRecord</code> 写入带 <code>plugin:</code> 前缀且强制 <code>ignorable: true</code> 的隔离记录。</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p022">
+          <h4 style="font-family:var(--font-display);margin-bottom:var(--space-3)">🧩 互动分拣台：将下方的事件卡片拖入正确的邮政分拣槽</h4>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="surface">user/message（带 surfaceOp: 'append'）</div>
+            <div class="dnd-chip" draggable="true" data-answer="logonly">request/header（记录模型参数快照）</div>
+            <div class="dnd-chip" draggable="true" data-answer="plugin">plugin:metrics/latency（带 ignorable: true）</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="surface">
+              <div class="dnd-zone-label">1. 模型台面消息事件（进入有序 Surface 衍生出 LLM 对话历史）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="logonly">
+              <div class="dnd-zone-label">2. 核心必读底账事件（严禁携带 surfaceOp，用于重建请求配置或边界）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="plugin">
+              <div class="dnd-zone-label">3. 实验插件可跳过记录（未加载对应实验插件时也可安全跳过并保留原记录）</div>
+              <div class="dnd-zone-target">拖放到此处</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:var(--space-3);margin-top:var(--space-4)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p022')">检查分拣结果</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p022')">重置分拣台</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p022">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="UI 专属展示数据（如文件修改前后的高亮 Diff 行号）对大模型推理本身无用，但对重开网页时原样渲染卡片至关重要；将其作为无损 JSON 存入 tool/result 的可选 meta 字段，既不会污染喂给大模型的 message 文本、节省 Token，又能随会话账本持久化并在重放时完美复现 UI 卡片！"
+               data-explanation-wrong="如果塞进 message.content 会白白消耗大模型上下文 Token；如果只存在内存临时变量里，一旦刷新网页或重启进程，历史对话里的漂亮 Diff 卡片就会永久丢失；存入信封顶层自定义键则会直接触发 invalid event envelope 报错。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 工具结果展示元数据存证</span>
+              <p>你正在优化文件编辑工具 <code>edit_file</code>：工具执行成功后，除了给大模型返回一句简短的「修改成功」外，前端界面还需要展示一段精美的修改前后代码对比（Contextual Diff），且要求关机重启后再打开历史会话时依然能展示这段对比卡片。</p>
+            </div>
+            <h3 class="quiz-question">这段仅供界面卡片渲染的代码对比数据应该存放在哪里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>作为纯无损 JSON 存入 tool/result 事件载荷的 meta 字段（脱离模型可见文本，同时随账本持久化存证）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接给 SessionEvent 信封顶层新增第 8 个字段 diffHtml</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只保存在前端浏览器的内存变量里，不写入后端会话日志</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="未携带 ignorable: true 的事件属于必读契约事件：读取器无法判断这条未知事件是否重写了系统规则或改变了后续日志语义，拒绝盲目恢复会话正是为了保护用户免受残缺上下文引发的误操作伤害。"
+               data-explanation-wrong="回想一下『默认必读挂号信』原则：没有 ignorable: true 标记的未知事件可能承载着关键的状态变更（例如某种新型上下文投影或安全边界），静默删掉或置空继续运行会导致会话状态失真。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 跨版本兼容性排障</span>
+              <p>某位同事用挂载了新特性的高版本客户端生成了一份会话日志，其中包含一条未设置 <code>ignorable</code> 的新事件类型。随后他在未加载该特性的旧环境中尝试恢复（resume）这份会话。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>SessionEvent</code> 的兼容契约，旧环境的会话读取器应当如何表现？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>悄悄把不认识的事件从磁盘文件里删掉，装作无事发生继续运行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>明确报错并拒绝重建该会话，防止在缺失必读事件语义的情况下恢复出一个状态残缺的会话</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动把未知事件的 type 篡改成 'user/message' 发给大模型猜测含义</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p022')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p022')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 022 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p021.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 021 讲</span>
+        <span class="tb-pager-title">智能体专属领地 core/scope：把能力精准圈定在单个会话内</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p023.html">
+        <span class="tb-pager-dir">下一讲 · 第 023 讲 →</span>
+        <span class="tb-pager-title">历史重演引擎 deriveMessages()：从扁平事件流折叠出多轮对话</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 4 章 · 第 022 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

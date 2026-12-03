@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 032 讲：循环卫士 packages/guard：重复调用提醒与超时熔断器源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p032" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 032 讲 · 循环卫士 packages/guard：重复调用提醒与超时熔断器源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/guard/repeat-tool-reminder/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/guard/timeout-policy/src</span>
+        </div>
+        <span class="module-number">032</span>
+        <h1 class="module-title">循环卫士 packages/guard：重复调用提醒与超时熔断器源码</h1>
+        <p class="module-subtitle">不改一行主循环代码，纯靠事件监听治好大模型死循环原地打转与工具卡死两大顽疾</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>跑步机上的心率过载蜂鸣器与安全磁吸急停夹</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：跑步机上的心率过载蜂鸣器与安全磁吸急停夹</h2>
+        <p>
+          用过智能体的开发者都遇到过两大令人抓狂的顽疾：一是大模型钻进牛角尖，拿着一模一样的参数反反复复调同一个搜索工具原地打转；二是某个联网抓取工具卡在半死不活的远程服务器上，拖着整轮对话无限期干等。如果把各种防死循环计数器和超时定时器硬塞进 <code>agent-loop</code> 主循环里，核心代码很快就会膨胀成难以维护的泥潭。
+        </p>
+        <p>
+          DeepSeek Harness 给出的解法极其优雅：主循环就像跑步机的无刷电机只管纯粹运转，<code>packages/guard</code> 目录下的两个轻量插件就像外挂在扶手上的<strong>心率过载蜂鸣器</strong>与<strong>安全磁吸急停夹</strong>，纯靠监听事件就把两大顽疾治得服服帖帖！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔔</div>
+            <h4 class="pattern-title">心率蜂鸣器：repeat-tool-reminder</h4>
+            <p class="pattern-desc">对工具名与<span class="term" data-definition="参数规范化（Canonicalization）指对解析后的 JSON 参数对象递归按属性名排序后再序列化为字符串，确保 {a:1, b:2} 与 {b:2, a:1} 被识别为完全相同的参数。">规范化参数（Canonical Arguments）</span>做精确计数；默认在第 3、5、8 次连续重复时通过<span class="term" data-definition="附加模型上下文（additionalContexts）是工具后置决策 PostToolDecision 携带的额外消息数组；主循环会在保留原始工具输出的前提下，将它们作为带来源标记的用户消息追加到下一步输入中。"><code>additionalContexts</code></span> 递上阶梯式劝导提醒，全程只劝导、绝不粗暴拦截合法调用。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-error-light)">🧲</div>
+            <h4 class="pattern-title">安全急停夹：timeout-policy</h4>
+            <p class="pattern-desc">读取工具自身声明的 <code>timeoutMs</code> 时限，为执行期临时换上带倒计时的派生信号；一旦自家定时器到点且下游完成<span class="term" data-definition="协作式超时（Cooperative Timeout）指超时器通过触发 AbortSignal 通知工具自行中止网络请求或子进程并等待其停稳返回，绝不用 Promise.race 抛弃仍在后台写磁盘的孤儿任务。">协作式停机（Cooperative Timeout）</span>，立即将结果替换为清晰的 <code>TOOL_TIMEOUT</code> 错误。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🪶</div>
+            <h4 class="pattern-title">零侵入核心、按智能体隔离</h4>
+            <p class="pattern-desc">重复调用链保存在<span class="term" data-definition="弱引用映射（WeakMap）是一种以对象为键的集合：当作为键的 Agent 实例销毁回收后，对应的计数链会自动被垃圾回收器清理，无需手动编写卸载监听代码。"><code>WeakMap&lt;Agent, Chain&gt;</code></span> 中，父子智能体互不干扰，智能体销毁即自动释放内存，主循环源码一行都无需修改。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">✨</div>
+          <div class="callout-content">
+            <strong class="callout-title">全插件化架构的高光时刻</strong>
+            <p>「核心机制最小化，策略治理插件化」——当你不需要某项卫士策略时，在配置文件里关掉那一行插件即可卸下，核心循环保持如手术刀般锋利简洁。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：拆看两款卫士的精巧内部齿轮</h2>
+        <p>
+          这两款卫士各自不到三百行代码，却处理了大量极易踩坑的边界情况。点击下方标签页切换查看「重复调用链的四类工具分流」与「超时信号的置换与归还闭环」：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p032-repeat', this)">🔔 卫士一：重复调用链计数与阶梯提醒</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p032-timeout', this)">🧲 卫士二：协作式超时信号置换与还原</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p032-repeat" style="display: block">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>为什么选在 tools/post-execute 计数？连被拒绝的调用也能抓到！</strong>
+                    <p>被审批或沙盒拦截（Deny）的调用同样会流经 <code>tools/post-execute</code>；大模型反复撞墙调同一个被禁命令正是典型的死循环，在这里计数一网打尽。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>exclude 列表采用「透明旁路」，绝不给死循环洗白</strong>
+                    <p>像 <code>todo_write</code> 这类记笔记工具被配在 <code>exclude</code> 中，既不增加计数也<strong>不清零</strong>计数！就算模型跑成 <code>grep X → todo_write → grep X → todo_write → grep X</code>，第 3 次 <code>grep X</code> 照样精准触发警报。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">3</div>
+                  <div class="step-body">
+                    <strong>restartCountAfter 与用户插话负责合法清零</strong>
+                    <p>像 <code>wait_agent</code>、<code>job_output</code> 这类等待外部状态变化的工具只要<strong>成功返回</strong>就清空计数链；此外用户在 <code>agent/pre-step</code> 说了一句新话也会立刻清空计数。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">4</div>
+                  <div class="step-body">
+                    <strong>第 3 次温和劝导，第 5、8 次点名截断预览</strong>
+                    <p>首次达标发简短提示；后续达标列出工具名、次数与最多 <code>argumentsPreviewChars</code>（默认 500 字符）的参数预览，防止超大参数在死循环里撑爆上下文窗口！</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p032-timeout" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>预算由工具自己说了算（exec.definition?.timeoutMs）</strong>
+                    <p>插件自身零配置：像 <code>web_fetch</code> 声明了 30 秒预算就自动受控；像 <code>bash</code>、<code>read</code> 未声明预算则直接调用 <code>next()</code> 原样放行。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>原地置换 exec.signal，等下游体面停稳</strong>
+                    <p>通过 <code>using d = deadline(exec.signal, timeoutMs, TOOL_TIMEOUT)</code> 创建融合了上游取消与本地定时的信号，暂存原信号后赋给 <code>exec.signal</code> 并等待 <code>await next()</code> 结束。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">3</div>
+                  <div class="step-body">
+                    <strong>专属错误码甄别：绝不把外层取消张冠李戴成超时</strong>
+                    <p>调用 <code>timeoutOf(d.signal, TOOL_TIMEOUT)</code> 精确核查是不是<strong>本插件自己</strong>的定时器响了；若是用户手动取消或外层总预算到期，则原样透传上游结果。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">4</div>
+                  <div class="step-body">
+                    <strong>finally 块完璧归赵（exec.signal = upstream）</strong>
+                    <p>无论成功、超时还是抛错，退出前无条件把原始 <code>upstream</code> 信号装回 <code>exec.signal</code>，保证后续的 <code>tools/post-execute</code> 插件看到的是真实的回合取消状态。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          点击下方群聊剧场的「下一条对话」，看两位卫士如何在一次真实的排障回合中默契配合救回走神的大模型：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p032">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（陷入执念的大模型）</span>
+                <p>奇怪，刚才两次调 <code>grep {"pattern":"authToken"}</code> 都是空结果，我先调一下 <code>todo_write</code> 记个待办，再第 3 次调 <code>grep {"pattern":"authToken"}</code> 碰碰运气！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="repeat" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">铃</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">repeat-tool-reminder（重复调用卫士）</span>
+                <p>休想蒙混过关！<code>todo_write</code> 在我的 <code>exclude</code> 透明列表里不重置计数，这已经是第 3 次一模一样的 <code>grep</code> 了！我在 <code>additionalContexts</code> 里给你塞一张温和提醒单。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（幡然醒悟的大模型）</span>
+                <p>收到提醒！确实不该原地打转了，我改调 <code>web_fetch</code> 去内部文档站查一下接口变更说明吧。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="timeout" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">夹</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">timeout-policy（协作式超时卫士）</span>
+                <p>滴！<code>web_fetch</code> 声明的 30000ms 时限已到！我已触发派生信号让 HTTP 客户端断开连接，还原 <code>exec.signal</code>，并向你返回标准 <code>Error: tool call timed out after 30000ms</code>，快换本地文档查吧！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p032-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读双卫士的核心事件钩子</h2>
+        <p>
+          先打开 <code>packages/guard/repeat-tool-reminder/src/index.ts</code> 的最后 14 行——看整个防死循环卫士是如何仅凭两个瀑布流监听器就完成「观察增补」与「用户插话重置」的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/guard/repeat-tool-reminder/src/index.ts · L231–L244</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'tools/post-execute'</span>, <span class="code-keyword">async</span> (exec, result, next): Promise&lt;PostToolDecision&gt; =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> reminder = <span class="code-function">observe</span>(exec, result)</span>
+<span class="code-line">    <span class="code-keyword">const</span> downstream = <span class="code-keyword">await</span> <span class="code-function">next</span>()</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!reminder) <span class="code-keyword">return</span> downstream</span>
+<span class="code-line">    <span class="code-keyword">return</span> { ...downstream, <span class="code-property">additionalContexts</span>: <span class="code-function">prependContext</span>(reminder, downstream.<span class="code-property">additionalContexts</span>) }</span>
+<span class="code-line">  })</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">// A user interjection changes the context; repetition across it is not a</span></span>
+<span class="code-line">  <span class="code-comment">// loop. Pure reset hook: always delegates (attaching nothing, vetoing</span></span>
+<span class="code-line">  <span class="code-comment">// nothing).</span></span>
+<span class="code-line">  ctx.<span class="code-function">on</span>(<span class="code-string">'agent/pre-step'</span>, ({ agent, messages }, next): Promise&lt;PreStepDecision&gt; =&gt; {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (messages.<span class="code-function">some</span>(message =&gt; message.<span class="code-property">source</span>.<span class="code-property">kind</span> === <span class="code-string">'user'</span>)) chains.<span class="code-function">delete</span>(agent)</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-function">next</span>()</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">挂载第一个钩子：监听工具执行后的 <code>tools/post-execute</code> 瀑布流。</p>
+              <p class="tl">先调用 <code>observe(exec, result)</code> 更新该智能体的连续重复计数链，若恰好踩中阈值（如 3、5、8）则生成提醒消息。</p>
+              <p class="tl">无条件调用 <code>await next()</code> 委托给下游监听器！即便下游某个安全插件拦截或替换了结果，卫士也绝不喧宾夺主。</p>
+              <p class="tl">未达阈值直接原样返回；一旦生成了提醒，就用 <code>{ ...downstream, additionalContexts: ... }</code> 把提醒挂在附加消息队列最前面，不污染原始工具输出！</p>
+              <p class="tl">挂载第二个钩子：监听上一讲刚学过的步前关卡 <code>agent/pre-step</code>。</p>
+              <p class="tl">只要本步认领的消息里包含真正来自人类的输入（<code>source.kind === 'user'</code>），说明语境已变，立即删除该 <code>agent</code> 的计数链并调用 <code>next()</code> 透传！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/guard/timeout-policy/src/index.ts</code>，精读超时卫士在创建完 <code>using d = deadline(exec.signal, timeoutMs, TOOL_TIMEOUT)</code> 之后最关键的<span class="term" data-definition="信号置换与还原（Signal Swap and Restore）指在 Cordis 瀑布流中就地替换共享上下文对象上的 AbortSignal 供下游消费，并在 finally 块中无条件恢复原引用，防止局部超时状态污染后续阶段的监听器。">信号置换与还原（Signal Swap and Restore）</span>源码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/guard/timeout-policy/src/index.ts · L65–L79</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> upstream = exec.<span class="code-property">signal</span></span>
+<span class="code-line">    exec.<span class="code-property">signal</span> = d.<span class="code-property">signal</span></span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">const</span> result = <span class="code-keyword">await</span> <span class="code-function">next</span>()</span>
+<span class="code-line">      <span class="code-comment">// If OUR timer fired (scoped by code — a nested outer deadline reads as</span></span>
+<span class="code-line">      <span class="code-comment">// undefined here), the tool/capability saw the abort and reached</span></span>
+<span class="code-line">      <span class="code-comment">// quiescence; replace whatever it returned (its own abort result) with the</span></span>
+<span class="code-line">      <span class="code-comment">// structured TOOL_TIMEOUT the model sees.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-function">timeoutOf</span>(d.<span class="code-property">signal</span>, TOOL_TIMEOUT) !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">        <span class="code-keyword">return</span> <span class="code-function">toolTimeoutResult</span>(timeoutMs)</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-keyword">return</span> result</span>
+<span class="code-line">    } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">      exec.<span class="code-property">signal</span> = upstream</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">先把上游传进来的回合原始取消信号备份到局部变量 <code>upstream</code> 中。</p>
+              <p class="tl">把挂载了 <code>timeoutMs</code> 倒计时的派生信号 <code>d.signal</code> 装到共享对象 <code>exec.signal</code> 上，随后 <code>await next()</code> 让下游工具开始干活。</p>
+              <p class="tl">注意这里踏踏实实等待 <code>next()</code> 返回！若定时器响了，下游工具收到中止信号主动清理完连接并返回退出结果，绝不留野进程。</p>
+              <p class="tl">用 <code>timeoutOf(d.signal, TOOL_TIMEOUT)</code> 验明正身：只有确认是本插件挂的 <code>TOOL_TIMEOUT</code> 闹钟先响，才把下游五花八门的中断报错统一替换成标准的 <code>toolTimeoutResult(timeoutMs)</code>。</p>
+              <p class="tl">若未超时（或因用户按 Ctrl+C 取消），则原封不动返回下游的 <code>result</code>。</p>
+              <p class="tl">点睛之笔：<code>finally</code> 无条件把 <code>exec.signal</code> 还原为 <code>upstream</code>，加上外层 <code>using d</code> 自动销毁定时器句柄，做到滴水不漏！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：克制的护栏才是好护栏</h2>
+        <p>
+          至此我们走完了第 5 章智能体主循环与外围卫士的全景源码之旅。回望 <code>repeat-tool-reminder</code> 与 <code>timeout-policy</code> 的实现，有两条极具通用价值的架构心法值得你带回自己的工程项目：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🗣️</div>
+            <div>
+              <strong>保持审计账本真实，用旁路通知纠偏（Enrich Without Rewriting）</strong>
+              <p><code>repeat-tool-reminder</code> 从不篡改工具本身的 <code>tool/result</code> 返回值，它把提醒放进带专属来源标签 <code>{ kind: 'repeat-tool-reminder' }</code> 的 <code>additionalContexts</code> 中——既保证了工具执行日志的客观真实，又让大模型像收到场边教练递纸条一样自然调整策略。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🤝</div>
+            <div>
+              <strong>超时治理的分工契约：策略管计时，能力管停机</strong>
+              <p><code>timeout-policy</code> 绝不粗暴抛弃未完成的 Promise；它通过 <code>AbortSignal</code> 发出礼貌而明确的停机指令，由底层 HTTP 或子进程能力安全释放套接字与文件锁后再汇报超时结果，守住了整个宿主进程的稳定性。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构师火眼金睛：揪出下面「粗糙版超时拦截器」里的张冠李戴漏洞</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">
+            某位开发者模仿 <code>timeout-policy</code> 写了一个超时插件，结果每当用户在工具运行第 1 秒按下「停止」键取消回合时，日志里却错误地把这次用户取消记录成了「工具 30 秒超时」！请点击导致误判的那一行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="读取工具定义上的超时预算完全正确，继续往下看结果判定逻辑！">
+              <span class="line-num">1</span>
+              <code>const timeoutMs = exec.definition?.timeoutMs</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="使用 deadline 融合上游取消信号与本地定时器也是标准写法。">
+              <span class="line-num">2</span>
+              <code>using d = deadline(exec.signal, timeoutMs, TOOL_TIMEOUT)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="备份并临时替换 exec.signal 没问题，往后看 await next() 之后的判断！">
+              <span class="line-num">3</span>
+              <code>const upstream = exec.signal; exec.signal = d.signal</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="等待下游停稳返回是正确的协作式做法，问题就在下一行！">
+              <span class="line-num">4</span>
+              <code>try { const result = await next()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="d.signal 是融合了上游取消信号与本地定时器的派生信号！当用户按下停止键时，d.signal.aborted 同样会变成 true。直接检查 d.signal.aborted 会把上游用户取消或外层预算到期统统误判成本插件超时！正确写法必须像真实源码那样使用 timeoutOf(d.signal, TOOL_TIMEOUT) !== undefined 精确校验专属超时码。">
+              <span class="line-num">5</span>
+              <code>  if (d.signal.aborted) return toolTimeoutResult(timeoutMs)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="finally 还原信号写得很规范，回看第 5 行的条件判断为什么太宽泛了。">
+              <span class="line-num">6</span>
+              <code>  return result } finally { exec.signal = upstream }</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p032">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="在 repeat-tool-reminder 中，canonicalize 先对 JSON 参数递归按属性名排序（sortJsonValue），因此属性顺序不同的两个对象具有完全相同的键；同时 exclude 列表中的 todo_write 对计数链完全透明（既不计数也不重置），所以第 3 次 read_file 精准命中默认首档阈值 3！"
+               data-explanation-wrong="回顾 repeat-tool-reminder 的两个精妙细节：第一，sortJsonValue 会把参数对象的键名排序，改变 JSON 字段顺序算同一次重复；第二，exclude 中的工具是透明穿透的，夹在中间调用不会打断或清零连续重复计数！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 死循环识别规则推演</span>
+              <p>在默认基础配置下（<code>thresholds: [3, 5, 8]</code>，且 <code>todo_write</code> 位于 <code>exclude</code> 列表中），大模型依次发起了以下 4 次工具调用：<br>
+              ① <code>read_file({"path": "a.ts", "offset": 0})</code><br>
+              ② <code>read_file({"offset": 0, "path": "a.ts"})</code><br>
+              ③ <code>todo_write({"todos": ["继续检查 a.ts"]})</code><br>
+              ④ <code>read_file({"path": "a.ts", "offset": 0})</code></p>
+            </div>
+            <h3 class="quiz-question">当第 ④ 次调用执行完毕流经 <code>tools/post-execute</code> 时，<code>repeat-tool-reminder</code> 会做出什么反应？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>精准判定为连续第 3 次相同调用（JSON 键序规范化后一致，且 todo_write 透明穿透不重置计数），在 additionalContexts 中附上首档温和提醒</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为第 ② 次的 JSON 字段顺序变了且中间夹了第 ③ 次 todo_write，计数被重置为 1，不发出任何提醒</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接抛出异常强行终止整个智能体回合</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="dsh base 配置专门将 wait_agent、job_output 等等待外部异步状态推进的工具放入 restartCountAfter：只要调用成功返回就会清空重复计数链且自身不计入重复；若调用报错失败则按普通调用正常计数，防止模型对着不存在的任务 ID 死磕。"
+               data-explanation-wrong="查看 repeat-tool-reminder 的配置项对比：exclude 是透明跳过但保留前后链条；真正用于在每次成功轮询等待后清空计数链、避免正常等待被误报死循环的配置项是 restartCountAfter！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 合法轮询等待的配置调优</span>
+              <p>你开发了一个新的后台构建查询工具 <code>poll_build_status</code>：在大型编译任务运行期间，大模型每隔十秒就会用相同的 <code>{"buildId": "b-101"}</code> 参数调用它查看最新编译进度，有时在两次轮询之间还会调用 <code>list_targets</code>。你希望只要 <code>poll_build_status</code> 成功返回就不触发重复警告，但如果传入了错误的 <code>buildId</code> 连续报错则照常警告。</p>
+            </div>
+            <h3 class="quiz-question">你应该把 <code>poll_build_status</code> 填进 <code>repeat-tool-reminder</code> 的哪个配置字段里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>填进 include 字段，只监控这一个工具</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>填进 restartCountAfter 字段——成功调用时自动清空计数链且自身不计数，调用失败时仍按常规重复计数触发提醒</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 thresholds 改成 [9999]，彻底放弃所有工具的死循环保护</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p032')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p032')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 032 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p031.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 031 讲</span>
+        <span class="tb-pager-title">缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p033.html">
+        <span class="tb-pager-dir">下一讲 · 第 033 讲 →</span>
+        <span class="tb-pager-title">统一模型方言 llm/llm：消息词表、思维链与流式帧协议源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 032 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

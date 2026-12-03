@@ -1,0 +1,318 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：设计院蓝图审阅室 vs 工厂成品出货港</h2>
+        <p>
+          第一次克隆下拥有上百个子包的<span class="term" data-definition="单仓多包（Monorepo）指将上百个相互关联的子项目（如核心引擎、工具插件、网页界面、SDK）存放在同一个 Git 仓库中协同演进的工程组织方式。">单仓多包（Monorepo）</span>项目时，很多工程师都有过痛苦回忆：改了一行底层小函数，想跑个单元测试，却得先苦等五分钟全仓编译打包，稍微漏编一个包就会读到上次残留的旧文件！
+        </p>
+        <p>
+          DeepSeek Harness 用「分道通行」彻底终结了这种等待：它把工程世界一刀切为互不混用的两个平面——日常跑测试、跑静态门禁直接在<strong>设计院蓝图审阅室</strong>（<span class="term" data-definition="源码平面（Source Plane）指测试运行器与静态检查脚本通过 tsconfig paths 将跨包导入直接解析到各包 src/*.ts 原始源码，在干净工作树上无需预编译即可秒级启动。">源码平面，Source Plane</span>）里直连最新 <code>src/</code> 源码；只有真正启动桌面端、网页打包产物或检验发包规范时，才走<strong>工厂成品出货港</strong>（<span class="term" data-definition="产物平面（Artifact Plane）指经由 tsc 与 tsdown 编译打包输出到各包 lib/ 目录下的标准 JavaScript 与 .d.ts 类型声明产物，供生产环境加载与发包门禁消费。">产物平面，Artifact Plane</span>）。
+        </p>
+        <p>
+          与此同时，由于 Node 宿主端（Host）与浏览器客户端（Client）都会利用 TypeScript 的<span class="term" data-definition="声明合并（Declaration Merging）是 TypeScript 允许不同包各自打开同一个全局接口（如 Cordis 的 Context）追加自定义服务字段的扩展机制。">声明合并（Declaration Merging）</span>往同一个 <code>Context</code> 接口挂载同名但实现迥异的服务（如两端的 <code>sessions</code>），DSH 进一步将类型检查拆成两张完全隔离的<span class="term" data-definition="编译器面孔（Compiler Faces）指仓库将 Node 宿主代码归入 tsconfig.host.json、浏览器客户端代码归入 tsconfig.client.json 分别独立构建类型程序，防止两端同名 Context 扩展发生冲突。">编译器面孔（Compiler Faces）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📐</div>
+            <h4 class="pattern-title">源码平面：零构建秒跑测试</h4>
+            <p class="pattern-desc">根级 <code>tsconfig.base.json</code> 通过<span class="term" data-definition="路径别名映射（tsconfig paths）是编译器配置中的地址簿，在开发和测试阶段将 @deepseek-ai/dsh-* 包名直接映射到对应的 ./packages/*/*/src/index.ts 源文件。">路径别名映射（tsconfig paths）</span>直指各包 <code>src</code>，刚拉下代码一秒钟不用编译即可直接运行 Vitest 单元测试。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🎭</div>
+            <h4 class="pattern-title">双面孔隔离：Host 与 Client</h4>
+            <p class="pattern-desc">根 <code>tsconfig.json</code> 设 <code>files: []</code> 不装任何文件，仅作为导航入口指向 <code>tsconfig.host.json</code> 与 <code>tsconfig.client.json</code> 两套独立聚合程序。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚢</div>
+            <h4 class="pattern-title">严控包表面：Loader 四件套</h4>
+            <p class="pattern-desc">函数式插件主入口只导出 <code>name</code>、<code>inject</code>、<code>Config</code>、<code>apply</code>，绝不为跑单测而随便把内部辅助函数暴露成永久公共 API。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么根 <code>tsconfig.base.json</code> 严禁添加 <code>include</code> 字段？</strong>
+            <p>因为所有子包和 Vitest 路径解析插件都继承自它；一旦往里面写了 <code>include</code>，文件范围就会泄漏进每一个子包工程，瞬间破坏全仓无死角的路径映射门面！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流与工程平面追踪：蓝图直连与成品流水线</h2>
+        <p>
+          点击下方三个标签切换透视镜，看清日常改代码跑单测、双面孔类型检查与全量产物构建各自走哪条通道：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p103-src', this)">1. 源码平面（零构建跑测试）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p103-face', this)">2. 双编译器面孔（防合并撞车）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p103-art', this)">3. 产物平面（打包与发包校验）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-5)">
+            <div class="layer" id="layer-p103-src" style="display: block">
+              <div class="file-tree" style="margin: 0">
+                <div class="ft-folder">
+                  <span class="ft-name">Vitest / tsx 静态分析门禁</span>
+                  <span class="ft-desc">在全新干净仓库直接启动，无需预置 lib/ 目录</span>
+                  <div class="ft-children">
+                    <div class="ft-file">
+                      <span class="ft-name">tsconfig.base.json (paths)</span>
+                      <span class="ft-desc">拦截 @deepseek-ai/dsh-* 导入请求</span>
+                    </div>
+                    <div class="ft-file">
+                      <span class="ft-name">packages/*/*/src/index.ts</span>
+                      <span class="ft-desc">毫秒级直达最新 TypeScript 源码，改完即测，永不读到过期产物！</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p103-face" style="display: none">
+              <div class="file-tree" style="margin: 0">
+                <div class="ft-file">
+                  <span class="ft-name">tsconfig.json (files: [])</span>
+                  <span class="ft-desc">纯导航空壳解决方案根，严禁直接展平为单一 ts.Program</span>
+                </div>
+                <div class="ft-folder">
+                  <span class="ft-name">tsconfig.host.json</span>
+                  <span class="ft-desc">Node 宿主聚合面：核心运行时、工具、CLI、后端测试与脚本</span>
+                </div>
+                <div class="ft-folder">
+                  <span class="ft-name">tsconfig.client.json</span>
+                  <span class="ft-desc">浏览器聚合面：packages/client/*、apps/web 与前端组件测试</span>
+                </div>
+              </div>
+            </div>
+            <div class="layer" id="layer-p103-art" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">A</div>
+                  <div class="step-body">
+                    <strong><code>pnpm run build:artifacts</code>（生产全部运行时与类型产物）</strong>
+                    <p>按序构建原生扩展、生成 Typert 元数据、编译打包 Host 与 Desktop，随后再编译打包 Client 与 Web（防止双面孔拆包覆写共享声明文件）。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">B</div>
+                  <div class="step-body">
+                    <strong><code>pnpm run build:check</code>（检验全仓测试与脚本）</strong>
+                    <p>基于磁盘上最新产出的 <code>lib/types</code> 声明文件，并发检查 Host 与 Client 两套聚合测试程序；交付前务必在最新产物上跑通它！</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p103-typert","label":"1. generate-typert.ts 扫描源码平面 Host 类型，提前生成反射元数据与跨端 @Remote 声明"},
+          {"highlight":"flow-p103-host","label":"2. tsc 编译 Host 包声明到 lib/types，随后 tsdown 打包 Host 运行时与桌面端主包","packet":true,"from":"p103-typert","to":"p103-host"},
+          {"highlight":"flow-p103-client","label":"3. 等 Host 与桌面打包稳妥落地后，再启动 Client 侧 tsc 编译与浏览器 bundle 打包，避免共享目录读写打架","packet":true,"from":"p103-host","to":"p103-client"},
+          {"highlight":"flow-p103-check","label":"4. build:check 与 publint / NodeNext 门禁对最终 lib/ 成品做严苛出厂质检！","packet":true,"from":"p103-client","to":"p103-check"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p103-typert">
+              <div class="flow-actor-icon">🧬</div>
+              <span>协议元数据生成<br>(Typert Gen)</span>
+            </div>
+            <div class="flow-actor" id="flow-p103-host">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>宿主面编译打包<br>(Host Face)</span>
+            </div>
+            <div class="flow-actor" id="flow-p103-client">
+              <div class="flow-actor-icon">🌐</div>
+              <span>客户端编译打包<br>(Client Face)</span>
+            </div>
+            <div class="flow-actor" id="flow-p103-check">
+              <div class="flow-actor-icon">✅</div>
+              <span>聚合与发包门禁<br>(Check &amp; Hygiene)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」查看产物平面构建流水线的依赖顺序</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：精读根 tsconfig.json 与标准包导出表</h2>
+        <p>
+          打开仓库根目录的 <code>tsconfig.json</code> 全文（一共只有 15 行），看看注释里大写加粗的 <code>NEVER</code> 警告是如何守护双面孔边界的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 tsconfig.json · L1–L15</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">{</span>
+<span class="code-line">  <span class="code-comment">// Solution file: the whole-repo graph for `tsc -b tsconfig.json` and the</span></span>
+<span class="code-line">  <span class="code-comment">// tsserver entry. `extends` carries the base paths for get-tsconfig</span></span>
+<span class="code-line">  <span class="code-comment">// consumers — tsx running scripts/ (no nearer tsconfig)</span></span>
+<span class="code-line">  <span class="code-comment">// resolves workspace imports through this file. `files: []` keeps it</span></span>
+<span class="code-line">  <span class="code-comment">// program-less, so the host/client cordis Context merges never meet.</span></span>
+<span class="code-line">  <span class="code-comment">// NEVER add include/files entries, and NEVER flatten this solution into a</span></span>
+<span class="code-line">  <span class="code-comment">// single ts.Program (scripts seed tsconfig.host.json or tsconfig.client.json).</span></span>
+<span class="code-line">  <span class="code-property">"extends"</span>: <span class="code-string">"./tsconfig.base.json"</span>,</span>
+<span class="code-line">  <span class="code-property">"files"</span>: [],</span>
+<span class="code-line">  <span class="code-property">"references"</span>: [</span>
+<span class="code-line">    { <span class="code-property">"path"</span>: <span class="code-string">"./tsconfig.host.json"</span> },</span>
+<span class="code-line">    { <span class="code-property">"path"</span>: <span class="code-string">"./tsconfig.client.json"</span> }</span>
+<span class="code-line">  ]</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定位非常明确：它是编辑器 <code>tsserver</code> 自动发现子工程的总目录，同时给 <code>tsx scripts/...</code> 提供继承下来的源码 <code>paths</code> 解析能力。</p>
+              <p class="tl"><code>"files": []</code> 让它自身不包含任何编译单元，从而确保 Host 与 Client 对 <code>Context</code> 的同名扩展永远不会在同一个编译器实例里狭路相逢。</p>
+              <p class="tl">铁律警告：编写全仓 AST 扫描脚本时，必须明确指定 <code>tsconfig.host.json</code> 或 <code>tsconfig.client.json</code> 为入口，严禁把根配置揉成一个大程序。</p>
+              <p class="tl">通过 <code>references</code> 清晰指向宿主与客户端两套独立聚合工程。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>docs/defensive-patterns/package-surface.md</code> 中规定的子包 <code>package.json</code> 标准 <code>exports</code> 导出表——源码平面与产物平面的接口在此一目了然地汇合：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/defensive-patterns/package-surface.md · L94–L102</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">{</span>
+<span class="code-line">  <span class="code-property">"exports"</span>: {</span>
+<span class="code-line">    <span class="code-property">"."</span>: { <span class="code-property">"types"</span>: <span class="code-string">"./lib/types/index.d.ts"</span>, <span class="code-property">"default"</span>: <span class="code-string">"./lib/index.js"</span> },</span>
+<span class="code-line">    <span class="code-property">"./client"</span>: { <span class="code-property">"types"</span>: <span class="code-string">"./lib/types/client/index.d.ts"</span>, <span class="code-property">"default"</span>: <span class="code-string">"./lib/client.js"</span> },</span>
+<span class="code-line">    <span class="code-property">"./types"</span>: { <span class="code-property">"types"</span>: <span class="code-string">"./lib/types/types.d.ts"</span>, <span class="code-property">"default"</span>: <span class="code-string">"./lib/types/types.js"</span> },</span>
+<span class="code-line">    <span class="code-property">"./src/*"</span>: <span class="code-string">"./src/*"</span>,</span>
+<span class="code-line">    <span class="code-property">"./package.json"</span>: <span class="code-string">"./package.json"</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">全仓所有子包共用同一套标准导出键名，严禁某个包私自发明五花八门的局部子路径。</p>
+              <p class="tl"><code>"."</code> 与 <code>"./client"</code> 分别对应产物平面下的 Node 插件入口与浏览器客户端入口。</p>
+              <p class="tl"><code>"./src/*"</code> 为同包测试与受控源码工具留出通道，避免为了写单测而污染主入口 <code>"."</code> 的正式公共 API。</p>
+              <p class="tl">跨包内部依赖统一遵守家族规范：<code>@deepseek-ai/dsh-*</code> 一律写 <code>workspace:*</code>，<code>vendor/</code> 基础包写 <code>workspace:~</code>，由依赖扫描门禁自动强制核验。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：大型工程极速反馈的秘密</h2>
+        <p>
+          很多团队在项目膨胀到几十个子包后，开发体验直线坠落，连 AI 代理改完代码验证一次都要干等几分钟构建。DeepSeek Harness 的「双平面隔离 + 标准包表面」证明：只要严禁在模块顶层写 <code>await</code>、严禁手写自定义模块解析钩子、把源码映射统一收口到根 <code>paths</code>，百包大仓照样能跑出单文件小脚本般的敏捷度！
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">pnpm run test</span>
+            <span class="badge-desc">走源码平面秒级启动单元测试，无需先跑 <code>build</code>。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">pnpm run typecheck</span>
+            <span class="badge-desc">生成 Typert 契约后按引用图检查 Host 与 Client 双面孔，跳过耗时的前端打包。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">pnpm run build</span>
+            <span class="badge-desc">并发调度 <code>build:artifacts</code> 与 <code>build:check</code>，交付 TypeScript 改动前的完整验证金标准。</span>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p103">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="Host 与 Client 两边都在各自环境里对 Cordis Context 接口做了同名但不同类型的声明合并（例如 sessions）；一旦合并进同一个 ts.Program 就会触发接口属性类型冲突，因此脚本必须分别以 tsconfig.host.json 或 tsconfig.client.json 为种子构建程序。"
+               data-explanation-wrong="重读 tsconfig.json 的注释：根配置文件设置 files: [] 正是为了让 Host 与 Client 的 Cordis Context 声明合并永不碰面；强行把两边塞进同一个 ts.Program 会立刻引发同名属性类型撞车报错！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 编写全仓类型分析脚本</span>
+              <p>你正在 <code>scripts/</code> 目录下编写一个用 TypeScript Compiler API 检查导出类型的新门禁脚本，需要构造 <code>ts.Program</code> 来获取语义类型信息。</p>
+            </div>
+            <h3 class="quiz-question">为什么你必须显式以 <code>tsconfig.host.json</code> 或 <code>tsconfig.client.json</code> 为入口构造程序，严禁把全仓所有文件揉进单一 <code>ts.Program</code>？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 TypeScript 编译器规定单个项目最多只能包含 50 个文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Host 与 Client 两端通过声明合并往同一个 Cordis <code>Context</code> 接口挂载了同名但类型不同的服务，放入同一程序会直接产生类型冲突</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为根目录下的 <code>tsconfig.json</code> 文件已经被删除了</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="插件主入口 src/index.ts 严格只暴露 Loader 所需的四个标准成员（name、inject、Config、apply）；同包单元测试应直接通过相对路径 ../src/internal/parse-header.ts 导入内部模块，防止测试便利性演变成永久公开 API 负担。"
+               data-explanation-wrong="往函数式插件主入口随意追加第五个导出违反了 package-surface 规范（更不能在四个具名导出旁混加 export default，会导致 Loader 丢弃命名空间），跨包相对路径导入 ../../ 同样被严格禁止。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 守护插件包导出表面纯洁性</span>
+              <p>你在函数式插件包 <code>packages/web/web-fetch</code> 内部写了一个解析响应头的私有辅助函数 <code>src/internal/parse-header.ts</code>，现在想在同包单元测试 <code>tests/parse-header.spec.ts</code> 里直接测试它。</p>
+            </div>
+            <h3 class="quiz-question">按照 <code>package-surface</code> 防御规则，正确的导入方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在主入口 <code>src/index.ts</code> 里加一行 <code>export { parseHeader } from './internal/parse-header.ts'</code> 暴露给全世界</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在主入口 <code>src/index.ts</code> 的 <code>name/inject/Config/apply</code> 旁边再加一个 <code>export default { parseHeader }</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保持 <code>src/index.ts</code> 仅含 Loader 四件套不动，在同包测试文件中直接通过 <code>../src/internal/parse-header.ts</code> 导入</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p103')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p103')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

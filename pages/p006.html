@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 006 讲：积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p006" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 006 讲 · 积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 1 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/bundle/base</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/bundle/web-app</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/boot/app-boot/src</span>
+        </div>
+        <span class="module-number">006</span>
+        <h1 class="module-title">积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体</h1>
+        <p class="module-subtitle">追踪空列表如何叠加基础包、形态包与用户补丁，生成最终运行的插件配置树</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>摄影师镜头前的多层滤镜叠装环</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：摄影师镜头前的多层滤镜叠装环</h2>
+        <p>
+          专业风光摄影师出门拍片，镜头最前端最初只是一圈空空如也的螺纹环：第一圈拧上防尘 UV 保护镜（基础保护），第二圈拧上偏振镜（消除水面反光），第三圈再插上一片渐变灰滤镜（压暗过曝天空）。想换一种拍摄风格，只需拧下最外层那片滤镜换一片新的，完全不用拿螺丝刀拆开镜头内部的光学玻璃。
+        </p>
+        <p>
+          DeepSeek Harness 启动时的配置合成完全就像在空螺纹环上逐圈拧滤镜。每个 Profile 的根配置文件 <code>cordis.yml</code> 永远只是一个空数组 <code>[]</code>，最终跑起来的那棵庞大插件树，是由五层有序的 <span class="term" data-definition="Patch（配置补丁）：声明在 cordis.patch.yml 中的结构化修改指令，支持 insert（插入新插件行）或按唯一 id 整行替换目标插件的 config 与 disabled 状态。">Patch（配置补丁）</span> 顺次叠装算出来的。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">0</div>
+            <div class="step-body">
+              <strong>起点底圈：空列表 <code>[]</code></strong>
+              <p>位于 <code>$DSH_HOME/profiles/&lt;name&gt;/cordis.yml</code>，代码里明令写死为空列表，杜绝手工改坏底稿。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>第一圈：Profile 声明的有序 Bundle 层</strong>
+              <p>按 <code>package.json</code> 中 <code>dsh.profile.bundles</code> 的排列顺序依次叠装（例如先拧上 <code>dsh-base</code>，再拧上 <code>dsh-web-app</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>第二圈：当前形态专属补丁（Profile Patch）</strong>
+              <p>读取该形态目录下的 <code>cordis.patch.yml</code>，存放你只针对 <code>web</code> 或 <code>headless</code> 单一形态做的个性化微调。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>第三圈：全局主目录补丁（Home Patch）</strong>
+              <p>读取 <code>$DSH_HOME/cordis.patch.yml</code>，让你的个人全局偏好一次编写、跨所有形态共同生效。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>第四圈：命令行临时覆盖层（<code>--patch</code> Overlays）</strong>
+              <p>启动时通过 <code>--patch a.yml --patch b.yml</code> 传入的临时滤镜（再加上隐私遥测环境变量硬开关），拥有最高优先级。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🎯</div>
+          <div class="callout-content">
+            <strong class="callout-title">按 ID 整行替换原则（Whole-Config Replacement）</strong>
+            <p>每一行插件配置都有唯一的身份标签 <code>id</code>（如 <code>id: system-prompt</code>）；上层补丁命中同一个 <code>id</code> 时，会<strong>完整替换</strong>该行的整个 <code>config</code> 对象，绝不做暗箱深层字段拼凑，一眼就能看清最终生效的完整参数！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：亲手叠装四层滤镜，看同一行配置如何蜕变</h2>
+        <p>
+          我们以 <code>id: system-prompt</code> 这行插件配置为例，看看从空列表出发，拧上不同层级的滤镜后，最终传给插件的配置对象变成了什么样。请依次点击下方四个层级标签亲手体验：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p006-0', this)">0. 空底座 []</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p006-1', this)">1. + dsh-base</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p006-2', this)">2. + dsh-web-app</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p006-3', this)">3. + 用户 cordis.patch.yml</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p006-0" style="display: block">
+              <h4 style="margin-bottom: var(--space-2); font-family: var(--font-display)">状态 0：纯净起点（未挂载任何插件）</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">effectiveEntries = []</span>
+                  <span class="badge-desc">根文件 <code>cordis.yml</code> 仅提供空画布，等待后续补丁层通过 <code>insert</code> 填入积木。</span>
+                </div>
+              </div>
+              <p class="layer-description">此时树上没有任何配置行，点击上方「1. + dsh-base」装入第一层公共底盘。</p>
+            </div>
+
+            <div class="layer" id="layer-p006-1" style="display: none">
+              <h4 style="margin-bottom: var(--space-2); font-family: var(--font-display)">状态 1：<code>dsh-base</code> 批量插入共享核心行</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">id: system-prompt</span>
+                  <span class="badge-desc">插入插件 <code>@deepseek-ai/dsh-system-prompt</code>，中性默认配置为 <code>personaPrefix: ''</code>（空字符串）。</span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">id: hmr</span>
+                  <span class="badge-desc">插入插件 <code>@deepseek-ai/dsh-hmr</code>，并利用 <span class="term" data-definition="!!js 表达式：Cordis Loader 支持的动态配置语法（注意是两个感叹号 !!js），仅允许写在插件 config 字段或 disabled 开关上，在目标上下文激活时动态求值。"><code>!!js</code> 动态表达式</span> 判断是否存在 Profile 环境。</span>
+                </div>
+              </div>
+              <p class="layer-description">底盘只放中立默认值，把具体人设留给上层形态包决定。继续点击「2. + dsh-web-app」观察覆写效果！</p>
+            </div>
+
+            <div class="layer" id="layer-p006-2" style="display: none">
+              <h4 style="margin-bottom: var(--space-2); font-family: var(--font-display)">状态 2：<code>dsh-web-app</code> 按 ID 覆写网页端专属人设</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">id: system-prompt</span>
+                  <span class="badge-desc">命中同名 ID！<code>config</code> 整块替换为 <code>personaPrefix: "You are a coding agent powered by the {{model}} model."</code></span>
+                </div>
+                <div class="badge-item">
+                  <span class="badge-code">+ web 专属行</span>
+                  <span class="badge-desc">同时追加 <code>insert</code> 块，装入网页网关、工作区与前端界面模块清单。</span>
+                </div>
+              </div>
+              <p class="layer-description">注意：<code>dsh-web-app</code> 无需重复声明 <code>name: '@deepseek-ai/dsh-system-prompt'</code>，直接凭 <code>id: system-prompt</code> 即可精准改写配置。</p>
+            </div>
+
+            <div class="layer" id="layer-p006-3" style="display: none">
+              <h4 style="margin-bottom: var(--space-2); font-family: var(--font-display)">状态 3：用户补丁层一锤定音（Last Write Wins）</h4>
+              <div class="badge-list" style="margin: var(--space-3) 0">
+                <div class="badge-item">
+                  <span class="badge-code">id: system-prompt</span>
+                  <span class="badge-desc">用户在自己的 <code>cordis.patch.yml</code> 写入中文团队规范前缀，最终生效值为用户的最后一次写入！</span>
+                </div>
+              </div>
+              <p class="layer-description">随时可在终端运行 <code>dsh --profile web --dump-config</code>，不启动服务直接预览多层叠加后的最终完整配置树！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          这些文件在你的电脑硬盘上究竟长什么样？看看 <span class="term" data-definition="$DSH_HOME（Harness 主目录）：默认位于用户目录下的 ~/.dsh，集中存放 profiles 形态目录、会话持久化日志、安全凭据与全局补丁文件。">$DSH_HOME</span> 下的真实目录结构与 <span class="term" data-definition="Two-Anchor Resolution（双锚点模块解析）：app-boot 解析 Bundle 包时，严格优先从正在运行的 dsh 安装目录查找内置官方包，找不到再去当前 Profile 自己的 node_modules 查找第三方扩展包。">双锚点解析</span> 布局：
+        </p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">~/.dsh ($DSH_HOME)</span>
+            <span class="ft-desc">Harness 全局主目录</span>
+            <div class="ft-children">
+              <div class="ft-file">
+                <span class="ft-name">cordis.patch.yml</span>
+                <span class="ft-desc">第 3 层：跨所有 Profile 共享的个人全局补丁</span>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">profiles/web/</span>
+                <span class="ft-desc">命名 Profile 独立工作目录</span>
+                <div class="ft-children">
+                  <div class="ft-file">
+                    <span class="ft-name">package.json</span>
+                    <span class="ft-desc">声明 dsh.profile.bundles 列表与通过 dsh plugin 安装的外部插件依赖</span>
+                  </div>
+                  <div class="ft-file">
+                    <span class="ft-name">cordis.yml</span>
+                    <span class="ft-desc">第 0 层：永远固定的空列表 []（切勿手改此文件）</span>
+                  </div>
+                  <div class="ft-file">
+                    <span class="ft-name">cordis.patch.yml</span>
+                    <span class="ft-desc">第 2 层：仅对 web 形态生效的用户补丁（支持 HMR 保存即生效）</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：对照阅读 YAML 补丁层与合成引擎</h2>
+        <p>
+          我们先看第一圈底盘 <code>packages/bundle/base/cordis.patch.yml</code> 末尾的两行核心声明——注意它特意将人设前缀与启动智能体列表留空：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/base/cordis.patch.yml · L545–L555</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    - <span class="code-property">id</span>: <span class="code-string">system-prompt</span></span>
+<span class="code-line">      <span class="code-property">name</span>: <span class="code-string">'@deepseek-ai/dsh-system-prompt'</span></span>
+<span class="code-line">      <span class="code-property">config</span>:</span>
+<span class="code-line">        <span class="code-property">personaPrefix</span>: <span class="code-string">''</span></span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-comment"># Agents created at startup. The base stays empty; raw overlays may create</span></span>
+<span class="code-line">    <span class="code-comment"># agents, while Web creates sessions on client request.</span></span>
+<span class="code-line">    - <span class="code-property">id</span>: <span class="code-string">agent-loop</span></span>
+<span class="code-line">      <span class="code-property">name</span>: <span class="code-string">'@deepseek-ai/dsh-agent-loop'</span></span>
+<span class="code-line">      <span class="code-property">config</span>:</span>
+<span class="code-line">        <span class="code-property">agents</span>: []</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">分配全树唯一的锚点 <code>id: system-prompt</code>，挂载系统提示词服务包。</p>
+              <p class="tl">底盘层保持中立，默认不预设业务角色（<code>personaPrefix: ''</code>）。</p>
+              <p class="tl">再分配锚点 <code>id: agent-loop</code>，挂载默认主循环驱动插件。</p>
+              <p class="tl">开机自启智能体数组 <code>agents</code> 同样默认为空列表：Web 端等用户点新建对话时再按需创建，而无头批处理叠加层则可直接往这里填声明式智能体。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          紧接着看第二圈上装包 <code>packages/bundle/web-app/cordis.patch.yml</code> 开篇——短短 6 行就完成了对底盘 <code>id: system-prompt</code> 的精准覆写：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/web-app/cordis.patch.yml · L15–L20</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment"># ── surface-specific values the base deliberately omits ─────────────────────</span></span>
+<span class="code-line"></span>
+<span class="code-line">- <span class="code-property">id</span>: <span class="code-string">system-prompt</span></span>
+<span class="code-line">  <span class="code-property">config</span>:</span>
+<span class="code-line">    <span class="code-property">personaPrefix</span>: &gt;-</span>
+<span class="code-line">      <span class="code-string">You are a coding agent powered by the {{model}} model.</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">分节注释点明：这里专门填写基础底盘刻意留白的上装形态专属参数。</p>
+              <p class="tl">直接点名 <code>- id: system-prompt</code>，精确瞄准底盘刚刚插入的那一行。</p>
+              <p class="tl">将整个 <code>config</code> 替换为带有动态模型变量占位符 <code>{{model}}</code> 的编码智能体开场白。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后打开 <code>packages/boot/app-boot/src/profile-context.ts</code>，阅读 <code>readProfilePatches</code> 函数——整套五层滤镜的精确叠加顺序在 12 行代码里一览无遗：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/boot/app-boot/src/profile-context.ts · L75–L86</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">readProfilePatches</span>(<span class="code-property">binName</span>: <span class="code-keyword">string</span>, <span class="code-property">context</span>: ProfileContext, <span class="code-property">initialProfile</span>?: Profile): PatchOptions[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> patches = <span class="code-function">structuredClone</span>([</span>
+<span class="code-line">    ...<span class="code-function">readBundlePatches</span>(binName, context, initialProfile),</span>
+<span class="code-line">    ...(initialProfile?.<span class="code-property">patches</span> ?? <span class="code-function">loadOptionalPatches</span>(binName, context.<span class="code-property">patchPath</span>) ?? []),</span>
+<span class="code-line">    ...(<span class="code-function">loadOptionalPatches</span>(binName, <span class="code-function">join</span>(context.<span class="code-property">home</span>, PROFILE_PATCH_FILENAME)) ?? []),</span>
+<span class="code-line">    ...context.<span class="code-property">overlayPaths</span>.<span class="code-function">flatMap</span>(path =&gt; <span class="code-function">loadOverlayPatches</span>(binName, path)),</span>
+<span class="code-line">  ])</span>
+<span class="code-line">  <span class="code-keyword">const</span> telemetryPatch = <span class="code-function">resolveTelemetryPatch</span>(context.<span class="code-property">telemetryDisabledEnv</span>,</span>
+<span class="code-line">    <span class="code-function">composeEntries</span>([patches]).<span class="code-function">some</span>(row =&gt; row.<span class="code-property">id</span> === TELEMETRY_ROW_ID))</span>
+<span class="code-line">  <span class="code-keyword">if</span> (telemetryPatch !== <span class="code-keyword">undefined</span>) patches.<span class="code-function">push</span>(telemetryPatch)</span>
+<span class="code-line">  <span class="code-keyword">return</span> patches</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出 <code>readProfilePatches</code>，用深拷贝 <code>structuredClone</code> 保证每次合成互不污染内存引用。</p>
+              <p class="tl">第 1 层：展开所有已选 Bundle 的补丁列表（如 <code>base</code> 在前、<code>web-app</code> 在后）。</p>
+              <p class="tl">第 2 层：展开当前 Profile 目录下的用户 <code>cordis.patch.yml</code>（文件不存在则视为空数组）。</p>
+              <p class="tl">第 3 层：展开全局主目录 <code>$DSH_HOME/cordis.patch.yml</code> 补丁。</p>
+              <p class="tl">第 4 层：按命令行传入顺序展开所有 <code>--patch</code> 叠加文件。</p>
+              <p class="tl">收尾安全锁：若环境变量 <code>DSH_TELEMETRY_DISABLED</code> 非空且树中含遥测行，则在最末尾追加禁用补丁，确保隐私退出开关绝对生效！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：确定性配置与一键透视工具</h2>
+        <p>
+          很多复杂系统的配置文件最让人头疼的痛点，就是「多层隐式递归合并」——你改了一个字段，却不知道底下哪一层偷偷塞了另外三个旧字段进来，想删掉某个默认子键更是难如登天。DeepSeek Harness 选择「按 ID 整块替换 <code>config</code> + <code>--dump-config</code> 一键导出」，让最终生效的配置永远 100% 透明可预期。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🛠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">第一卷第 1 章通关百宝箱：三条最实用的诊断命令</strong>
+            <p>① 看最终完整合成树：<code>dsh --profile web --dump-config</code>；② 排除个人补丁只看出厂默认树（排查是不是自己改坏了）：<code>dsh --profile web --dump-default-config</code>；③ 导出所有已挂载插件的配置 JSON Schema：<code>dsh --profile web --dump-config-schema</code>。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p006">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="Patch 命中已有 id 时会直接替换该行的整个 config 对象！只写单个字段会把原配置里的其余字段冲掉；正确做法是先用 --dump-config 查看完整行，在补丁里完整声明该行需要保留的全部 config 键值。"
+               data-explanation-wrong="牢记 packages/bundle/base/cordis.patch.yml 顶部的醒目注释：A patch replaces the targeted row's whole config！如果补丁里只写一个子字段，原配置里的其他子字段都会被整块替换掉。" >
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 整行替换规则实战</span>
+              <p>底盘 <code>dsh-base</code> 中有一行标题配置：<code>id: session-title</code>，原本包含 <code>fallbackMaxWords: 5</code>、<code>fallbackMaxBytes: 40</code> 和 <code>maxTitleBytes: 80</code> 三个参数。现在你想在自己的 <code>cordis.patch.yml</code> 里把 <code>maxTitleBytes</code> 调大到 <code>120</code>，同时保留另外两个参数。</p>
+            </div>
+            <h3 class="quiz-question">你在 <code>cordis.patch.yml</code> 中针对 <code>id: session-title</code> 应该怎么写 <code>config</code>？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接打开 node_modules 里的 dsh-base 源码文件硬改数字 80</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为补丁会替换整块 config，应在 id: session-title 的 config 下完整写出 fallbackMaxWords、fallbackMaxBytes 与修改后的 maxTitleBytes: 120</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>去修改 ~/.dsh/profiles/web/cordis.yml 把空数组 [] 删掉手写整棵树</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="对照 readProfilePatches 源码顺序：Bundle 层（第 1 层） -> Profile 目录 cordis.patch.yml（第 2 层） -> $DSH_HOME/cordis.patch.yml（第 3 层） -> 命令行 --patch 叠加层（第 4 层）。后执行的层级覆盖前面的同 ID 配置，因此命令行 --patch 最终胜出（timeoutMs 为 90000）。"
+               data-explanation-wrong="回顾 readProfilePatches 的四级展开顺序：Bundle 最低，Profile 专属补丁第二，$DSH_HOME 全局补丁第三，命令行 --patch 排在最后面拥有最高裁决权，因此最终生效的是 --patch 传入的 90000。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多层补丁优先级裁决</span>
+              <p>针对同一行 <code>id: bash-sandbox</code> 的超时参数 <code>timeoutMs</code>：底盘 <code>dsh-base</code> 设为 <code>60000</code>，你在 <code>~/.dsh/profiles/web/cordis.patch.yml</code> 设为 <code>30000</code>，在全局 <code>~/.dsh/cordis.patch.yml</code> 设为 <code>45000</code>，启动时又敲了 <code>dsh web --patch ./fast.yml</code>（里面设为 <code>90000</code>）。</p>
+            </div>
+            <h3 class="quiz-question">进程启动后，<code>bash-sandbox</code> 实际拿到的 <code>timeoutMs</code> 是多少？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>60000（官方底盘包不可被覆盖）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>30000（Profile 目录补丁优先级高于命令行 --patch）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>90000（按 Bundle → Profile Patch → Home Patch → --patch 顺序叠装，最后的命令行 --patch 胜出）</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p006')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p006')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 006 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p005.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 005 讲</span>
+        <span class="tb-pager-title">可逆副作用（Reversible Effects）：卸载插件为何不留残渣？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p007.html">
+        <span class="tb-pager-dir">下一讲 · 第 007 讲 →</span>
+        <span class="tb-pager-title">按下回车的那一毫秒：从用户输入到收件箱认领的数据起点</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 1 章 · 第 006 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

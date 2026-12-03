@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 094 讲：哲学二：能力接缝（Capability Seam）三元论——拆与合的黄金边界 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p094" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 094 讲 · 哲学二：能力接缝（Capability Seam）三元论——拆与合的黄金边界</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 16 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/capability-seams.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/README.md</span>
+            <span class="tb-pill tb-pill-muted">📂 scripts/product-package-policy.ts</span>
+        </div>
+        <span class="module-number">094</span>
+        <h1 class="module-title">哲学二：能力接缝（Capability Seam）三元论——拆与合的黄金边界</h1>
+        <p class="module-subtitle">什么时候该拆成三个独立包，什么时候允许合并？深入研读能力接缝演化法则与依赖单向铁律</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>电网标准接口：电厂与家电各自升级换代而墙上插座十年不变</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：电网标准接口——电厂与家电各自升级换代而墙上插座十年不变</h2>
+        <p>
+          把所有部件做成插件之后，第二个灵魂拷问马上就来了：<strong>包到底该拆多细？</strong>拆得太碎，改一个小功能要在十几个空壳目录之间跳来跳去；糊成一团，想把本地读写文件切换到远程云服务器时，连给大模型看的提示词都要跟着重写。
+        </p>
+        <p>
+          DeepSeek Harness 给出了精确如标尺的答案——<span class="term" data-definition="能力接缝（Capability Seam）指将一项可替换的系统能力划分为「服务定义、服务提供者、消费者」三个明确角色的完整契约切口。">能力接缝（Capability Seam）</span>三元论。它就像现代家庭电网：墙上的国标三孔插座十年不变，屋外的发电厂可以从火电升级成核电、光伏，屋里的家电可以从电风扇换成变频空调，两边各自迭代却永远即插即用。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">1. 服务定义（Service Definition）</h4>
+            <p class="pattern-desc">墙上的<strong>标准插座图纸</strong>（如 <code>dsh-fs</code>、<code>dsh-shell</code>）。只声明抽象接口、请求/响应类型与 <code>ctx</code> 键名，不包含具体执行代码。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⚡</div>
+            <h4 class="pattern-title">2. 服务提供者（Service Provider）</h4>
+            <p class="pattern-desc">幕后的<strong>发电厂</strong>（如 <code>fs-local</code>、<code>fs-ssh</code>、<code>bash-sandbox</code>）。负责针对特定环境真正干活，对大模型提示词一无所知。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">❄️</div>
+            <h4 class="pattern-title">3. 消费者（Consumer）</h4>
+            <p class="pattern-desc">插电工作的<strong>家用电器</strong>（最常见的是面向模型的工具包 <code>tool-fs</code>、<code>tool-bash</code>）。只认墙上的插座，负责把能力包装成模型易懂的工具说明。</p>
+          </div>
+        </div>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>完整性铁律：三个角色缺一不可</strong>
+              <p>新增一项可插拔能力时，必须同时设计清定义、提供者与消费者三个角色；孤零零只有一个角色算不上一道能力接缝。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>拆合黄金边界：<span class="term" data-definition="演化独立性（Evolution Independence）指两个角色是否会因为不同的外部原因、按不同的节奏独立修改或被多方复用；具备演化独立性才拆成独立 npm 包，同生共死则允许合并。">演化独立性（Evolution Independence）</span></strong>
+              <p>当存在多个后端实现（如本地 vs SSH）或多个独立消费者时，拆成三个包；当定义与唯一提供者同生共死（如 <code>working-directory</code>），允许合并在同一个包内。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong><span class="term" data-definition="单向依赖铁律（One-Way Dependency Rule）指提供者与消费者都只能单向依赖服务定义包，消费者与具体提供者之间严禁互相导入。">单向依赖铁律</span>：电厂与冰箱绝不私拉电线</strong>
+              <p>扩展插件永远只依赖 <code>Service Definition</code>，绝不直接导入具体的 <code>Service Provider</code>，由 CI 模块依赖图门禁实时守卫。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流与分层切换：为什么换一个底层提供者就能搬走整座执行世界？</h2>
+        <p>
+          三元接缝最震撼的威力体现在<span class="term" data-definition="执行世界（Execution World）指文件系统（ctx.fs）、子进程管理（ctx.subprocess）与沙盒限制（ctx.sandbox）共同构成的底层操作系统环境；成对切换它们的提供者即可将全套上层工具整体迁移到另一台机器。">执行世界（Execution World）</span>的整体迁移上。点击下方三个标签页，切换观察本地模式、SSH 远程模式与同包合并模式下的真实接线关系：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p094-local', this)">💻 本地默认接线</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p094-ssh', this)">🌐 SSH 远程接缝切换</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p094-merged', this)">🤝 合理合包特例</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-surface); padding: var(--space-6)">
+            <div class="layer" id="layer-p094-local" style="display: block">
+              <h4 style="margin-top:0;color:var(--color-accent)">场景 A：本地工作区（默认 dsh-base 组合）</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">消</div><p><code>tool-fs</code><br><code>tool-bash</code><br><code>lsp-stdio</code></p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">定</div><p><code>ctx.fs</code><br><code>ctx.subprocess</code><br><code>ctx.sandbox</code></p></div>
+                <span class="flow-arrow">←</span>
+                <div class="flow-step"><div class="flow-step-num">供</div><p><code>fs-local</code><br><code>subprocess-local</code><br><code>sandbox-local</code></p></div>
+              </div>
+              <p class="layer-description">消费者工具与提供者双向对准中间的插座定义：<code>tool-fs</code> 调用 <code>ctx.fs</code>，背后由 <code>fs-local</code> 读写本机磁盘；<code>lsp-stdio</code> 通过 <code>ctx.subprocess</code> 在本机拉起语言服务器。</p>
+            </div>
+
+            <div class="layer" id="layer-p094-ssh" style="display: none">
+              <h4 style="margin-top:0;color:var(--color-accent)">场景 B：一行补丁切入 SSH 远端机器（零工具分叉！）</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">消</div><p><code>tool-fs</code> (未改)<br><code>tool-bash</code> (未改)<br><code>lsp-stdio</code> (未改)</p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">定</div><p><code>ctx.fs</code> (不变)<br><code>ctx.subprocess</code> (不变)<br><code>ctx.sandbox</code> (不变)</p></div>
+                <span class="flow-arrow">←</span>
+                <div class="flow-step"><div class="flow-step-num">供</div><p><code>fs-ssh</code><br><code>subprocess-ssh</code><br><code>sandbox-ssh</code></p></div>
+              </div>
+              <p class="layer-description">只需把右侧提供者成对替换为 <code>packages/ssh/</code> 下的远程实现，左侧所有的文件读写工具、Bash 终端、交互式 PTY 乃至 LSP 代码诊断瞬间全部在远端 Linux 服务器上运行，无需为 SSH 单独复制一份工具代码！</p>
+            </div>
+
+            <div class="layer" id="layer-p094-merged" style="display: none">
+              <h4 style="margin-top:0;color:var(--color-accent)">场景 C：无独立演化需求时合二为一（拒绝教条主义拆包）</h4>
+              <div class="flow-steps">
+                <div class="flow-step"><div class="flow-step-num">消</div><p><code>tool-fs</code> / <code>tool-bash</code><br><code>subagent</code> / <code>tool-lsp</code></p></div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step"><div class="flow-step-num">合</div><p><code>working-directory</code><br>(Definition + Provider 合体)</p></div>
+              </div>
+              <p class="layer-description">会话工作目录 <code>ctx.workingDirectory</code> 只有唯一的会话投影实现，它的接口定义与实现代码同频演化，因此合在同一个 <code>packages/session/working-directory</code> 包里，省去无意义的跨包跳转。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          看看真实仓库目录树是如何把这套三元结构映射得一清二楚的：
+        </p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">packages/</span>
+            <span class="ft-desc">全仓库按能力家族（Capability Family）分组</span>
+            <div class="ft-children">
+              <div class="ft-folder">
+                <span class="ft-name">fs/</span>
+                <span class="ft-desc">文件系统能力家族</span>
+                <div class="ft-children">
+                  <div class="ft-file"><span class="ft-name">fs/</span><span class="ft-desc">【Service Definition】声明 ctx.fs 抽象接口与 fs/* 事件</span></div>
+                  <div class="ft-file"><span class="ft-name">fs-local/</span><span class="ft-desc">【Service Provider】本机磁盘读写实现</span></div>
+                  <div class="ft-file"><span class="ft-name">fs-sandbox/</span><span class="ft-desc">【Service Provider】带写目录围栏的沙盒文件实现</span></div>
+                  <div class="ft-file"><span class="ft-name">tool-fs/</span><span class="ft-desc">【Consumer】向大模型暴露 read / write / edit 工具</span></div>
+                </div>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">ssh/</span>
+                <span class="ft-desc">跨家族提供者：复用同一条 OpenSSH 连接实现三大底层接缝</span>
+                <div class="ft-children">
+                  <div class="ft-file"><span class="ft-name">fs-ssh/</span><span class="ft-desc">【Service Provider】挂载到 ctx.fs 的远端文件系统</span></div>
+                  <div class="ft-file"><span class="ft-name">subprocess-ssh/</span><span class="ft-desc">【Service Provider】挂载到 ctx.subprocess 的远端进程树</span></div>
+                  <div class="ft-file"><span class="ft-name">sandbox-ssh/</span><span class="ft-desc">【Service Provider】挂载到 ctx.sandbox 的远端隔离器</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：研读依赖铁律与产品包角色门禁</h2>
+        <p>
+          打开工作区总地图 <code>packages/README.md</code>，看 DSH 如何用短短几行钉死全仓库 100 多个包之间的依赖方向与拆合准则：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/README.md · L97–L103</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">&lt;a id="dependencies"&gt;&lt;/a&gt;</span>
+<span class="code-line">## Dependencies</span>
+<span class="code-line"></span>
+<span class="code-line">The dependency graph is generated: [docs/module-graph.md](../docs/module-graph.md) (`pnpm run gen-module-graph`, freshness-gated in CI).</span>
+<span class="code-line"></span>
+<span class="code-line">**Extension plugins depend on Service Definitions, never concrete providers.** `dsh-agent-loop` is swappable; UI, hook, and tool plugins use `dsh-agent`. Composition bundles may depend on spine plugins. Capabilities separate Service Definition / Service Provider / Consumer roles when they evolve independently; see [capability seams](../.agents/notes/implemented/architecture/2026-06-13-capability-seams.md).</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">全仓包依赖图由脚本自动生成并在 CI 中做新鲜度校验，任何私拉乱接的依赖都会当场现形。</p>
+              <p class="tl">第一铁律加粗强调：<strong>扩展插件永远只依赖服务定义，绝不依赖具体提供者</strong>。</p>
+              <p class="tl">点名举例：<code>dsh-agent-loop</code> 随时可换，因此 UI、钩子和工具插件统一只导入 <code>dsh-agent</code>。</p>
+              <p class="tl">只有负责拼装启动树的组合包（Composition Bundles，如 <code>dsh-base</code>）才有权指名引入具体底座实现插件。</p>
+              <p class="tl">最后一句给出拆包充要条件：<strong>当且仅当服务定义、提供者、消费者三者独立演化时，才把它们拆成独立包</strong>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          不仅如此，DSH 还严防「建了一堆没人挂载的僵尸包」。在 <code>scripts/product-package-policy.ts</code> 中，每一个未放入默认启动包、又属于正式维护范围的<span class="term" data-definition="可选交付包（Optional Package）指不在默认基础包中自动启用、需要用户或部署配置显式挂载（如 LSP、SSH、企业连接器）但享有正式产品维护承诺的包。">可选交付包</span>，都必须白纸黑字登记自己的三元角色与存在理由：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/product-package-policy.ts · L24–L31</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-string">'packages/lsp/lsp'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Service definition for deployment-configured language servers.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/lsp/lsp-stdio'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Requires an explicit server list and language-server executables.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/lsp/tool-lsp'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Model tools selected together with a configured LSP provider.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/ssh/ssh'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Explicit remote connection and helper configuration.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/ssh/ssh-helper-runtime'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Private executable carrier for explicitly configured SSH connections.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/ssh/fs-ssh'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Remote filesystem provider selected in an SSH composition.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/ssh/sandbox-ssh'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Remote confinement provider selected in an SSH composition.'</span> },</span>
+<span class="code-line">  <span class="code-string">'packages/ssh/subprocess-ssh'</span>: { <span class="code-property">category</span>: <span class="code-string">'optional'</span>, <span class="code-property">reason</span>: <span class="code-string">'Remote process provider selected in an SSH composition.'</span> },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>packages/lsp/lsp</code>：标准三元组之一——LSP 语言服务器的<strong>服务定义包</strong>。</p>
+              <p class="tl"><code>packages/lsp/lsp-stdio</code>：标准三元组之二——依赖本机可执行文件列表的标准输入输出<strong>服务提供者包</strong>。</p>
+              <p class="tl"><code>packages/lsp/tool-lsp</code>：标准三元组之三——与提供者配对启用、暴露给大模型的<strong>工具消费者包</strong>。</p>
+              <p class="tl"><code>ssh</code> 与 <code>ssh-helper-runtime</code>：管理底层远程连接通道与远端辅助程序载体。</p>
+              <p class="tl"><code>fs-ssh</code>、<code>sandbox-ssh</code>、<code>subprocess-ssh</code>：三个平行的<strong>远程提供者包</strong>，在 SSH 组合中精准替换本机的三大执行接缝！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：架构师的「拆合三问」</h2>
+        <p>
+          以后无论是你自己设计大型<span class="term" data-definition="单体多包仓库（Monorepo）指在同一个 Git 仓库中管理多个相互独立版本与依赖边界的子包（Workspace Packages），兼顾原子级跨包重构与清晰的模块物理隔离。">多包仓库（Monorepo）</span>，还是审查 AI 生成的新模块提案，只需用下面这张清单灵魂三问，就能在「过度设计」与「耦合泥潭」之间一刀切准黄金边界：
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">📐</div>
+          <div class="callout-content">
+            <strong class="callout-title">能力接缝自检清单（Capability Seam Checklist）</strong>
+            <p>1. <strong>找齐三元了吗？</strong>新能力有没有说清谁是插座定义、谁是后端提供者、谁是模型/界面消费者？（严禁只交一个没消费者的空接口！）<br>
+               2. <strong>演化节奏不同吗？</strong>模型侧的工具描述（AX 调优）和底层的系统调用（OS/网络适配）是否由不同原因驱动修改？是则拆包，同生共死则合包。<br>
+               3. <strong>依赖箭头画对了吗？</strong>消费者和提供者的 <code>package.json</code> 里，是否只出现了服务定义包的名字？</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p094">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-lg);margin-bottom:var(--space-3)">🧩 动手连线：将下方三个真实包名拖入对应的能力接缝角色槽中</h3>
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="provider">@deepseek-ai/dsh-bash-sandbox</div>
+            <div class="dnd-chip" draggable="true" data-answer="consumer">@deepseek-ai/dsh-tool-bash</div>
+            <div class="dnd-chip" draggable="true" data-answer="definition">@deepseek-ai/dsh-shell</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="definition">
+              <div class="dnd-zone-label">🔌 服务定义（Service Definition）：声明 <code>ctx.shell</code> 抽象类与请求规格类型</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="provider">
+              <div class="dnd-zone-label">⚡ 服务提供者（Service Provider）：在受限沙盒环境内真正拉起子进程执行命令</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="consumer">
+              <div class="dnd-zone-label">🛠️ 消费者（Consumer）：向大模型声明 <code>bash</code> 工具参数 Schema 并转发调用</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top:var(--space-4)">
+            <button type="button" class="quiz-check-btn" style="margin-top:0" onclick="checkDnD('dnd-p094')">核对连线</button>
+            <button type="button" class="quiz-reset-btn" style="margin-top:0" onclick="resetDnD('dnd-p094')">重置</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p094">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="能力接缝要求三个角色完整闭环，且只有当各角色演化独立时才拆成多个包。一个既无第二实现、甚至连一个消费者都没有的孤立接口包违反了完整性原则，应该先合并设计出完整的定义+提供者+消费者闭环。"
+               data-explanation-wrong="回顾本讲第一条原则：孤零零一个角色算不上一道接缝（One role alone is not a seam），而且非实验包必须有真实产品消费路径或显式分类登记，禁止提交悬空的纯推测接口包。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 过度拆包审查</span>
+              <p>一位工程师提交了一个 PR，新建了 <code>packages/vector-db/vector-db</code> 包，里面只写了 50 行抽象接口 <code>VectorStore</code>，既没有写任何数据库实现，也没有任何工具去调用它，理由是「先把接口占好，说不定半年后用得上」。</p>
+            </div>
+            <h3 class="quiz-question">依据 DSH 的能力接缝规范，你在 Code Review 中应该给出什么结论？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>立即批准合入，提前预留空包越多代表架构越有前瞻性</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求他再多拆出 3 个空的子包把目录铺满</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>退回该推测性空包：单个角色不构成接缝，待真正需要接入该能力时再完整交付定义、提供者与消费者三元闭环</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="当文件系统（ctx.fs）与子进程（ctx.subprocess）共享同一个底层执行世界接缝时，将它们的提供者一并切换为 Docker 容器版实现，上层依赖它们的 tool-fs、tool-bash、PTY 和 LSP 就会自动在容器内协同运行，零重复造轮子！"
+               data-explanation-wrong="如果去复制重写 tool-bash-docker、tool-fs-docker，不仅提示词与参数校验逻辑会翻倍腐化，连 LSP 等间接消费 subprocess 的组件也会跟文件工具脱节到两个不同的环境里。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 新执行环境扩展</span>
+              <p>团队计划参考 <code>packages/ssh/</code> 的成功经验，让智能体支持在云端隔离的 Docker 容器中开发项目（读写容器内文件、在容器内跑测试命令、启动容器内 LSP）。</p>
+            </div>
+            <h3 class="quiz-question">最符合「能力接缝」哲学的落地方案是哪一种？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>实现挂载到 <code>ctx.fs</code>、<code>ctx.subprocess</code> 与 <code>ctx.sandbox</code> 的 Docker 提供者插件，直接复用现有的全套上层工具与 LSP 消费者</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把现有的 <code>tool-fs</code>、<code>tool-bash</code>、<code>tool-lsp</code> 全部复制一份，改名叫 <code>tool-docker-fs</code>、<code>tool-docker-bash</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 <code>dsh-fs-local</code> 的每个读写函数开头硬编码 <code>if (process.env.USE_DOCKER)</code> 判断分支</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p094')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p094')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 094 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p093.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 093 讲</span>
+        <span class="tb-pager-title">哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p095.html">
+        <span class="tb-pager-dir">下一讲 · 第 095 讲 →</span>
+        <span class="tb-pager-title">哲学三：单一事实来源——事件溯源与纯投影为何能根治状态混乱？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 16 章 · 第 094 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

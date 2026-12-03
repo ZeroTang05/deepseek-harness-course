@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 091 讲：Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p091" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 091 讲 · Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 15 章</span>
+          <span class="tb-pill tb-pill-muted">📂 python/sdk/src</span>
+            <span class="tb-pill tb-pill-muted">📂 python/README.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/testing.md</span>
+        </div>
+        <span class="module-number">091</span>
+        <h1 class="module-title">Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术</h1>
+        <p class="module-subtitle">剖析平台专属 Runtime Wheel 打包方案，看 Python 客户端如何与 TypeScript SDK 保持严格的事件语义一致</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>同一部国际公约的中法双语正式文本，逐条对应绝无歧义</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：同一部国际公约的中法双语正式文本</h2>
+        <p>
+          在 AI 算法与数据科学领域，Python 是绝对的主力语言；而 DeepSeek Harness 的插件内核与智能体主循环是用 TypeScript 编写的。如果为了支持 Python 用户，把整套智能体循环、会话迁移与工具沙盒用 Python 重新写一遍，不出两个月两边就会在边界行为上分道扬镳。
+        </p>
+        <p>
+          因此 <code>python/</code> 目录下的跨语言生态采用了<strong>「二进制随包分发 + 双语协议严格对齐」</strong>的方案：就像<strong>同一部国际公约的中法双语正式文本，逐条对应、绝无歧义</strong>。Python 客户端通过两个协同发布的 <span class="term" data-definition="Wheel（后缀为 .whl 的安装包）是 Python 生态的标准预编译分发格式，安装时直接解压即可使用，支持针对不同操作系统与 CPU 架构打包专属的原生可执行文件。">Wheel 安装包</span>，让你在纯 Python 环境里零 Node 依赖地驱动原汁原味的 DSH 引擎。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📦</div>
+            <h4 class="pattern-title">平台运行时包（sdk-runtime）</h4>
+            <p class="pattern-desc">包名为 <code>deepseek-harness-runtime-bin</code>，按操作系统与芯片架构内置编译好的 <code>dsh</code> 可执行程序与原生组件，用户机器无需预装 Node.js。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🐍</div>
+            <h4 class="pattern-title">同步客户端包（python/sdk）</h4>
+            <p class="pattern-desc">模块名为 <code>deepseek_harness</code>，提供符合 Python 直觉的 <span class="term" data-definition="上下文管理器（Context Manager）：Python 的 with ... as ... 语法协议（实现 __enter__ 与 __exit__），进入代码块自动完成资源准备，离开代码块无论是否抛错都会自动调用 close() 回收子进程。">with 上下文管理器</span> 与基于 <span class="term" data-definition="Pydantic 是 Python 最主流的数据校验与序列化库：利用类型注解在运行时严格检查字段类型、数值范围与字段别名，一旦协议数据不合规立即抛出清晰的 ValidationError。">Pydantic</span> 的严密数据模型。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚖️</div>
+            <h4 class="pattern-title">双端快照同步门禁</h4>
+            <p class="pattern-desc">每当核心循环或 <code>SessionEventMap</code> 演进时，持续集成门禁强制要求 TypeScript 与 Python 两套<span class="term" data-definition="录制会话快照（Recorded-Session Snapshot）：将真实会话输入与模型响应录制成确定性剧本，在无密钥环境下重放并逐字比对 SDK 产出的事件序列与最终结果。">会话快照（Snapshot）</span>同步更新验证。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">刻意为之的安全护栏：Python SDK 绝不静默读写 ~/.dsh</strong>
+            <p>Python 脚本常用于跑批量自动化任务或并发实验；为了防止一段测试脚本不知不觉篡改开发者日常桌面端的 <code>~/.dsh</code> 主目录，Python 客户端强制要求显式传入 <code>dsh_home</code> 或非空环境变量 <code>DSH_HOME</code>，缺省即刻报错拦截！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：多线程无阻塞读写泵与子智能体会话树归集</h2>
+        <p>
+          Python 客户端对外提供简洁的同步调用接口（如 <code>harness.run("重构模块")</code>），但底层管道在同一时刻既要收事件通知、又要收子进程日志、还可能收到服务端发来的反向提问 <code>user-question/ask</code>。如果读取线程直接停下来跑用户的提问回调，后续的取消通知与心跳响应就会全部堵死在管道里！
+        </p>
+        <p>
+          点击下方动画中的「下一步」，看看 <code>python/sdk/src/deepseek_harness/client.py</code> 如何用精巧的后台线程分工化解这一并发难题：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p091-caller","label":"1. 业务代码进入 with DeepSeekHarness(dsh_home=\"...\")，校验显式主目录并解析内置 dsh 二进制路径"},
+          {"highlight":"flow-p091-popen","label":"2. subprocess.Popen 拉起 dsh --profile sdk 子进程，同时启动后台 stdout 读取线程与 stderr 收集线程","packet":true,"from":"p091-caller","to":"p091-popen"},
+          {"highlight":"flow-p091-reader","label":"3. stdout 读取线程逐行解析 JSON-RPC：按 id 唤醒等待队列，遇到 subagent.started 自动登记父子会话关系","packet":true,"from":"p091-popen","to":"p091-reader"},
+          {"highlight":"flow-p091-worker","label":"4. 收到反向提问 user-question/ask 时，读取线程立即派生独立守护线程执行回调，自身继续畅通收信！","packet":true,"from":"p091-reader","to":"p091-worker"},
+          {"highlight":"flow-p091-caller","label":"5. _RunActivity 聚合根会话事件与整棵子智能体树的通知，经 Pydantic 严格校验后返回 RunResult","packet":true,"from":"p091-reader","to":"p091-caller"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p091-caller">
+              <div class="flow-actor-icon">🐍</div>
+              <span>Python 主调用方<br>(DeepSeekHarness)</span>
+            </div>
+            <div class="flow-actor" id="flow-p091-popen">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>内置二进制子进程<br>(dsh runtime)</span>
+            </div>
+            <div class="flow-actor" id="flow-p091-reader">
+              <div class="flow-actor-icon">📬</div>
+              <span>后台流分发线程<br>(_reader_thread)</span>
+            </div>
+            <div class="flow-actor" id="flow-p091-worker">
+              <div class="flow-actor-icon">🙋</div>
+              <span>提问应答守护线程<br>(dsh-user-question)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪 Python 同步接口背后的多线程精密齿轮</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>命名风格自动桥接（camelCase ↔ snake_case）</strong>
+              <p>通信线上保持 JSON-RPC 标准的驼峰字段（如 <code>commandId</code>、<code>sourceEventSeq</code>），Python 模型通过 <code>Field(alias=...)</code> 自动映射为地道的下划线属性（<code>command_id</code>、<code>source_event_seq</code>）。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>父子会话族谱实时追踪（Session Tree Filtering）</strong>
+              <p>当主智能体派生子智能体时，客户端监听 <code>subagent.started</code> 在内存字典 <code>_session_parents</code> 中记录父子血缘，确保孙辈智能体的动态也能完整归入当前 <code>RunResult.notifications</code>。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>有界关停与 400 行诊断尾部对等</strong>
+              <p>与 TypeScript 客户端完全对称：<code>close()</code> 先发带超时的 <code>shutdown</code> 请求让数据落盘，并用固定容量为 <code>400</code> 的双端队列 <code>deque(maxlen=400)</code> 保存 <code>stderr</code> 尾部用于异常诊断。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：显式主目录门禁与跨语言数值/空值精度对齐</h2>
+        <p>
+          先看 <code>python/sdk/src/deepseek_harness/client.py</code> 中构造默认启动参数的真实代码——它清晰展示了运行时二进制的自动定位与「禁止隐式使用 <code>~/.dsh</code>」的强校验逻辑：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 python/sdk/src/deepseek_harness/client.py · L610–L621</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">def</span> <span class="code-function">_default_launch_args</span>(<span class="code-property">self</span>, env: <span class="code-function">dict</span>[<span class="code-keyword">str</span>, <span class="code-keyword">str</span>]) -&gt; <span class="code-function">tuple</span>[<span class="code-keyword">str</span>, ...]:</span>
+<span class="code-line">        <span class="code-keyword">if</span> <span class="code-property">self</span>.config.dsh_bin <span class="code-keyword">is None</span>:</span>
+<span class="code-line">            <span class="code-keyword">try</span>:</span>
+<span class="code-line">                <span class="code-keyword">from</span> deepseek_harness_runtime <span class="code-keyword">import</span> resolve_bundled_launch_args</span>
+<span class="code-line">            <span class="code-keyword">except</span> ImportError <span class="code-keyword">as</span> exc:</span>
+<span class="code-line">                <span class="code-keyword">raise</span> <span class="code-function">FileNotFoundError</span>(</span>
+<span class="code-line">                    <span class="code-string">"Unable to locate the bundled DeepSeek Harness dsh runtime. "</span></span>
+<span class="code-line">                    <span class="code-string">"Install deepseek-harness-runtime-bin."</span></span>
+<span class="code-line">                ) <span class="code-keyword">from</span> exc</span>
+<span class="code-line">            base = <span class="code-function">resolve_bundled_launch_args</span>()</span>
+<span class="code-line">        <span class="code-keyword">else</span>:</span>
+<span class="code-line">            base = (<span class="code-function">str</span>(<span class="code-function">Path</span>(<span class="code-property">self</span>.config.dsh_bin).<span class="code-function">expanduser</span>().<span class="code-function">resolve</span>()),)</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义组装子进程启动命令行的内部方法，返回不可变字符串元组。</p>
+              <p class="tl">当调用方未手动指定自定义 <code>dsh_bin</code> 路径时，走内置二进制包分支。</p>
+              <p class="tl">尝试按需导入配套的运行时载体包。</p>
+              <p class="tl">从 <code>deepseek_harness_runtime</code> 导入平台专属启动参数解析函数。</p>
+              <p class="tl">捕获未安装二进制轮子时的模块缺失异常。</p>
+              <p class="tl">抛出直白可操作的 <code>FileNotFoundError</code>，并保留原始异常链（<code>from exc</code>）。</p>
+              <p class="tl">明确告知找不到随包分发的 <code>dsh</code> 运行时。</p>
+              <p class="tl">直接给出修复动作：安装 <code>deepseek-harness-runtime-bin</code>。</p>
+              <p class="tl">完成异常链绑定。</p>
+              <p class="tl">拿到随包内置 <code>dsh</code> 可执行文件的完整启动前缀。</p>
+              <p class="tl">若开发者显式传了本地构建的 <code>dsh_bin</code>（如仓库源码调试模式）：</p>
+              <p class="tl">展开波浪号并解析为绝对路径，组装为单元素元组。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 python/sdk/src/deepseek_harness/client.py · L623–L631</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">if</span> <span class="code-property">self</span>.config.dsh_home <span class="code-keyword">is not None</span>:</span>
+<span class="code-line">            <span class="code-keyword">if not</span> <span class="code-property">self</span>.config.dsh_home.<span class="code-function">strip</span>():</span>
+<span class="code-line">                <span class="code-keyword">raise</span> <span class="code-function">ValueError</span>(<span class="code-string">"HarnessConfig requires a non-empty dsh_home"</span>)</span>
+<span class="code-line">            env[<span class="code-string">"DSH_HOME"</span>] = <span class="code-function">str</span>(<span class="code-function">Path</span>(<span class="code-property">self</span>.config.dsh_home).<span class="code-function">expanduser</span>().<span class="code-function">resolve</span>())</span>
+<span class="code-line">        <span class="code-keyword">elif not</span> env.<span class="code-function">get</span>(<span class="code-string">"DSH_HOME"</span>, <span class="code-string">""</span>).<span class="code-function">strip</span>():</span>
+<span class="code-line">            <span class="code-keyword">raise</span> <span class="code-function">ValueError</span>(</span>
+<span class="code-line">                <span class="code-string">"HarnessConfig requires an explicit dsh_home or non-empty DSH_HOME; "</span></span>
+<span class="code-line">                <span class="code-string">"the Python SDK never uses ~/.dsh implicitly"</span></span>
+<span class="code-line">            )</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">优先检查配置对象上显式传入的 <code>dsh_home</code> 参数。</p>
+              <p class="tl">拦截空字符串或纯空格这类无效路径。</p>
+              <p class="tl">当场抛出 <code>ValueError</code> 快速失败。</p>
+              <p class="tl">规范化为绝对路径后写入传给子进程的 <code>DSH_HOME</code> 环境变量。</p>
+              <p class="tl">若配置参数未传，继续检查环境变量字典里是否已有非空的 <code>DSH_HOME</code>。</p>
+              <p class="tl">两处都缺失时绝不偷偷回退默认值，直接抛错阻断启动！</p>
+              <p class="tl">报错文案第一句：明确要求显式提供 <code>dsh_home</code> 或非空 <code>DSH_HOME</code>。</p>
+              <p class="tl">报错文案第二句：清晰申明 Python SDK 永不隐式触碰用户的 <code>~/.dsh</code> 目录。</p>
+              <p class="tl">结束门禁检查，从源头杜绝自动化脚本污染个人工作数据。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>python/sdk/src/deepseek_harness/models.py</code> 中的一段教科书级跨语言投影代码。JavaScript 与 Python 在「安全整数上限」以及「字段省略 vs 值为 <code>null</code>」上语义不同，看源码如何用 13 行抹平语言鸿沟：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 python/sdk/src/deepseek_harness/models.py · L41–L53</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">class</span> <span class="code-function">CommandSuccessResult</span>(BaseModel):</span>
+<span class="code-line">    <span class="code-string">"""Successful handler result, optionally linked to a Session event."""</span></span>
+<span class="code-line"></span>
+<span class="code-line">    kind: Literal[<span class="code-string">"success"</span>]</span>
+<span class="code-line">    text: <span class="code-keyword">str</span> | <span class="code-keyword">None</span> = <span class="code-keyword">None</span></span>
+<span class="code-line">    source_event_seq: <span class="code-keyword">int</span> | <span class="code-keyword">None</span> = <span class="code-function">Field</span>(default=<span class="code-keyword">None</span>, alias=<span class="code-string">"sourceEventSeq"</span>, strict=<span class="code-keyword">True</span>, ge=<span class="code-number">0</span>, le=<span class="code-number">2</span>**<span class="code-number">53</span> - <span class="code-number">1</span>)</span>
+<span class="code-line"></span>
+<span class="code-line">    @<span class="code-function">field_validator</span>(<span class="code-string">"text"</span>, <span class="code-string">"source_event_seq"</span>, mode=<span class="code-string">"before"</span>)</span>
+<span class="code-line">    @<span class="code-property">classmethod</span></span>
+<span class="code-line">    <span class="code-keyword">def</span> <span class="code-function">_reject_null</span>(<span class="code-property">cls</span>, value: <span class="code-keyword">object</span>) -&gt; <span class="code-keyword">object</span>:</span>
+<span class="code-line">        <span class="code-keyword">if</span> value <span class="code-keyword">is None</span>:</span>
+<span class="code-line">            <span class="code-keyword">raise</span> <span class="code-function">ValueError</span>(<span class="code-string">"optional command result fields must be omitted instead of null"</span>)</span>
+<span class="code-line">        <span class="code-keyword">return</span> value</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明命令执行成功的 Pydantic 结构化数据模型。</p>
+              <p class="tl">文档注释说明该结果可按需关联到某条具体的会话日志事件序号。</p>
+              <p class="tl">空行分隔字段声明。</p>
+              <p class="tl">可辨识联合标签 <code>kind</code> 固定为字面量 <code>"success"</code>。</p>
+              <p class="tl">可选结果文本，Python 侧缺省值为 <code>None</code>。</p>
+              <p class="tl">精妙对齐：用 <code>alias="sourceEventSeq"</code> 对接驼峰键名，开启 <code>strict=True</code> 禁止字符串强转整数，并把上限锁在 <span class="term" data-definition="MAX_SAFE_INTEGER（2^53 - 1）：JavaScript 采用双精度浮点数表示数字，超过 9007199254740991 的整数会发生精度丢失；Python 虽支持任意大整数，但跨语言协议主动对齐该边界以保证双端数值无损一致。">2^53 - 1（JS 最大安全整数）</span>！</p>
+              <p class="tl">空行进入前置校验器。</p>
+              <p class="tl">挂载 <code>mode="before"</code> 前置校验器（仅在 JSON 中实际出现了该键时才会触发，键直接省略时直接使用字段默认值）。</p>
+              <p class="tl">声明为类方法。</p>
+              <p class="tl">定义 <code>_reject_null</code> 校验函数。</p>
+              <p class="tl">如果输入 JSON 里显式写了 <code>"text": null</code>（对应 Python 解析出的 <code>None</code>）：</p>
+              <p class="tl">当场抛出校验错误！严格对齐 TypeScript 端「可选属性缺省即省略该键、禁止发送显式 null」的契约。</p>
+              <p class="tl">合法非空值原样放行进入后续严格类型检查。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：双语 SDK 永不漂移的秘诀</h2>
+        <p>
+          维护跨语言 SDK 最可怕的噩梦是「一端改了事件字段，另一端半年后才在用户生产环境炸雷」。在 <code>docs/testing.md</code> 与根仓库规范中，DSH 用制度加自动化测试锁死了双端投影的一致性：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎬</div>
+            <div>
+              <strong>双端共享同一套真实制品验证（Both SDKs Project the Loop）</strong>
+              <p>普通的 <code>pnpm run test</code> 单元测试并不覆盖跨进程 SDK 表面；凡是改动智能体主循环、会话生命周期或 <code>SessionEventMap</code> 的提交，必须在同一个 PR 内同步更新 TypeScript 的 <code>snapshots/sdk/</code> 与 Python 单文件运行时的快照输出。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧵</div>
+            <div>
+              <strong>读取线程绝不跑用户业务代码（Non-Blocking Reader Principle）</strong>
+              <p><code>_start_user_question</code> 收到提问后立刻拉起独立的<span class="term" data-definition="守护线程（Daemon Thread）：标记为 daemon=True 的后台辅助线程，一方面独立于主读取线程执行耗时回调，另一方面在主程序退出时不会死死挂住进程阻止退出。">守护线程（Daemon Thread）</span>并传入可观察的 <code>threading.Event</code> 取消信号：主读取线程永远零阻塞，确保服务端发来的 <code>user-question.cancelled</code> 取消通知随时能送达并中止过期回调。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：跨语言接口要把隐式习惯变成显式契约</strong>
+            <p>TypeScript 里有 <code>undefined</code> 与 <code>null</code> 之分，而 Python 里只有一个 <code>None</code>；JavaScript 整数有 <code>2^53 - 1</code> 安全上界，而 Python 整数无限长。优秀的跨语言架构师会在边界模型层（如 <code>models.py</code>）把这些细微的语言差异逐一写成自动化校验器，绝不留给线上碰运气。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p091">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-a"
+               data-explanation-right="Python SDK 明确规定绝不隐式读写 ~/.dsh，以防自动化脚本意外污染个人桌面端或并发实验的状态目录；每个任务传入独立的临时或专用 dsh_home 目录即可正常启动。"
+               data-explanation-wrong="回看 client.py 第 628 行的报错信息：the Python SDK never uses ~/.dsh implicitly！未显式传入 dsh_home 且环境变量无 DSH_HOME 时必定抛出 ValueError，正确修复方式是为任务显式分配独立的 dsh_home 目录。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 批量评测脚本启动报错排障</span>
+              <p>数据科学家刚装好 <code>deepseek-harness-sdk</code> 与 <code>deepseek-harness-runtime-bin</code>，在干净的环境变量下直接写了一行 <code>with DeepSeekHarness() as harness:</code>，一运行立刻抛出 <code>ValueError</code>。</p>
+            </div>
+            <h3 class="quiz-question">为什么 Python SDK 要主动抛出这个异常，正确的修复方式是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了防止自动化脚本静默污染用户的 ~/.dsh 主目录；应显式传入独立的 dsh_home 路径（例如每个实验独立的目录）或设置非空的 DSH_HOME</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Python SDK 必须先安装全局 Node.js 24 才能初始化配置类</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 Python 不支持 with 上下文管理器语法，只能手动调用 start()</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="Python 客户端把 stdout 读取线程与 user-question 应答线程彻底解耦，并通过 threading.Event 传递取消信号；因此读取线程能第一时间收到 user-question.cancelled 并置位 Event，通知回调提前结束释放资源。"
+               data-explanation-wrong="回想一下多线程流分发设计：_start_user_question 专门新建了守护线程去跑回调，并把 threading.Event 传给回调函数；主读取线程保持畅通，收到 user-question.cancelled 后会立即调用 cancelled.set() 通知业务回调中止等待。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 反向提问中途取消的并发行为</span>
+              <p>你在 Python 端注册了 <code>on_user_question</code> 回调函数去等待远端人工审批，预计耗时 30 秒。刚等了 3 秒，子进程侧的会话因超时或外部指令提前取消了这次提问，发出一帧 <code>user-question.cancelled</code> 通知。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>HarnessClient</code> 内部会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>读取线程正卡在你的 30 秒回调里动弹不得，必须傻等满 30 秒才能读到取消通知</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>客户端直接用 SIGKILL 强行杀死整个 dsh 子进程</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>未阻塞的后台读取线程立即收下取消通知并将对应的 threading.Event 置位，正在独立线程运行的回调观察到信号后即可立即退出，且过期的迟到回答会被自动忽略</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p091')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p091')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 091 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p090.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 090 讲</span>
+        <span class="tb-pager-title">极简树特例 sdk-minimal：唯一不叠加 dsh-base 的精简画像源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p092.html">
+        <span class="tb-pager-dir">下一讲 · 第 092 讲 →</span>
+        <span class="tb-pager-title">编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 15 章 · 第 091 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

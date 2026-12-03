@@ -1,0 +1,285 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：医院手术室里的标准化器械挂架与术前就位清单</h2>
+        <p>
+          想象一间精密运转的外科手术室：主刀医生伸手要「高频电刀」时，绝不会关心这把电刀是哪个厂家的技师在几点几分搬进房间的。手术台旁立着一排贴好标准标签的器械挂架——麻醉机挂在 <code>llm</code> 号位，手术器械盘挂在 <code>tools</code> 号位，病历记录仪挂在 <code>sessions</code> 号位。
+        </p>
+        <p>
+          每位医护人员进场前只提交一张「术前就位清单」：只要清单上点名的器械还没挂上挂架，这位医生就在准备区安静等候；一旦挂架集齐所需器械，调度台立刻亮绿灯请他上台作业。在 Cordis 架构中，那排标准器械挂架就是共享上下文 <span class="term" data-definition="Context（共享上下文，常写作 ctx）：Cordis 的核心依赖容器，底层由 JavaScript Proxy 代理对象驱动，所有插件通过 ctx.<服务名> 读写能力与收发事件。">Context（ctx）</span>，而那张术前就位清单就是 <span class="term" data-definition="inject（依赖注入声明）：插件上的静态属性（如 static inject = ['systemPrompt']），声明该插件必须等待哪些服务就绪后才能启动。">inject（依赖注入声明）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏷️</div>
+            <h4 class="pattern-title">按槽位寻址（Service Key）</h4>
+            <p class="pattern-desc">插件之间只认 <code>ctx.fs</code>、<code>ctx.tools</code> 等契约槽位名，消费方无需导入提供方的具体实现代码包。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏳</div>
+            <h4 class="pattern-title">自动拓扑等待（Auto Wait）</h4>
+            <p class="pattern-desc">配置文件里的上下行顺序完全不影响启动成败；声明了 <code>inject</code> 的插件自动处于 <code>PENDING</code> 挂起态，直到前置依赖全部激活。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🧱</div>
+            <h4 class="pattern-title">能力接缝（Capability Seam）</h4>
+            <p class="pattern-desc">把每项核心能力拆成「接口定义、具体提供者、上层消费者」三方角色，形成可随时热替换的<span class="term" data-definition="Capability Seam（能力接缝）：DSH 的核心解耦模式，由服务定义（Service Definition）、服务提供者（Service Provider）与消费者（Consumer）三部分组成，更换提供者即可切换整套底层运行环境。">能力接缝（Capability Seam）</span>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🏥</div>
+          <div class="callout-content">
+            <strong class="callout-title">告别手写五百行初始化顺序脚本</strong>
+            <p>当系统膨胀到上百个模块时，人工维护「先 new A、再 new B、把 A 传给 C」极易写出循环依赖或空指针崩溃；声明式 <code>inject</code> 让每个插件只管好自己的前置条件，启动拓扑由框架自动求解。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：两个乱序加载的插件如何自动完成握手？</h2>
+        <p>
+          假设在启动瞬间，工具服务 <code>ToolsService</code> 比系统提示词服务 <code>SystemPrompt</code> 更早被加载器读入。看看 Cordis 内部是如何靠反射管家 <span class="term" data-definition="ReflectService（反射服务）：挂在 ctx.reflect 上的底层解析器，配合 Proxy 拦截属性访问，负责登记服务提供者（provide）并在服务上线或下线时精准唤醒依赖方。">ReflectService</span> 化解先后顺序矛盾的：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p004-tools","label":"1. 加载器先读入 ToolsService，发现它声明了 static inject = [\"systemPrompt\"]，而此时挂架上还没有 systemPrompt，于是将它留在 PENDING 等待区"},
+          {"highlight":"flow-p004-prompt","label":"2. 稍后 SystemPrompt 插件挂载启动，在构造函数中调用 super(ctx, \"systemPrompt\")","packet":true,"from":"p004-prompt","to":"p004-ctx"},
+          {"highlight":"flow-p004-ctx","label":"3. ctx.reflect 登记 systemPrompt 已上线，立即扫描等待队列并通知所有订阅了该键名的 Fiber"},
+          {"highlight":"flow-p004-tools","label":"4. ToolsService 检查术前清单已全部集齐！立即转入 LOADING/ACTIVE 状态，调用 super(ctx, \"tools\") 挂出自己的服务","packet":true,"from":"p004-ctx","to":"p004-tools"},
+          {"highlight":"flow-p004-prompt","label":"5. ToolsService 在构造函数内放心调用 ctx.systemPrompt.tools(...)，把工具 Schema 供给器无缝接入提示词组装管线！","packet":true,"from":"p004-tools","to":"p004-prompt"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p004-tools">
+              <div class="flow-actor-icon">🧰</div>
+              <span>工具服务插件<br>(ToolsService)</span>
+            </div>
+            <div class="flow-actor" id="flow-p004-ctx">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>器械挂架与反射层<br>(ctx &amp; reflect)</span>
+            </div>
+            <div class="flow-actor" id="flow-p004-prompt">
+              <div class="flow-actor-icon">📝</div>
+              <span>提示词服务插件<br>(SystemPrompt)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察乱序挂载下的自动依赖等待与唤醒</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          在后续章节读源码时，你会频繁遇到以下六个核心挂架槽位——记住它们就像记住手术室的固定器械台：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">ctx.sessions</span>
+            <span class="badge-desc">由 <code>core/session</code> 提供：托管只追加写入的 <code>SessionEvent</code> 事件账本与内存会话仓。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">ctx.systemPrompt</span>
+            <span class="badge-desc">由 <code>core/system-prompt</code> 提供：按顺序收集各插件贡献的提示词段落、动态上下文与工具说明书。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">ctx.tools</span>
+            <span class="badge-desc">由 <code>core/tools</code> 提供：维护分作用域的工具注册表、权限守卫与统一执行管线。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">ctx.llm</span>
+            <span class="badge-desc">由 <code>llm/llm</code> 提供：管理各大模型供应商适配器与统一的流式消息词汇表。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">ctx.agents</span>
+            <span class="badge-desc">由 <code>core/agent</code> 提供：维护活跃智能体注册表及 <code>agent/*</code> 运行态事件生命周期。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：揭秘 Proxy 容器与跨服务自动装配</h2>
+        <p>
+          为什么在插件里直接写 <code>ctx.tools</code> 或 <code>ctx.systemPrompt</code> 就能精准拿到对应作用域下的服务实例？打开 <code>vendor/cordis/src/context.ts</code> 的根构造函数，玄机就在第 76 行的 <span class="term" data-definition="Proxy（代理对象）：JavaScript 语言内置的元编程机制，允许拦截对象属性的读取（get）和赋值（set）动作并交由自定义处理函数动态计算。">Proxy（代理拦截器）</span> 上：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/cordis/src/context.ts · L72–L86</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-comment">/** Create the root context and install the built-in services. */</span></span>
+<span class="code-line">  <span class="code-function">constructor</span>() {</span>
+<span class="code-line">    <span class="code-keyword">this</span>[symbols.<span class="code-property">isolate</span>] = Object.<span class="code-function">create</span>(<span class="code-keyword">null</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>[symbols.<span class="code-property">intercept</span>] = Object.<span class="code-function">create</span>(<span class="code-keyword">null</span>)</span>
+<span class="code-line">    <span class="code-keyword">const</span> self = <span class="code-keyword">new</span> <span class="code-function">Proxy</span>&lt;<span class="code-keyword">this</span>&gt;(<span class="code-keyword">this</span>, ReflectService.<span class="code-property">handler</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>[symbols.<span class="code-property">root</span>] = self</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">baseUrl</span> = <span class="code-keyword">undefined</span></span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">fiber</span> = <span class="code-keyword">new</span> <span class="code-function">Fiber</span>(self, {}, Object.<span class="code-function">create</span>(<span class="code-keyword">null</span>), <span class="code-keyword">null</span>, () =&gt; [])</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">reflect</span> = <span class="code-keyword">new</span> <span class="code-function">ReflectService</span>(self)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">registry</span> = <span class="code-keyword">new</span> <span class="code-function">RegistryService</span>(self)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">events</span> = <span class="code-keyword">new</span> <span class="code-function">EventsService</span>(self)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">logger</span> = <span class="code-keyword">new</span> <span class="code-function">LoggerService</span>(self)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">fiber</span>.<span class="code-property">_disposables</span>.<span class="code-function">clear</span>()</span>
+<span class="code-line">    <span class="code-keyword">return</span> self</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">初始化根上下文容器，并当场挂载四大内置基础设施。</p>
+              <p class="tl">准备纯净的无原型字典，用于存放子作用域隔离（<code>isolate</code>）与拦截配置（<code>intercept</code>）映射表。</p>
+              <p class="tl">点睛之笔：用 <code>new Proxy(this, ReflectService.handler)</code> 包裹自身！此后任何插件读取 <code>ctx.xxx</code> 都会经过 <code>ReflectService</code> 按当前隔离域动态寻址。</p>
+              <p class="tl">记录根容器指针 <code>self</code> 并创建 0 号根纤程 <code>this.fiber</code>。</p>
+              <p class="tl">依次挂载四大内置基石：服务反射器 <code>reflect</code>、插件注册中心 <code>registry</code>、事件总线 <code>events</code> 与日志器 <code>logger</code>。</p>
+              <p class="tl">清空根内置服务初始化时产生的临时清理项（根内置服务与容器同寿），直接返回代理对象 <code>self</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/core/tools/src/index.ts</code> 中的 <code>ToolsService</code>：它在类头部声明了 <code>static inject = ['systemPrompt']</code>，随后在构造函数里直接完成了「挂出自己」与「接入上游」的双重动作：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/index.ts · L141–L151</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">constructor</span>(<span class="code-property">ctx</span>: Context) {</span>
+<span class="code-line">    <span class="code-keyword">super</span>(ctx, <span class="code-string">'tools'</span>)</span>
+<span class="code-line">    ctx.<span class="code-property">systemPrompt</span>.<span class="code-function">tools</span>(({ scope, toolStep }) =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">const</span> declared = toolStep !== <span class="code-keyword">undefined</span> &amp;&amp; toolStep.<span class="code-property">agent</span> === scope</span>
+<span class="code-line">        ? toolStep.<span class="code-property">declarations</span></span>
+<span class="code-line">        : <span class="code-keyword">this</span>.<span class="code-function">getAll</span>(scope)</span>
+<span class="code-line">      <span class="code-keyword">return</span> {</span>
+<span class="code-line">        <span class="code-property">schemas</span>: declared.<span class="code-function">map</span>(definition =&gt; <span class="code-function">projectToolSchema</span>(definition, <span class="code-keyword">false</span>)),</span>
+<span class="code-line">        <span class="code-property">knownNames</span>: [...<span class="code-keyword">new</span> <span class="code-function">Set</span>([...declared.<span class="code-function">map</span>(definition =&gt; definition.<span class="code-property">name</span>), ...<span class="code-keyword">this</span>.<span class="code-function">names</span>(scope).<span class="code-property">known</span>])],</span>
+<span class="code-line">      }</span>
+<span class="code-line">    })</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">当代码走到这个构造函数时，Cordis 已经确保前置依赖 <code>systemPrompt</code> 处于激活可用状态。</p>
+              <p class="tl"><code>super(ctx, 'tools')</code>：将当前实例登记到器械挂架的 <code>ctx.tools</code> 号位，唤醒下游所有等待工具服务的具体工具插件。</p>
+              <p class="tl">紧接着调用 <code>ctx.systemPrompt.tools(...)</code>，向提示词服务注册一个按需拉取工具说明书的回调函数。</p>
+              <p class="tl">若当前推理步已锁定快照 <code>toolStep</code>，则直接沿用锁定的工具声明，保证重试期间工具列表稳定不变；否则动态查询当前作用域可见的全部工具。</p>
+              <p class="tl">将工具定义投影为标准的模型 JSON Schema 数组，连同已知工具全集名称一并交还给提示词组装器。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：换掉一个 Provider，迁移整个执行世界</h2>
+        <p>
+          理解了 <code>ctx</code> 键名寻址与「能力接缝（Capability Seam）」，你就读懂了 DeepSeek Harness 最具威力的架构魔法：<strong>切换一次底层服务提供者，上层所有消费者工具零改动自动跟着搬家</strong>。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🌍</div>
+            <div>
+              <strong>从本地磁盘一秒切换到远端 SSH 云主机</strong>
+              <p>文件读写工具、代码搜索工具、Bash 命令工具和语言服务器（LSP）只认 <code>ctx.fs</code> 与 <code>ctx.subprocess</code> 两个挂架槽位；只要把本地 Provider 插件换成 SSH 远程 Provider 插件，整套工具全家桶瞬间在远端服务器上协同工作，无需为远程场景重写任何工具逻辑。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔒</div>
+            <div>
+              <strong>子作用域隔离（ctx.isolate）让多智能体互不串台</strong>
+              <p>当某个特定会话预设（Agent Preset）需要一套独立的工具集或受限沙盒时，<code>ctx.isolate('tools')</code> 能在子上下文里开辟专属挂架分身，丝毫不污染外层全局服务。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p004">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="未声明 inject 时，Cordis 认为该插件无任何前置依赖并立即执行；若此时提供 tools 服务的插件尚未激活，访问 ctx.tools 会拿到 undefined 并直接抛错崩溃。补上 inject: ['tools'] 即可让框架自动等待并绑定生命周期。"
+               data-explanation-wrong="Cordis 配置行的书写顺序并不决定激活先后顺序！插件必须显式声明 inject: ['tools']，否则框架不知道它依赖 ctx.tools，会在工具注册表尚未挂载前就贸然运行它，导致读取到 undefined。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 启动空指针排障</span>
+              <p>你编写了一个自定义天气查询工具插件，在 <code>apply(ctx)</code> 第一行直接写了 <code>ctx.tools.register(weatherTool)</code>，但忘记在插件上写 <code>export const inject = ['tools']</code>。启动时控制台报错提示 <code>Cannot read properties of undefined (reading 'register')</code>。</p>
+            </div>
+            <h3 class="quiz-question">造成这个报错的根本原因与标准修复方案是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>需要在 apply 函数开头加一个 setTimeout 死等 3 秒钟碰运气</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>缺少 inject 声明导致插件在 ctx.tools 服务就绪前提前抢跑；补上 inject: ['tools'] 让框架在依赖上线后自动唤醒挂载</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>必须直接在天气插件里 new ToolsService(ctx) 自己再造一个工具中心</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="能力接缝（Capability Seam）的核心价值正是将服务接口、服务提供者与上层工具消费者解耦：只需编写一个实现相同 ctx.fs 与 ctx.subprocess 契约的内存或云端 Provider 插件并替换配置行，所有现有文件与命令工具即可直接复用。"
+               data-explanation-wrong="回想一下手术室器械挂架原理：上层工具（read_file、edit_file、grep 等）全部只面向 ctx.fs 服务契约编程；单独复制重写所有工具不仅产生巨量重复代码，还会破坏工具 Schema 与会话日志的一致性。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 能力接缝架构设计</span>
+              <p>公司计划让智能体在纯云端虚拟沙盒中运行代码，云端环境没有本地物理硬盘，所有文件读写都需通过云沙盒 HTTP 接口完成。</p>
+            </div>
+            <h3 class="quiz-question">怎样利用 DeepSeek Harness 的能力接缝（Capability Seam）以最小代价落地这项需求？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把现有的文件读取、文件编辑、全局搜索等十几个工具全部复制一份，逐个改成发 HTTP 请求的新工具名</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每次调用前用提示词让大模型自己拼写 curl 命令去读写云端文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>实现一个对接云沙盒接口的 ctx.fs 服务提供者（Service Provider）插件并在配置中挂载它，让上层所有现有文件工具原封不动无缝复用</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p004')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p004')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

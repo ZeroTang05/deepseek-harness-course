@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 052 讲：动态环境感知 context：AGENTS.md 指令发现、时间与引用注入源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p052" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 052 讲 · 动态环境感知 context：AGENTS.md 指令发现、时间与引用注入源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 8 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/context/agent-instructions/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/context/file-reference/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/context/time-context/src</span>
+        </div>
+        <span class="module-number">052</span>
+        <h1 class="module-title">动态环境感知 context：AGENTS.md 指令发现、时间与引用注入源码</h1>
+        <p class="module-subtitle">看目录层级规则扫描、时间戳同步与 @文件 / @会话 引用如何在入模前精准装配进上下文</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>飞行员进入不同国家空域时自动弹出的当地航图与气象简报</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：飞行员进入不同国家空域时自动弹出的当地航图与气象简报</h2>
+        <p>
+          想象一名执飞跨洲航线的机长：飞机起飞前，导航屏先自动加载国际民航总则与起飞机场基准图；等飞机飞进某个高海拔子空域，屏幕自动弹出该山谷专属的气流规章；每隔十分钟，气象台同步一次当地时区时间与航程耗时；副驾驶指着雷达上的某个航点代号，机长按需调阅该航点的详细地形图。
+        </p>
+        <p>
+          在 DeepSeek Harness 的 <code>packages/context/</code> 目录组下，三大插件正是这套智能座舱感知系统——在每一步请求入模前，把项目规矩、物理时钟与用户点名的文件信标精准装配进上下文。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🗺️</div>
+            <h4 class="pattern-title">空域航图（agent-instructions）</h4>
+            <p class="pattern-desc">首步入模前加载全局与项目根级 <span class="term" data-definition="基准指令集（Baseline Instructions）指会话首次发起模型请求前，按优先级从用户全局目录、项目根目录一路扫描至当前工作目录并去重组装的初始 AGENTS.md 规范消息。">基准指令集（Baseline Instructions）</span>；后续文件工具进入子目录时，自动增量补发局部 <code>AGENTS.md</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🕰️</div>
+            <h4 class="pattern-title">气象时钟（time-context）</h4>
+            <p class="pattern-desc">通过 <span class="term" data-definition="会话状态投影（Session Projection）是注册在 sessionProjections 上的纯函数状态折叠器，从历史事件流实时推导出最近消息时间、上次注入时间与浏览器时区列表。">会话状态投影（Session Projection）</span> 追踪时间跨度，默认每满 10 分钟在步前注入一次带当地时区与流逝时长的 <code>&lt;system-reminder&gt;</code>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📍</div>
+            <h4 class="pattern-title">塔台信标（file-reference）</h4>
+            <p class="pattern-desc">统一终端与网页端的 <code>@路径</code> 光标词法解析与候选文件搜索，采用 <span class="term" data-definition="仅路径引用（Path-Only Reference）指用户在消息中输入 @文件 或 @目录/ 时，入模文本只保留标准化路径符号，引导大模型在真正需要内容时自主调用 read 工具读取。">仅路径引用（Path-Only Reference）</span> 策略避免盲目塞爆提示词。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">模型看见的一切，账本里都有据可查</strong>
+            <p>谨记 DSH 的黄金铁律「Model-visible ⟺ logged」：动态注入的 <code>AGENTS.md</code> 规则与时钟快照绝不会偷偷改写底层请求字节流，它们全部以携带明确 <code>source.kind</code> 来源标签的正式 <code>UserMessage</code> 进入会话账本，确保任意时刻重放都能 100% 还原模型当时的视野。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从敲下 @ 引用到子目录局部规则唤醒</h2>
+        <p>
+          假设你在一个大型单仓（Monorepo）根目录启动会话，输入「请检查 <code>@packages/api/src/server.ts</code> 的路由约定」并回车。看看三大感知插件如何在步前与步后默契接力：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p052-ref","label":"1. 输入期补全：activeAtToken 识别光标前的 @packages/api 词条，调用 FileReferenceService.list 列出匹配文件并插入标准路径令牌"},
+          {"highlight":"flow-p052-time","label":"2. 步前时钟采样（agent/pre-step prepend）：time-context 读取投影状态，结合浏览器上报时区生成当前时间戳与流逝间隔消息","packet":true,"from":"p052-ref","to":"p052-time"},
+          {"highlight":"flow-p052-base","label":"3. 步前基准装配（agent/pre-step）：agent-instructions 扫描全局与项目根 AGENTS.md，紧贴在你的提问消息正后方插入基准规范","packet":true,"from":"p052-time","to":"p052-base"},
+          {"highlight":"flow-p052-tool","label":"4. 模型按需读盘（tools/result）：模型看到 @ 路径后调用 read 工具读取 packages/api/src/server.ts，触发文件触碰记录","packet":true,"from":"p052-base","to":"p052-tool"},
+          {"highlight":"flow-p052-inc","label":"5. 步末增量对账（step/end）：插件顺着被读文件路径发现子目录 packages/api/AGENTS.md，将其排入 next-step 收件箱供下一步入模！","packet":true,"from":"p052-tool","to":"p052-inc"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p052-ref">
+              <div class="flow-actor-icon">🎯</div>
+              <span>@ 引用补全<br>(file-reference)</span>
+            </div>
+            <div class="flow-actor" id="flow-p052-time">
+              <div class="flow-actor-icon">⏱️</div>
+              <span>时钟与时区<br>(time-context)</span>
+            </div>
+            <div class="flow-actor" id="flow-p052-base">
+              <div class="flow-actor-icon">📜</div>
+              <span>基准指令装配<br>(Baseline)</span>
+            </div>
+            <div class="flow-actor" id="flow-p052-tool">
+              <div class="flow-actor-icon">📖</div>
+              <span>文件工具触碰<br>(read / edit)</span>
+            </div>
+            <div class="flow-actor" id="flow-p052-inc">
+              <div class="flow-actor-icon">📬</div>
+              <span>增量指令入箱<br>(Reconcile)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪动态上下文在入模前后的装配全过程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么大型仓库里有几十份子包 <code>AGENTS.md</code> 却不会在第一句话就把上下文撑爆？对照下方目录树看清它的分层扫描与 <span class="term" data-definition="内容摘要去重（Digest Deduplication）指读取候选规则文件后先去除首尾空白计算内容摘要（Digest），若同一候选组中出现内容完全相同的副本（如 CLAUDE.md 软链到 AGENTS.md），只保留一份入模。">内容摘要去重（Digest Deduplication）</span> 规则：
+        </p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder">
+            <span class="ft-name">~/.dsh/ &amp; ~/.agents/（用户全局根目录组）</span>
+            <span class="ft-desc">首步 Baseline 最先扫描，两处内容一致时自动去重只留一份</span>
+            <div class="ft-children">
+              <div class="ft-file"><span class="ft-name">AGENTS.md</span><span class="ft-desc">用户个人跨项目通用编码偏好</span></div>
+            </div>
+          </div>
+          <div class="ft-folder">
+            <span class="ft-name">my-monorepo/（由 .git 等标记锁定的项目根，同时也是当前 cwd）</span>
+            <span class="ft-desc">首步 Baseline 从项目根一路向下扫到当前工作目录 cwd</span>
+            <div class="ft-children">
+              <div class="ft-file"><span class="ft-name">AGENTS.md</span><span class="ft-desc">✅ 首步立即作为基准指令入模</span></div>
+              <div class="ft-file"><span class="ft-name">CLAUDE.md</span><span class="ft-desc">⏭️ 若指向 AGENTS.md 软链，因内容摘要相同被静默折叠去重</span></div>
+              <div class="ft-folder">
+                <span class="ft-name">packages/api/</span>
+                <span class="ft-desc">位于 cwd 下方的深层子目录，首步按兵不动</span>
+                <div class="ft-children">
+                  <div class="ft-file"><span class="ft-name">AGENTS.md</span><span class="ft-desc">🔔 等 read / write / edit 工具真正触碰 packages/api/* 文件后，经 <span class="term" data-definition="增量指令对账（Instruction Reconciliation）指对比会话已记录的规则文件版本缓存与磁盘最新状态，自动将新进入视野的子目录规则、被修改的规则或已删除的规则同步为增量上下文消息。">增量指令对账（Instruction Reconciliation）</span> 动态注入！</span></div>
+                  <div class="ft-file"><span class="ft-name">src/server.ts</span><span class="ft-desc">被模型 read 工具读取的目标源码文件</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：三合一精读指令插队、@ 语法解析与时钟节流</h2>
+        <p>
+          第一处精妙细节藏在 <code>agent-instructions/src/index.ts</code> 的 <code>agent/pre-step</code> 钩子末尾：当本步同时存在用户的直接提问、项目 <code>AGENTS.md</code> 规范以及驱动追加的运行时提醒时，消息数组里的先后座位是怎么排的？
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/context/agent-instructions/src/index.ts · L346–L355</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> message <span class="code-keyword">of</span> pending) agent.inbox.<span class="code-function">remove</span>(message.id)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (desired === <span class="code-keyword">undefined</span> || decision.messages.<span class="code-function">some</span>(message =&gt; <span class="code-function">sameContextPayload</span>(message, desired))) {</span>
+<span class="code-line">      <span class="code-keyword">return</span> decision</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-comment">// Fold the context right after the claimed batch, so the direct prompt</span></span>
+<span class="code-line">    <span class="code-comment">// precedes it and the driver-appended runtime context follows it.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> lastClaimedIndex = decision.messages.<span class="code-function">findLastIndex</span>(message =&gt; messages.<span class="code-function">includes</span>(message))</span>
+<span class="code-line">    <span class="code-keyword">const</span> entered = decision.messages.<span class="code-function">toSpliced</span>(lastClaimedIndex + <span class="code-number">1</span>, <span class="code-number">0</span>, desired)</span>
+<span class="code-line">    <span class="code-keyword">return</span> { ...decision, <span class="code-property">messages</span>: entered }</span>
+<span class="code-line">  })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">本步既然已获准发车，先把收件箱 <code>nextStep</code> 队列里挂着的待办指令消息全部清理出箱，避免下一步重复入模。</p>
+              <p class="tl">幂等判重：若本步无需注入新指令，或者当前批次里已经包含载荷完全一致的指令消息，直接原样放行。</p>
+              <p class="tl">注释揭示三明治排座哲学：把项目指令精准折叠在「本步认领的用户直接消息批次」正后方，同时位于其他运行时快照（如时钟提醒）前方。</p>
+              <p class="tl">用 <code>findLastIndex</code> 找到本步认领的最后一条用户原始消息下标，通过不可变方法 <code>toSpliced</code> 在 <code>lastClaimedIndex + 1</code> 处无损插队返回！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          第二处看 <code>file-reference/src/grammar.ts</code> 中的 <code>activeAtToken</code>：只有短短 10 行正则，却同时搞定了普通路径、带空格的双引号路径，还顺手防住了输入邮箱地址时的弹窗骚扰：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/context/file-reference/src/grammar.ts · L16–L25</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">activeAtToken</span>(<span class="code-property">line</span>: <span class="code-keyword">string</span>, <span class="code-property">cursorCol</span>: <span class="code-keyword">number</span>): ActiveAtToken | <span class="code-keyword">undefined</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> beforeCursor = line.<span class="code-function">slice</span>(<span class="code-number">0</span>, cursorCol)</span>
+<span class="code-line">  <span class="code-keyword">const</span> quoted = <span class="code-string">/(?:^|\s)(@"([^"]*))$/u</span>.<span class="code-function">exec</span>(beforeCursor)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (quoted?.[<span class="code-number">1</span>] !== <span class="code-keyword">undefined</span> &amp;&amp; quoted[<span class="code-number">2</span>] !== <span class="code-keyword">undefined</span>) {</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">prefix</span>: quoted[<span class="code-number">1</span>], <span class="code-property">query</span>: quoted[<span class="code-number">2</span>], <span class="code-property">quoted</span>: <span class="code-keyword">true</span> }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">const</span> plain = <span class="code-string">/(?:^|\s)(@([^\s]*))$/u</span>.<span class="code-function">exec</span>(beforeCursor)</span>
+<span class="code-line">  <span class="code-keyword">if</span> (plain?.[<span class="code-number">1</span>] === <span class="code-keyword">undefined</span> || plain[<span class="code-number">2</span>] === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> <span class="code-keyword">undefined</span></span>
+<span class="code-line">  <span class="code-keyword">return</span> { <span class="code-property">prefix</span>: plain[<span class="code-number">1</span>], <span class="code-property">query</span>: plain[<span class="code-number">2</span>], <span class="code-property">quoted</span>: <span class="code-keyword">false</span> }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收当前编辑行文本与光标列号，截取光标左侧子串 <code>beforeCursor</code> 作为唯一判断依据。</p>
+              <p class="tl">优先匹配双引号语法 <code>@"path with spaces</code>：注意开头的非捕获组 <code>(?:^|\s)</code> 强制要求 <code>@</code> 必须位于行首或紧跟空白字符！</p>
+              <p class="tl">命中未闭合引号模式时，返回完整替换前缀 <code>prefix</code>、去掉 <code>@"</code> 后的搜索词 <code>query</code>，并标记 <code>quoted: true</code>。</p>
+              <p class="tl">接着匹配无引号普通模式 <code>@src/app.ts</code>：同样靠 <code>(?:^|\s)</code> 把 <code>dev@deepseek.com</code> 这类夹在单词中间的邮箱符号干净排除。</p>
+              <p class="tl">提取出不带空格的查询串返回给终端或网页补全菜单，一套纯函数两端零差异复用。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          第三处看 <code>time-context/src/index.ts</code> 的步前采样逻辑——它如何兼顾 10 分钟防刷屏冷却、系统时钟回拨保护与远程浏览器时区自动适配：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/context/time-context/src/index.ts · L191–L204</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> now = Date.<span class="code-function">now</span>()</span>
+<span class="code-line">    <span class="code-keyword">const</span> state = timeContextProjectionHandle.<span class="code-function">stateOf</span>(agent.session)</span>
+<span class="code-line">    <span class="code-keyword">if</span> (refreshIntervalMs &gt; <span class="code-number">0</span>) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> lastInjection = state.lastInjectionTime</span>
+<span class="code-line">      <span class="code-keyword">if</span> (lastInjection != <span class="code-keyword">null</span></span>
+<span class="code-line">        &amp;&amp; now &gt;= lastInjection</span>
+<span class="code-line">        &amp;&amp; now - lastInjection &lt; refreshIntervalMs) <span class="code-keyword">return</span> decision</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-comment">/* v8 ignore next 3 -- every later step follows a recorded injection in the same turn */</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> previous = step === <span class="code-number">1</span></span>
+<span class="code-line">      ? state.lastMessageTime ?? <span class="code-keyword">undefined</span></span>
+<span class="code-line">      : state.lastTurnInjectionTime ?? <span class="code-keyword">undefined</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> browser = <span class="code-function">deriveBrowserTimeZoneContext</span>(decision.messages, state.browserTimeZones)</span>
+<span class="code-line">    <span class="code-keyword">const</span> selectedTimeZone = browser.kind === <span class="code-string">'resolved'</span> ? browser.timeZone : fallbackTimeZone</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">采样当前宿主机毫秒级时间戳 <code>now</code>，并从会话投影句柄实时读取该会话的历史时钟状态。</p>
+              <p class="tl">节流判断（默认 <code>refreshIntervalMs</code> 为 600,000 毫秒即 10 分钟）：若距离上次注入未满 10 分钟，直接跳过注入；额外加上 <code>now &gt;= lastInjection</code> 确保系统校时回拨时立即重新刷新基准。</p>
+              <p class="tl">计算流逝时长基准点 <code>previous</code>：每轮第 1 步对比「上一条模型可见消息时间」（让模型感知用户离开了几小时），同轮后续步则对比「本轮上一次时钟注入时间」。</p>
+              <p class="tl">汇总本轮客户端消息上报的浏览器时区：若识别出唯一合法的浏览器时区（如用户身在东京访问纽约云主机），优先采用用户所在时区格式化本地时间，否则回退至宿主配置时区。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：按需懒加载与缓存友好型感知</h2>
+        <p>
+          为什么 DSH 在环境感知层处处强调「克制注入」与「固定冷却间隔」？这背后直指现代智能体工程的两大核心痛点——上下文信噪比与前缀缓存命中率：
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>为什么不把当前时间写进第一条 System Prompt 每步改写？</strong>
+              <p>一旦每跑一步工具都去篡改第 0 号系统提示词里的秒数，后面整串几万 Token 的对话前缀缓存每一步都会全部报废重算！<code>time-context</code> 把时间作为尾部追加的快照消息，且默认 10 分钟才采样一次，让密集工具循环 100% 享受热缓存极速响应。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>为什么敲 <code>@文件名</code> 不暗中把整个文件内容塞进用户消息？</strong>
+              <p>用户随手 <code>@</code> 一个 5,000 行的数据库迁移文件提问「这个文件应该挪到哪个目录」，模型有时只看路径名和目录结构就能回答，或者只需用 <code>read</code> 工具分页读前 50 行。采用 <code>FILE_REFERENCE_PROMPT</code> 引导的仅路径引用，把读取粒度决定权交还给模型与工具管线。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>子智能体工具链的触碰冒泡（Nested Execution Ancestry）</strong>
+              <p>在 <code>agent-instructions</code> 末尾的 <code>tools/result</code> 监听器中，如果一次复合工具内部嵌套调用了子执行（<code>exec.parent !== undefined</code>），文件触碰记录会一路向上汇聚到顶层工具结算时统一触发投影，确保事务边界干净利落。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🛠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">团队落地 AGENTS.md 的最佳实践</strong>
+            <p>利用好 DSH 的「根级首步加载 + 子目录触碰唤醒」机制：根目录 <code>AGENTS.md</code> 只写全仓通用的精炼铁律，特定前端包、数据库包或构建脚本的专属细则下沉到各自子目录的 <code>AGENTS.md</code> 中——智能体碰哪块代码才学哪块规矩，注意力永远锋利。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p052">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="agent-instructions 在首步仅从全局目录和项目根目录扫描至当前工作目录 cwd 作为基准集；深层子目录 packages/payment/AGENTS.md 会在模型通过 read、write 或 edit 工具成功触碰该子目录下的文件后，在步边界自动对账并注入下一步上下文。"
+               data-explanation-wrong="回看目录树扫描机制：首步 Baseline 只覆盖全局目录以及从 projectRoot 到当前 cwd 的直系祖先链，不会在开局盲目遍历全仓成百上千个子文件夹；只有当文件工具真正触碰到子目录路径后才会按需唤醒对应的局部 AGENTS.md。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · Monorepo 规则组织设计</span>
+              <p>你负责一个包含 40 个子包的巨型仓库，同事在仓库根目录启动 DSH 会话，并希望智能体在修改支付模块 <code>packages/payment/src/charge.ts</code> 时严格遵守支付模块的专属风控规范。</p>
+            </div>
+            <h3 class="quiz-question">把这份专属风控规范写在 <code>packages/payment/AGENTS.md</code> 后，智能体会在什么时候读到它？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在根目录刚说出第一句「你好」时，40 个子包的 <code>AGENTS.md</code> 就会在首步一股脑全部塞进上下文</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>首步仅加载全局与根目录基准规范；当智能体用 <code>read</code> / <code>edit</code> / <code>write</code> 成功触碰 <code>packages/payment/</code> 下的文件后，系统自动将支付子包的 <code>AGENTS.md</code> 增量注入后续步骤</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>永远读不到，除非手动重启命令行并把工作目录切进该子目录</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="每次修改开头的 System Prompt 都会破坏整个会话的 KV Cache 前缀导致每步全量重算；将时钟做成尾部追加的持久消息并设置默认 10 分钟（600,000ms）冷却间隔，既守住了『模型可见即入账』的可重放契约，又保护了密集工具步骤期间的前缀缓存命中率。"
+               data-explanation-wrong="思考大模型推理缓存的工作原理：系统提示词位于整个请求的最前端，一旦每步都改动其中的时间戳字符，后续所有工具定义与历史对话的 KV 缓存都会全部失效；尾部按冷却间隔追加持久快照才能兼顾可重放性与缓存性能。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 时钟注入架构评审</span>
+              <p>团队新同学提议：「<code>time-context</code> 代码写得太复杂了，直接在每次发请求前用正则把第 0 条 System Prompt 里的当前秒数替换成最新时间，连会话日志都不用记，岂不省事？」</p>
+            </div>
+            <h3 class="quiz-question">用 DSH 的架构原则评审这个提议，它同时踩中了哪两个致命大坑？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>JavaScript 的 <code>Date.now()</code> 无法在异步函数里调用</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>大模型完全看不懂阿拉伯数字格式的年份和月份</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>一是每步篡改首部 System Prompt 会令云端 KV 前缀缓存彻底失效；二是暗中改请求却不记会话日志违背了「模型可见必入账」的精确重放铁律</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p052')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p052')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 052 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p051.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 051 讲</span>
+        <span class="tb-pager-title">上下文瘦身术 compaction：逼近窗口上限时的摘要压缩与系统头重建</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p053.html">
+        <span class="tb-pager-dir">下一讲 · 第 053 讲 →</span>
+        <span class="tb-pager-title">联网搜索与抓取 web：搜索接缝与网页正文提纯工具源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 8 章 · 第 052 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

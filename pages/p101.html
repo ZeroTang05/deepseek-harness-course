@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 101 讲：并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p101" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 101 讲 · 并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 17 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/defensive-patterns/general.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+        </div>
+        <span class="module-number">101</span>
+        <h1 class="module-title">并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案</h1>
+        <p class="module-subtitle">当消费者还在用数据库连接时提供者先卸载了怎么办？精读 Cordis 生命周期逆序析构与并发锁模式</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>拆脚手架必须严格从顶层往下拆，绝不允许先抽掉一层承重立柱</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：拆脚手架必须严格从顶层往下拆</h2>
+        <p>
+          想象一栋十层大楼外搭满了施工脚手架，十楼的工人正在刷最后一笔外墙漆并做完工记录。如果一楼工头喊了一声「收工啦」，转身就把一楼的承重立柱抽走，整座架子和十楼工人瞬间就会摔得粉身碎骨——在后端系统里，这就是最致命的 P0 级事故：<span class="term" data-definition="早产释放（Premature Release）指消费者（如正在收尾的智能体循环）还要调用数据库或事件通道完成最后一步落盘时，底层的资源提供者就已经提前关闭了连接或移除了监听器。">早产释放（Premature Release）</span>。
+        </p>
+        <p>
+          想要安全拆架子，必须死守两条铁律：第一，喊完「收工」绝不等于已经收完，工头必须亲眼等着十楼工人停下手头活计、背好工具包稳稳走下地面——这叫等待系统达到<span class="term" data-definition="静默收敛（Quiescence）指组件在收到取消或关闭指令后，所有已启动的子进程、异步流与收尾持久化写入均已彻底停止并结清的静止状态。">静默收敛（Quiescence）</span>；第二，严格按照与搭建相反的顺序，从十楼一层层往下拆——这叫<span class="term" data-definition="逆序析构（Reverse Teardown）指按照「先停上层消费者、再卸局部作用域、最后关闭底层存储句柄」的严格反向顺序逐层释放资源。">逆序析构（Reverse Teardown）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🛑</div>
+            <h4 class="pattern-title">取消必达静默（Dispose to Quiescence）</h4>
+            <p class="pattern-desc">对子进程发送终止信号或触发<span class="term" data-definition="协作式取消（AbortSignal）是标准异步取消信号对象；上游调用 controller.abort(cause) 发出中止通知，下游网络请求与循环读取它来安全收尾退出。">协作式取消（AbortSignal）</span>只是发出了「请停下」的请求，析构函数必须 <code>await</code> 到在途任务真正停稳后才能返回。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🏗️</div>
+            <h4 class="pattern-title">先停消费者，后关持久化</h4>
+            <p class="pattern-desc">智能体被取消时会写出最后一条 <code>turn/end</code> 关闭事件，因此底层的会话写入句柄与事件监听器必须全程存活，直到驱动器彻底静止后再冲刷关闭。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⏱️</div>
+            <h4 class="pattern-title">绝不靠微任务凑时序</h4>
+            <p class="pattern-desc">防御式准则严禁靠 <code>setTimeout(0)</code> 或 <code>queueMicrotask</code> 赌「对方应该已经跑完了」，因为高负载下会发生<span class="term" data-definition="微任务竞态（Microtask Race）指依赖事件循环排队先后顺序来凑正确性的脆弱写法，轻负载下碰巧通过，高并发或批处理变化时立即乱序出错。">微任务竞态（Microtask Race）</span>；正确顺序必须靠显式 <code>await</code> 锁死。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">多路并发销毁的救星：幂等记忆化（Memoized Teardown）</strong>
+            <p>现实运行中，「用户手动关闭会话」、「父插件卸载」与「进程退出清理」可能在同一毫秒同时触发同一台智能体的销毁。通过<span class="term" data-definition="幂等记忆化（Memoized Teardown）指用 disposing ??= (async () =&gt; { ... })() 将首次启动的销毁 Promise 缓存起来，让后续所有并发调用方共同等待同一次清理完成。">幂等记忆化（Memoized Teardown）</span>，全系统只执行一遍逆序拆解，且所有调用方一起等到彻底静默后才放行。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：解剖 AgentLoop 销毁一台活跃智能体的五步生死时序</h2>
+        <p>
+          当一台正在流式调用大模型的智能体突然收到销毁指令时，<code>packages/core/agent-loop</code> 是如何保证既不丢最后一条账本记录、又不发生悬空写入报错的？点击「下一步」逐步观察这台精密仪器的拆解顺序：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p101-gate","label":"1. 入口幂等加锁（disposing ??= ...）并立即拉响生命周期 abort 信号，阻止任何新任务趁乱挤入"},
+          {"highlight":"flow-p101-driver","label":"2. 调用 machine.cancel({ kind: \"disposed\" }) 中止当前回合，紧接着死等 await machine.whenIdle() 直到驱动器写出 turn/end 并彻底停稳","packet":true,"from":"p101-gate","to":"p101-driver"},
+          {"highlight":"flow-p101-scope","label":"3. 顶层工人已安全落地！现在调用 await machine.scope.dispose() 卸载挂载在该智能体上的全部局部插件与监听器","packet":true,"from":"p101-driver","to":"p101-scope"},
+          {"highlight":"flow-p101-store","label":"4. 调用 await stored.handle.close() 将刚才收尾阶段路由进来的最后一批事件全部冲刷落盘，随后安全关闭文件句柄","packet":true,"from":"p101-scope","to":"p101-store"},
+          {"highlight":"flow-p101-reg","label":"5. 最后执行 detachAgent() 与 detachSession() 从全局注册表摘牌；若中途有步骤报错，汇总全部异常一次性向上汇报！","packet":true,"from":"p101-store","to":"p101-reg"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p101-gate">
+              <div class="flow-actor-icon">🔒</div>
+              <span>幂等销毁入口<br>(Memoized Gate)</span>
+            </div>
+            <div class="flow-actor" id="flow-p101-driver">
+              <div class="flow-actor-icon">⚙️</div>
+              <span>顶层循环驱动<br>(whenIdle 静默)</span>
+            </div>
+            <div class="flow-actor" id="flow-p101-scope">
+              <div class="flow-actor-icon">🧩</div>
+              <span>局部插件作用域<br>(scope.dispose)</span>
+            </div>
+            <div class="flow-actor" id="flow-p101-store">
+              <div class="flow-actor-icon">💾</div>
+              <span>底层持久化句柄<br>(handle.close)</span>
+            </div>
+            <div class="flow-actor" id="flow-p101-reg">
+              <div class="flow-actor-icon">📋</div>
+              <span>全局注册表摘牌<br>(detach &amp; report)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察从顶层到底层的逆序安全拆解</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>为什么第 4 步（关闭存储句柄）必须排在第 2 步（<code>whenIdle</code>）之后？</strong>
+              <p>因为驱动器在收到取消信号收尾退出时，还会发出最后的关闭事件；倘若提前关掉了 <code>stored.handle</code>，收尾日志就会写向已关闭句柄而丢失或炸裂。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>为什么每一步清理都单独 <code>try/catch</code> 塞进 <code>failures</code> 数组？</strong>
+              <p>假设第 3 步某个局部插件卸载抛了错，如果直接往外抛异常中断函数，第 4 步底层存储句柄和第 5 步注册表就会永远泄漏！先把每步都清理到底，最后再统一抛出 <code>AggregateError</code>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：防漏取消与逆序冲刷的工业级实现</h2>
+        <p>
+          先看 <code>packages/core/agent-loop/src/agent.ts</code> 中的 <code>cancel()</code> 方法——哪怕清空收件箱持久化时磁盘报错，<code>finally</code> 块也确保活跃任务的取消信号 100% 送达：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L188–L198</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">cancel</span>(cause: AgentCancelCause, options: CancelOptions = {}): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!options.keepInbox) <span class="code-keyword">this</span>.inbox.<span class="code-function">clear</span>()</span>
+<span class="code-line">    } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">      <span class="code-comment">// Queue persistence must not prevent cancellation of admitted work.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.phase.kind !== <span class="code-string">'idle'</span>) {</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!options.keepInbox) <span class="code-keyword">this</span>.phase.wakeRequested = <span class="code-keyword">false</span></span>
+<span class="code-line">        <span class="code-keyword">this</span>.phase.abort.<span class="code-function">abort</span>(cause)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">接收明确的取消原因枚举 <code>cause</code> 与可选配置（如是否保留排队中的收件箱消息）。</p>
+              <p class="tl">默认先清空待处理收件箱；这一步涉及会话账本写入，极端情况下可能抛出持久化异常。</p>
+              <p class="tl">关键防御点：用 <code>finally</code> 包住真正的信号中止逻辑！注释写得极透彻——队列写入失败绝不能阻断在途任务的取消。</p>
+              <p class="tl">只要当前阶段处于 <code>running</code> 或 <code>maintenance</code>（非 <code>idle</code>），就清除排队的唤醒标记并拉响 <code>abort(cause)</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/core/agent-loop/src/index.ts</code> 中紧随 <code>await machine.whenIdle()</code> 之后的逆序卸载代码——每一行注释都凝聚着真实的线上排障经验：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L524–L537</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">try</span> {</span>
+<span class="code-line">        <span class="code-keyword">await</span> machine?.scope.<span class="code-function">dispose</span>()</span>
+<span class="code-line">      } <span class="code-keyword">catch</span> (error: <span class="code-keyword">unknown</span>) {</span>
+<span class="code-line">        failures.<span class="code-function">push</span>(error)</span>
+<span class="code-line">      }</span>
+<span class="code-line">      <span class="code-comment">// Close drains events already routed into the handle. The backend's</span></span>
+<span class="code-line">      <span class="code-comment">// live-event listeners must stay mounted through driver shutdown to</span></span>
+<span class="code-line">      <span class="code-comment">// receive all closing events. A failed final drain is retained here</span></span>
+<span class="code-line">      <span class="code-comment">// rather than logged away.</span></span>
+<span class="code-line">      <span class="code-keyword">try</span> {</span>
+<span class="code-line">        <span class="code-keyword">await</span> stored?.handle.<span class="code-function">close</span>()</span>
+<span class="code-line">      } <span class="code-keyword">catch</span> (error: <span class="code-keyword">unknown</span>) {</span>
+<span class="code-line">        failures.<span class="code-function">push</span>(error)</span>
+<span class="code-line">      }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">此时上文已执行完 <code>await machine.whenIdle()</code>，驱动器彻底静止，现在安全卸载局部插件作用域 <code>scope.dispose()</code>。</p>
+              <p class="tl">若卸载出错，装入 <code>failures</code> 收集篮，绝不中断后续底层存储的关闭步骤。</p>
+              <p class="tl">源码注释直击灵魂：<code>close()</code> 会把已路由进句柄的事件全部排空落盘；后端实时事件监听器必须在驱动器停机全程保持挂载，才能接住所有关闭事件！</p>
+              <p class="tl">等待底层会话句柄 <code>stored?.handle.close()</code> 完成最终落盘冲刷；若最终冲刷失败，同样记入 <code>failures</code> 强硬上报，绝不打一行日志糊弄过去。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：Cordis 组合副作用顺序奥秘</h2>
+        <p>
+          在审计 Cordis 插件生命周期时（参见仓库技能 <code>cordis-styling-nitpicking</code>），有一个连资深开发者都容易踩中的深坑：同一个插件光纤（Fiber）下并列注册的多个独立副作用，在卸载时是<strong>并发同时启动</strong>的！
+        </p>
+        <p>
+          如果你编写一个对外提供服务的插件，想要保证「先撤下服务并等所有依赖方收尾，最后再关闭底层数据库连接」，标准做法是使用单个 <code>ctx.effect(function* () { ... })</code> 组合生成器：先获取底层资源并 <code>yield</code> 它的释放器，最后一行再 <code>yield ctx.provide(name, service)</code> 发布服务——生成器在卸载时会严格按 <code>yield</code> 的逆序串行执行！
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🔍 实战揪错挑战：找出下方子进程管理器 <code>dispose()</code> 中导致早产释放与竞态的那一行</h3>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="发送 SIGTERM 终止信号是正确的第一步，看看下一行它有没有等待子进程真正退出？">
+              <span class="line-num">1</span>
+              <code>async function disposeRunner(child: ChildProcess, logFile: FileHandle) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="调用 kill() 只是向操作系统发出了异步信号，子进程此时还在做退出前的最后一次标准输出冲刷。">
+              <span class="line-num">2</span>
+              <code>  child.kill('SIGTERM')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="刚发出 kill 信号还没有 await 子进程退出（未达静默收敛 Quiescence），就立即关闭了子进程输出流正在写入的 logFile 句柄！这会导致子进程临终遗言写入已关闭句柄报错，且测试结束时残留未退出的孤儿进程。">
+              <span class="line-num">3</span>
+              <code>  await logFile.close() // 立即关闭日志句柄返回</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="问题出在第 3 行提前释放了底层文件句柄，点击第 3 行查看详解！">
+              <span class="line-num">4</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p101">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="微任务或短定时器延迟取决于当时 CPU 负载与事件循环繁忙程度，属于典型的「靠时间碰运气凑正确性」；正确解法是在消费者退出路径上显式 await 在途写入任务达到静默收敛，再关闭数据库连接。"
+               data-explanation-wrong="加 setTimeout(..., 50) 或 queueMicrotask 直接违反了「Timing does not carry correctness」铁律：CI 机器高负载卡顿 60 毫秒时依然会复现崩溃！必须通过显式 Promise 等待在途消费者彻底结算后再释放底层资源。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 偶发 CI 卸载报错排障</span>
+              <p>团队在 CI 高并发测试中偶发遇到 <code>SqliteError: database is closed</code>：某个后台索引服务在卸载时，偶尔还有一条正在执行的查询紧随其后访问了已关闭的 SQLite 连接。有同事提议在 <code>db.close()</code> 前加一行 <code>await new Promise(r =&gt; setTimeout(r, 50))</code>。</p>
+            </div>
+            <h3 class="quiz-question">按照 DSH 防御式模式，你应该如何根治这个故障？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>采纳同事建议，并把 50 毫秒保险起见调大到 500 毫秒</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 <code>setTimeout</code> 换成两层嵌套的 <code>queueMicrotask</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在卸载入口先关停新任务准入大门，显式记录并 <code>await</code> 所有已准入的在途操作彻底结算达到静默态，最后再调用 <code>db.close()</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="析构链路共有多步独立资源释放，用独立 try/catch 收集错误继续跑完全程，能确保前面某一步报错不会跳过后面的文件句柄关闭与注册表摘牌，最后统一抛出错误又能让调用方明确感知清理异常。"
+               data-explanation-wrong="如果第 1 步抛错就直接中断返回，后面的底层文件句柄和注册表项就会永久泄漏；反过来如果吞掉错误假装成功，持久化冲刷丢数据就会悄无声息地被掩盖。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多步清理链路的异常处理</span>
+              <p>阅读 <code>AgentLoop</code> 的 <code>teardown</code> 源码时可以看到：它为局部作用域卸载、存储句柄关闭等步骤分别套上了 <code>try { ... } catch (e) { failures.push(e) }</code>，并在全部步骤跑完后调用 <code>throwCollectedFailures(failures, ...)</code>。</p>
+            </div>
+            <h3 class="quiz-question">这种「先逐项收集错误跑完全程，最后汇总抛出」的模式解决了什么核心矛盾？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>纯粹为了让代码行数看起来更整齐对称</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>既防止前序清理报错短路跳过后续底层资源的释放（避免句柄泄漏），又保留了全部真实失败证据向上汇报（避免静默吞错）</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了让所有异步步骤在同一微秒并发抢跑</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p101')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p101')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 101 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p100.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 100 讲</span>
+        <span class="tb-pager-title">无回调公共接口（准则 G.2）与精确契约表达规范</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p102.html">
+        <span class="tb-pager-dir">下一讲 · 第 102 讲 →</span>
+        <span class="tb-pager-title">远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 17 章 · 第 101 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

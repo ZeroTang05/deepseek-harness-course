@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 072 讲：权限审批闸门 user-approval 与权限预设 permission-presets 源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #B8861B;
+      --color-accent-hover: #9A6F14;
+      --color-accent-light: #FDF5E0;
+      --color-accent-muted: #DDA938;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p072" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第四卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 072 讲 · 权限审批闸门 user-approval 与权限预设 permission-presets 源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第四卷 · 第 12 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/interaction/user-approval/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/interaction/permission-presets/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/approval.md</span>
+        </div>
+        <span class="module-number">072</span>
+        <h1 class="module-title">权限审批闸门 user-approval 与权限预设 permission-presets 源码</h1>
+        <p class="module-subtitle">当模型准备执行删除或越界写入时，审批流如何冻结当前工具调用并在用户点击允许后放行？</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>银行金库需要客户与主管双钥匙同时旋转才能开启的联锁门</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：银行金库的双钥匙联锁门与安防档位旋钮</h2>
+        <p>
+          走进银行地下金库，厚重的防爆门上有两个独立的锁孔：大堂经理插入第一把钥匙旋转后，门栓纹丝不动；只有金库主管核对单据无误、插入第二把钥匙同时旋转，大门才会开启。在 DeepSeek Harness 里，大模型开出高危工具调用单只是拧动了第一把钥匙，而 <code>ctx.approval</code>（权限审批服务）握着人类主管手里的第二把钥匙。
+        </p>
+        <p>
+          遇到无人值守的夜间批处理，或者需要频繁操作受信任目录的开发场景，每次都喊主管跑一趟显然太慢，于是金库门口还配有一枚安防总旋钮。<code>dsh-permission-presets</code>（权限预设服务）正是这枚总旋钮：把底层的<span class="term" data-definition="沙盒模式（Sandbox Mode）规定子进程对文件系统的物理访问边界，包含 read-only（只读）、workspace-write（工作区可写）与 danger-full-access（完全放开）三档。">沙盒模式（Sandbox Mode）</span>与审批策略打包成清晰的命名档位，一键联动切换。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔑</div>
+            <h4 class="pattern-title">闭集裁决结果（ApprovalOutcome）</h4>
+            <p class="pattern-desc">严格限定为四种结果：<code>'allowed-once'</code>（仅对当前这一个动作<span class="term" data-definition="单次放行（Allowed-Once）指审批许可只对眼前这一次具体请求生效，不会顺带放行后续同名工具调用，杜绝一张通行证反复刷卡。">单次放行</span>）、<code>'rejected'</code>（明确拒绝）、<code>'cancelled'</code>（调用取消撤回）与 <code>'unavailable'</code>（无可用回答器）。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🛡️</div>
+            <h4 class="pattern-title">故障关闭铁律（Fail-Closed）</h4>
+            <p class="pattern-desc">采用<span class="term" data-definition="故障关闭（Fail-Closed）是核心安全工程原则：当审批器缺失、报错崩溃、超时失联或返回未知字符串时，闸门一律保持锁死拒绝执行，绝不因故障意外放行高危动作。">故障关闭（Fail-Closed）</span>设计：除了 <code>'allowed-once'</code> 之外的任何结果（包括回答器抛异常化作的 <code>'unavailable'</code>），调用方一律拦截拒绝。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎛️</div>
+            <h4 class="pattern-title">会话级策略与双旋钮预设</h4>
+            <p class="pattern-desc"><code>ApprovalPolicy</code> 提供 <code>'ask'</code>（走审批链询问）与 <code>'never'</code>（<span class="term" data-definition="无头模式（Headless）指没有图形界面或人类守候的自动化运行环境（如持续集成流水线），通常搭配 never 策略实现确定性的自动拒绝。">无头模式</span>自动秒拒）；<code>permission-presets</code> 则将沙盒与审批组合为用户易懂的档位。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么 ApprovalRequest 故意不拷贝工具参数？</strong>
+            <p>翻看 <code>ApprovalRequest</code> 接口会发现它只传 <code>toolName</code>、<code>callId</code> 和 <code>reason</code>，绝不重复携带一份工具参数副本。前端直接凭 <code>callId</code> 把审批按钮挂载到已经流式展示在屏幕上的那张真实工具卡片上，从根源上消除了「展示给用户看的参数副本」与「实际准备执行的参数」不一致的欺骗风险！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次越界写入请求如何被冻结、审计并放行？</h2>
+        <p>
+          当 Bash 工具发现命令需要跳出工作区沙盒时，它会暂停创建子进程，转头向 <code>ctx.approval.request()</code> 递交审批申请。点击「下一条对话」，旁听底座内部四个组件如何严丝合缝地完成双钥匙联锁：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p072">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="bash" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">B</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">BashTool（命令执行工具）</span>
+                <p>紧急呼叫！模型请求带提权运行命令（<code>callId: tc_98</code>），我在真正启动子进程前已原地冻结，现呼叫 <code>ctx.approval.request()</code> 请示能否放行！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="approval" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">A</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ApprovalService（权限审批闸门）</span>
+                <p>先验明正身：确认当前会话正处于开放回合（<code>turnOpen === true</code>）！我现在铸造审计单号 <code>ApprovalRequestId</code>，先把 <code>approval/asked</code> 记入会话账本存证。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="approval" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">A</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ApprovalService（权限审批闸门）</span>
+                <p>再看会话策略：当前生效策略为 <code>'ask'</code>（若为 <code>'never'</code> 我会当场短路返回 <code>'rejected'</code>）。现在通过 <code>approval/request</code> 瀑布流点名呼叫该 Agent 所属的前端回答器！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="ui" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">U</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Web UI Answerer（人类界面回答器）</span>
+                <p>收到！我已把允许/拒绝按钮挂到屏幕上 <code>tc_98</code> 那张命令卡片底部。人类刚刚核对完命令内容，点击了「允许本次执行」，现返回 <code>'allowed-once'</code>！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="approval" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">A</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ApprovalService（权限审批闸门）</span>
+                <p>收到合法裁决！我立刻向会话账本补齐配对的 <code>approval/decided</code> 事件完成审计闭环，现将 <code>'allowed-once'</code> 交回 BashTool，准予单次放行！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p072-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          那么顶部的权限下拉框（<code>permission-presets</code>）又是如何统领底层两个独立开关的？点击下方架构图中的各个部件查看联动关系：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">人类意图与预设编排层（@deepseek-ai/dsh-permission-presets）</div>
+            <div class="arch-component" data-desc="workspace-write 默认预设：将沙盒设为 workspace-write（仅限工作区与临时目录可写），将审批设为 ask（越界重试需人类点头），兼顾日常编码流畅度与宿主机安全。">
+              <span class="arch-icon">📝</span>
+              <span>workspace-write 档位</span>
+            </div>
+            <div class="arch-component" data-desc="danger-full-access 全放开预设：将沙盒设为 danger-full-access（无路径限制），将审批设为 never（不弹窗询问），仅适合完全隔离的受控容器环境。">
+              <span class="arch-icon">⚡</span>
+              <span>danger-full-access 档位</span>
+            </div>
+            <div class="arch-component" data-desc="custom（自定义派生值）：当底层沙盒模式与审批策略被单独修改，导致当前双旋钮组合匹配不上任何已注册预设时，投影自动计算出只读展示值 custom，诚实反映现场状态。">
+              <span class="arch-icon">🧩</span>
+              <span>custom（派生只读态）</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">会话账本三事件折叠源（Session Log Knob Events）</div>
+            <div class="arch-component" data-desc="permission/preset 事件：记录用户最近一次选择的预设名称，用于在两个不同预设恰好拥有相同旋钮组合时保留用户原始意图。">
+              <span class="arch-icon">🏷️</span>
+              <span>permission/preset</span>
+            </div>
+            <div class="arch-component" data-desc="sandbox/mode 事件：由 setSandboxMode 写入，直接控制子进程沙盒物理隔离边界。">
+              <span class="arch-icon">📦</span>
+              <span>sandbox/mode</span>
+            </div>
+            <div class="arch-component" data-desc="approval/policy 事件：由 setApprovalPolicy 写入，直接控制 ApprovalService 遇到申请时询问人类还是立即秒拒。">
+              <span class="arch-icon">🚦</span>
+              <span>approval/policy</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意预设档位或底层事件，查看预设层如何做到「薄封装、零状态漂移」</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读成对审计账本与预设打包规格</h2>
+        <p>
+          打开 <code>packages/interaction/user-approval/src/index.ts</code>，看 <code>ApprovalService.request()</code> 如何在确认会话处于<span class="term" data-definition="回合包裹（Turn-Enclosed）指审计事件对必须严格落在 turn/start 与 turn/end 之间，确保异常崩溃重启时不会在两轮对话缝隙留下悬空的半截垃圾记录。">回合包裹（Turn-Enclosed）</span>状态后，用一头一尾两条日志锁死每一次权限裁决：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/interaction/user-approval/src/index.ts · L252–L262</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> id = <span class="code-function">brandString</span>&lt;ApprovalRequestId&gt;(<span class="code-function">randomUUID</span>())</span>
+<span class="code-line">    session.<span class="code-function">append</span>(<span class="code-string">'approval/asked'</span>, {</span>
+<span class="code-line">      id,</span>
+<span class="code-line">      <span class="code-property">toolName</span>: req.toolName,</span>
+<span class="code-line">      ...req.callId !== <span class="code-keyword">undefined</span> ? { <span class="code-property">callId</span>: req.callId } : {},</span>
+<span class="code-line">      ...req.reason !== <span class="code-keyword">undefined</span> ? { <span class="code-property">reason</span>: req.reason } : {},</span>
+<span class="code-line">    })</span>
+<span class="code-line">    <span class="code-keyword">const</span> outcome = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">decide</span>(req, session)</span>
+<span class="code-line">    session.<span class="code-function">append</span>(<span class="code-string">'approval/decided'</span>, { id, outcome })</span>
+<span class="code-line">    <span class="code-keyword">return</span> outcome</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">为本次审批请求单独铸造一枚带品牌类型的随机 UUID，绝不与工具 ID 或会话 ID 混用。</p>
+              <p class="tl">在询问任何回答器之前，先向会话账本追加 <code>'approval/asked'</code> 存证：哪怕等待期间断电，事后审计也能查到当时发起了什么申请。</p>
+              <p class="tl">写入配对单号 <code>id</code>，与稍后的裁决记录形成一一对应锁链。</p>
+              <p class="tl">记录申请权限的目标工具名（例如 <code>'bash'</code>）。</p>
+              <p class="tl">若携带了具体工具调用单号 <code>callId</code> 则一并记入，省去拷贝冗余参数。</p>
+              <p class="tl">若发起方附带了人类可读的申请理由（如钩子拦截说明），原样写入审计记录。</p>
+              <p class="tl">完成前置存证日志结构拼装。</p>
+              <p class="tl">调用内部 <code>decide()</code>：先拦截已取消信号与 <code>'never'</code> 策略，再派发瀑布流并将异常统一兜底收口为 <code>'unavailable'</code>。</p>
+              <p class="tl">拿到唯一结果后，立即向同一账本写入同单号的 <code>'approval/decided'</code>。若写盘失败直接抛错，绝不返回一笔没落账的口头许可！</p>
+              <p class="tl">向等待中的工具返回最终闭集裁决结果。</p>
+              <p class="tl">方法结束：任何一次审批在账本上都呈现严丝合缝的成对闭环。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>packages/interaction/permission-presets/src/index.ts</code> 中的 <code>PresetSpec</code> 接口定义——十行代码揭晓「权限预设」毫无魔法的清晰本质：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/interaction/permission-presets/src/index.ts · L66–L75</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">PresetSpec</span> {</span>
+<span class="code-line">  <span class="code-comment">/** The `sandbox/mode` value the preset writes through. */</span></span>
+<span class="code-line">  <span class="code-property">sandbox</span>: SandboxMode</span>
+<span class="code-line">  <span class="code-comment">/** The `approval/policy` value the preset writes through. */</span></span>
+<span class="code-line">  <span class="code-property">approval</span>: ApprovalPolicy</span>
+<span class="code-line">  <span class="code-comment">/** The display label a client shows for this preset; the raw table key when omitted. */</span></span>
+<span class="code-line">  <span class="code-property">name</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">  <span class="code-comment">/** One user-facing sentence on what the preset means; omitted when not configured. */</span></span>
+<span class="code-line">  <span class="code-property">description</span>?: <span class="code-keyword">string</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义单个权限预设档位的完整规格说明书 <code>PresetSpec</code>。</p>
+              <p class="tl">注释点明写穿透机制：切换预设时会调用标准写入器真实更新底层沙盒配置。</p>
+              <p class="tl">必填项 1：该档位对应的沙盒物理边界（如 <code>'workspace-write'</code>）。</p>
+              <p class="tl">注释同理：切换预设时会同步写入底层审批策略。</p>
+              <p class="tl">必填项 2：该档位对应的审批门禁态度（<code>'ask'</code> 或 <code>'never'</code>）。</p>
+              <p class="tl">可选项：面向前端下拉菜单显示的友好名称，缺省回退到配置表键名。</p>
+              <p class="tl">声明 <code>name</code> 字符串字段。</p>
+              <p class="tl">可选项：用一句话向用户讲清该档位的安全边界与适用场景。</p>
+              <p class="tl">声明 <code>description</code> 字符串字段。</p>
+              <p class="tl">接口结束：底层执行器继续各自读取沙盒与审批折叠值，丝毫无需感知上层预设表的存在！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：防抢跑设计与缓存友好的策略切换</h2>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">🚨</div>
+          <div class="callout-content">
+            <strong class="callout-title">两大精妙的工程防御细节</strong>
+            <p>第一，<code>'never'</code> 策略直接在 <code>ApprovalService.decide()</code> 函数体内硬拦截，绝不做成普通的事件监听器——因为其他插件若用 <code>prepend: true</code> 插队注册监听器，就能排在守门监听器前面偷偷放行；写死在服务派发入口前，任何插件加载顺序都无法绕过它！第二，运行中切换策略时，服务通过注入一条带来源标记的 <code>user/message</code> 告知模型新规矩，完好保留开头的 <code>system/message</code>，让大模型的提示词前缀缓存（Prompt Cache）维持 100% 命中！</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 动手找茬：点击下方自定义工具代码中违背「故障关闭」原则的致命隐患行</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            一位新同事写了一个清理磁盘目录的工具插件，在无人值守的服务器上运行时竟然直接删光了目录！请点击闯祸的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="向 ctx.approval.request 传入当前 agent、工具名、callId 与信号完全符合标准规范。">
+              <span class="line-num">1</span>
+              <code>const outcome = await ctx.approval.request({</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="参数字段齐全，没有语法或引用问题，请往下看拿到 outcome 之后的判断逻辑！">
+              <span class="line-num">2</span>
+              <code>  agent, toolName: 'purge_dir', callId: exec.callId, signal: exec.signal,</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="对象闭合无误，关键在下一行它如何判断能否继续执行删除。">
+              <span class="line-num">3</span>
+              <code>})</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="严重违反 Fail-Closed（故障关闭）原则！在没有挂载 UI 回答器的无头服务器上，outcome 会返回 'unavailable'；当请求被取消时会返回 'cancelled'。这里只拦截了 'rejected'，导致 'unavailable' 和 'cancelled' 全部顺畅滑到第 5 行执行了物理删除！唯一正确的门禁写法是：if (outcome !== 'allowed-once') throw new ToolDeniedError(...)。">
+              <span class="line-num">4</span>
+              <code>if (outcome === 'rejected') throw new Error('User rejected deletion')</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这行是真正的物理删除操作，问题出在第 4 行门禁条件漏放了非授权状态！">
+              <span class="line-num">5</span>
+              <code>await rm(targetDir, { recursive: true, force: true })</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p072">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="在 CI 等无人值守环境中显式设为 'never' 有双重收益：不仅每次审批申请确定性地直接结算为 'rejected'，而且系统提示词上下文快照会提前明确告知大模型「审批已禁用，请勿尝试申请沙盒提权」，省去模型盲目撞墙试错的轮次。"
+               data-explanation-wrong="虽然缺省 'ask' 在无回答器时也会靠 'unavailable' 故障关闭兜底，但模型在提示词里看到的是「允许发起审批申请」，于是会白白发起提权调用撞墙浪费一轮推理；显式配置 'never' 能提前告诉模型彻底放弃提权念头。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 持续集成无头策略选型</span>
+              <p>你要把智能体部署到夜间自动运行的 CI 容器里跑代码体检，现场没有任何前端界面或人工回答器。既然默认的 <code>'ask'</code> 策略在找不到回答器时也会返回 <code>'unavailable'</code> 拒绝高危动作，为什么架构文档仍强烈推荐无头环境显式把策略设为 <code>'never'</code>？</p>
+            </div>
+            <h3 class="quiz-question">将策略显式设为 <code>'never'</code> 带来的核心工程收益是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>设为 never 可以自动关闭操作系统沙盒，让所有命令直接获得最高 root 权限</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>确定性秒拒一切申请，并通过运行时上下文明确告知大模型「请勿请求沙盒提权」，避免模型徒劳发起必败的提权重试</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>设为 never 后会话日志将停止记录任何事件以节省磁盘空间</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="permission-presets 的会话投影同时折叠 preset、sandbox、approval 三个事件：当前生效组合为 (workspace-write + never)，与预设表里的 workspace-write (workspace-write + ask) 和 danger-full-access (danger-full-access + never) 均不吻合，因此诚实投影出只读派生状态 custom。"
+               data-explanation-wrong="回看 PresetSpec 与 CUSTOM_PRESET 的契约：界面预设值由底层真实的沙盒模式与审批策略组合核对得出。当单独改动其中一个底层旋钮使组合脱离所有已知预设时，投影自动展示派生状态 'custom'（自定义），且 'custom' 本身绝不可作为切换目标写入账本。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 权限预设派生状态推理</span>
+              <p>某会话启动时选用了默认的 <code>workspace-write</code> 预设（对应沙盒 <code>workspace-write</code> + 审批 <code>ask</code>）。中途一段管理逻辑单独调用 <code>setApprovalPolicy(session, 'never')</code> 修改了审批策略，沙盒保持不变。</p>
+            </div>
+            <h3 class="quiz-question">此时前端界面读取 <code>permissions</code> 会话投影，权限栏显示的当前值会变成什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>继续假装显示 workspace-write，掩盖审批策略已经改变的事实</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接抛出未匹配预设异常，导致前端整个聊天页面白屏崩溃</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动显示派生只读状态 custom（自定义），准确反映当前双旋钮组合不属于任何预设档位</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p072')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p072')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 072 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p071.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 071 讲</span>
+        <span class="tb-pager-title">斜杠命令 commands 与结构化提问 ask-user：零浪费的人机对话通道</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p073.html">
+        <span class="tb-pager-dir">下一讲 · 第 073 讲 →</span>
+        <span class="tb-pager-title">设置中心 settings：文件持久化用户配置、Schema 校验与热广播源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第四卷 · 第 12 章 · 第 072 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

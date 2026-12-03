@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 041 讲：持久伪终端 terminal：跨轮次保留现场的交互式 PTY 是如何管理的？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2D8B55;
+      --color-accent-hover: #226B41;
+      --color-accent-light: #E8F5EE;
+      --color-accent-muted: #5AAD7A;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p041" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第三卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 041 讲 · 持久伪终端 terminal：跨轮次保留现场的交互式 PTY 是如何管理的？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第三卷 · 第 7 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/terminal/terminal/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/terminal/terminal-bash/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/subsystems/terminal.md</span>
+        </div>
+        <span class="module-number">041</span>
+        <h1 class="module-title">持久伪终端 terminal：跨轮次保留现场的交互式 PTY 是如何管理的？</h1>
+        <p class="module-subtitle">环境变量、虚拟环境激活状态与后台交互进程如何在多轮对话之间持续存活并按拥有者回收</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>工匠专属挂锁的独立工作台，下班锁门次日接着原样打磨</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：工匠专属挂锁的独立工作台，次日接着原样打磨</h2>
+        <p>
+          上一讲的 <code>bash</code> 工具就像每次临时租用的日结工棚：跑完一行命令当场拆棚清零。如果你在第一轮对话里敲了 <code>cd backend &amp;&amp; source .venv/bin/activate</code> 激活虚拟环境，或者打开了交互式调试器 <code>gdb</code>，到了下一轮对话再调 <code>bash</code>，之前切换的目录、环境变量和半途断点早已荡然无存。
+        </p>
+        <p>
+          为此，DeepSeek Harness 构建了 <code>terminal</code> 子系统，在底层分配真正的<span class="term" data-definition="伪终端（Pseudo-Terminal，简称 PTY）是操作系统内核提供的一对虚拟字符设备，让后台程序以为自己正连着一台真实的物理显示器与键盘，从而完整支持交互式问答、行编辑、信号快捷键与持久 Shell 会话。">伪终端（PTY）</span>。它就像给当前智能体分配了一张带专属挂锁的独立工作台：工匠第一轮调好夹具、激活环境，转身跟用户确认方案；下一轮凭钥匙 <code>TerminalSessionId</code> 回到同一张工作台继续敲命令，台面上的一切现场分毫不差；等工匠正式下班退场（<code>Agent</code> 销毁），管家自动开锁把整张工作台连同残留进程彻底清扫干净。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔐</div>
+            <h4 class="pattern-title">精确拥有者归属（Exact-Agent Ownership）</h4>
+            <p class="pattern-desc"><code>TerminalSessionService</code> 把每一台持久终端死死绑定在创建它的 <code>Agent</code> 实例对象上，严禁其他子智能体仅凭猜出的会话编号跨界偷看输出或乱敲键盘，并随拥有者卸载自动回收。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">📡</div>
+            <h4 class="pattern-title">多源就绪探测（Readiness Inference）</h4>
+            <p class="pattern-desc">持久 Shell 跑完一条命令后进程仍活着，到底何时该把输出交还模型？<code>LocalPtySession</code> 融合<span class="term" data-definition="OSC 133 提示符标记是现代终端通用的转义序列协议（如 \033]133;D;退出码\007），Shell 在每次打印命令提示符前自动发出该隐形信标，让宿主百分之百确认上一条命令已跑完。">OSC 133 提示符信标</span>、内核前台输入等待状态与静默窗口三重证据精准判停。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🚧</div>
+            <h4 class="pattern-title">单槽互斥与沙盒围栏（Sandbox Fence）</h4>
+            <p class="pattern-desc">同一终端同一时刻只允许一个活跃 <code>startSend</code> 发送操作，防止并发敲字串行错乱；且只要名下存在开启或创建中的终端，立即启用<span class="term" data-definition="沙盒模式围栏（Sandbox Mode Fence）指当某个 Agent 名下存在存活或正在启动的持久终端会话时，拦截任何中途切换会话沙盒模式的事件，防止旧终端携带着过期的宽权限绕过新设定的严格策略。">沙盒模式围栏</span>锁死会话权限变更！</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🔑</div>
+          <div class="callout-content">
+            <strong class="callout-title">一眼分清「单次发送结算原因」与「终端存活状态」</strong>
+            <p>单次发送返回的结果同时携带 <code>waitReason</code>（为什么这次等待结束了）与 <code>sessionStatus</code>（顶层 Shell 还活着吗）。哪怕子命令卡在半路等输入导致 <code>waitReason: 'stdin_read'</code> 提前返回，顶层工作台本身依然是 <code>{ kind: 'running' }</code> 存活状态，随时等待大模型补上下一句回答！</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：跨轮次保留现场与交互式输入判停</h2>
+        <p>
+          持久终端最难的工程挑战在于：如果大模型运行了一个需要输入确认（如 <code>Continue? [y/N]:</code>）的交互程序，此时顶层 <code>bash</code> 提示符根本没出现！如果底座死脑筋只等提示符，就会白白干等几分钟直到超时。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，看 <code>ctx.terminals</code> 与 <code>LocalPtySession</code> 如何联手搞定开机自检、环境保持与交互式阻塞识别：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p041-agent","label":"1. Agent 第一轮请求打开终端，传入自身实例引用请求 ctx.terminals.spawn(owner, { type: \"bash\" })"},
+          {"highlight":"flow-p041-reg","label":"2. TerminalSessionService 校验 owner 存活并挂载 owner.ctx.effect 自动回收钩子，预留名额并发放品牌化 ID","packet":true,"from":"p041-agent","to":"p041-reg"},
+          {"highlight":"flow-p041-pty","label":"3. BashTerminalBackend 用当前沙盒策略包裹 shell 参数，注入受控 PS1 与 PROMPT_COMMAND 后分配真实 PTY","packet":true,"from":"p041-reg","to":"p041-pty"},
+          {"highlight":"flow-p041-os","label":"4. 底层 Shell 启动完毕打印首个提示符，LocalPtySession 捕获开机欢迎文本 motd，正式向注册表发布会话","packet":true,"from":"p041-pty","to":"p041-os"},
+          {"highlight":"flow-p041-pty","label":"5. 第一轮发送激活虚拟环境命令，命令秒回 Shell 提示符触发 OSC 133 信标，立即以 stdin_read 结算返回","packet":true,"from":"p041-agent","to":"p041-pty"},
+          {"highlight":"flow-p041-os","label":"6. 第二轮在同一工作台运行迁移脚本，脚本卡在 Continue? [y/N] 等待键盘输入；内核探针发现前台进程组正处于 inputWaiting 状态！","packet":true,"from":"p041-pty","to":"p041-os"},
+          {"highlight":"flow-p041-agent","label":"7. LocalPtySession 无需苦等超时，当场以 stdin_read 把提问画面交回给 Agent，由模型下一轮敲入 y 回车继续！","packet":true,"from":"p041-os","to":"p041-agent"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p041-agent">
+              <div class="flow-actor-icon">🤖</div>
+              <span>拥有者智能体<br>(Owning Agent)</span>
+            </div>
+            <div class="flow-actor" id="flow-p041-reg">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>终端会话注册表<br>(ctx.terminals)</span>
+            </div>
+            <div class="flow-actor" id="flow-p041-pty">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>本地终端会话<br>(LocalPtySession)</span>
+            </div>
+            <div class="flow-actor" id="flow-p041-os">
+              <div class="flow-actor-icon">🐧</div>
+              <span>内核 PTY 与前台组<br>(OS Foreground PGID)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」追踪专属持久工作台的完整生命周期</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为了应付千奇百怪的命令行程序，<code>LocalPtySession</code> 内部维护着有界的<span class="term" data-definition="滚动回溯缓冲区（Scrollback Buffer）由 BoundedTextBuffer 按字节数与行数双重封顶维护，既支持每次发送返回最新增量视口，也支持模型随时按页回翻早期历史终端输出。">滚动回溯缓冲区（Scrollback）</span>，并把每一次交互等待的结束原因精确归为四类：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item"><span class="badge-code">stdin_read</span><span class="badge-desc"><strong>明确等待输入</strong>：要么受控提示符已完整出现且<span class="term" data-definition="前台进程组（Foreground Process Group）是当前正在独占接收伪终端键盘输入与 Ctrl+C 信号的活跃进程集合；命令运行完交回控制权时，前台进程组号会切回顶层 Shell 自身。">前台进程组</span>已归还给顶层 Shell，要么内核探针证实当前前台子程序正停在读取标准输入处等用户敲字。</span></div>
+          <div class="badge-item"><span class="badge-code">inferred_idle</span><span class="badge-desc"><strong>静默推断空闲</strong>：部分自定义子 Shell 或后台输出没有触发标准信标，但在产生输出后持续静默超过了 <code>idleSilenceMs</code> 阈值，系统稳妥交还控制权供模型观察现场。</span></div>
+          <div class="badge-item"><span class="badge-code">timeout</span><span class="badge-desc"><strong>单次等待到时</strong>：前台程序仍在持续编译或运算，达到单次发送等待上限 <code>timeoutMs</code> 后先返回目前已渲染的增量文本，持久终端本身继续在后台运行！</span></div>
+          <div class="badge-item"><span class="badge-code">session_exit</span><span class="badge-desc"><strong>顶层终端退出</strong>：模型输入了 <code>exit</code> 或顶层 Shell 进程终止，输出流排空后正式宣告该工作台谢幕。</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：拥有者自动陪葬钩子与提示符自愈黑科技</h2>
+        <p>
+          先打开 <code>packages/terminal/terminal/src/index.ts</code> 第 304 行，精读 <code>ensureOwnerCleanup</code>——看注册表如何利用 Cordis 的作用域副作用机制，保证任何一个子智能体销毁时，它名下的所有持久终端一个都跑不掉：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/terminal/terminal/src/index.ts · L304–L315</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">ensureOwnerCleanup</span>(owner: Agent): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!<span class="code-keyword">this</span>.<span class="code-function">isLiveOwner</span>(owner)) {</span>
+<span class="code-line">      <span class="code-keyword">throw new</span> <span class="code-function">TerminalError</span>(<span class="code-string">`agent "${owner.id}" is not the registered PTY owner`</span>, <span class="code-string">'OWNER_NOT_LIVE'</span>)</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.ownerCleanups.<span class="code-function">has</span>(owner)) <span class="code-keyword">return</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> detach = owner.ctx.<span class="code-function">effect</span>(() =&gt; <span class="code-keyword">async</span> () =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.disposedOwners.<span class="code-function">add</span>(owner)</span>
+<span class="code-line">      <span class="code-keyword">this</span>.ownerCleanups.<span class="code-function">delete</span>(owner)</span>
+<span class="code-line">      <span class="code-keyword">await this</span>.<span class="code-function">disposeOwned</span>(owner)</span>
+<span class="code-line">    }, <span class="code-string">'pty.ownerCleanup()'</span>)</span>
+<span class="code-line">    <span class="code-keyword">this</span>.ownerCleanups.<span class="code-function">set</span>(owner, detach)</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">在每次 <code>spawn</code> 分配终端的最开头调用 <code>ensureOwnerCleanup(owner)</code>。</p>
+              <p class="tl"><code>isLiveOwner</code> 做极严苛的身份核验：既不能在已销毁黑名单 <code>disposedOwners</code> 中，且 <code>ctx.agents.get(owner.id) === owner</code> 必须是当前注册表里同一个活体对象引用！</p>
+              <p class="tl">如果传入的是伪造对象或已退场的过期智能体，立即抛出 <code>OWNER_NOT_LIVE</code> 拒绝创建，从源头掐断无主孤儿终端。</p>
+              <p class="tl">每位拥有者只需挂载一次回收钩子；若已挂过则直接返回。</p>
+              <p class="tl"><strong>点睛之笔</strong>：直接挂到该智能体专属的局部容器 <code>owner.ctx.effect(...)</code> 上！当这台智能体日后完成使命销毁时，Cordis 框架会自动调用并 <code>await</code> 这个异步清理函数：先拉黑该拥有者阻止并发新建，再调用 <code>disposeOwned(owner)</code> 中止半途创建并关停名下全部终端直至进程树彻底静默！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着打开后端实现 <code>packages/terminal/terminal-bash/src/index.ts</code> 第 78 行，欣赏一段让人拍案叫绝的实战防坑代码——如果用户在终端里激活了 Python <code>virtualenv</code> 或执行了某个脚本，把环境变量 <code>PS1</code> 提示符给改掉了，提示符探测岂不立刻失明？看看 DSH 是怎么用一行 <code>PROMPT_COMMAND</code> 实现每次自动自愈的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/terminal/terminal-bash/src/index.ts · L78–L87</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    ...common,</span>
+<span class="code-line">    <span class="code-property">PS1</span>: CONTROLLED_PROMPT,</span>
+<span class="code-line">    <span class="code-comment">// Re-asserting PS1 after the marker keeps prompt readiness working when a</span></span>
+<span class="code-line">    <span class="code-comment">// command overwrote the shell variable: bash runs PROMPT_COMMAND before</span></span>
+<span class="code-line">    <span class="code-comment">// rendering each prompt, so an override never survives to the next prompt.</span></span>
+<span class="code-line">    <span class="code-property">PROMPT_COMMAND</span>: <span class="code-string">`printf "\\033]133;D;%s\\007" "$?"; PS1='${CONTROLLED_PROMPT}'`</span>,</span>
+<span class="code-line">    <span class="code-property">BASH_SILENCE_DEPRECATION_WARNING</span>: <span class="code-string">'1'</span>,</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">合并基础环境（已含 <code>TERM=dumb</code>、<code>PAGER=cat</code> 与受管 <code>DSH_PTY_SESSION_ID</code>）。</p>
+              <p class="tl">把初始提示符 <code>PS1</code> 设为受控常量 <code>CONTROLLED_PROMPT</code>。</p>
+              <p class="tl">利用 Bash 每次渲染提示符前必定先执行 <code>PROMPT_COMMAND</code> 的特性，埋下双重保险：</p>
+              <p class="tl">前半句 <code>printf "\033]133;D;%s\007" "$?"</code> 向终端吐出标准 OSC 133 隐形完成信标并附带上一条命令的退出码（<code>TerminalSanitizer</code> 识别后会把它剥离，不污染给模型看的干净文本）；后半句紧接着执行 <code>PS1='${CONTROLLED_PROMPT}'</code>，哪怕刚才执行了 <code>source activate</code> 把 <code>PS1</code> 改成了 <code>(.venv) $</code>，在打印提示符前的一刹那也会被自动重置回来！</p>
+              <p class="tl">最后贴心地加上 <code>BASH_SILENCE_DEPRECATION_WARNING: '1'</code>，屏蔽 macOS 默认切 zsh 后每次启动 bash 弹出的多行系统弃用啰嗦提示，保持开机 <code>motd</code> 干干净净。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：进程内瞬态与会话账本的边界</h2>
+        <p>
+          在学习过「模型可见即入账」铁律后，你可能会问：持久终端里每秒钟流过的进度条刷新、光标跳转和海量编译输出，难道也要原原本本写进持久化的 <code>Session</code> 日志里吗？DSH 给出了极其清醒的工程切分：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧾</div>
+            <div>
+              <strong>PTY 句柄留内存，模型可见视口进账本</strong>
+              <p>操作系统内核里的 PTY 文件描述符和无头终端仿真器（<code>@xterm/headless</code>）天然属于当前宿主进程的瞬态资源；真正影响大模型推理的每一次按键输入与清洗后的有界返回文本，全部通过标准的 <code>tool/call</code> 与 <code>tool/result</code> 事件落盘存证，既保证了历史回放 100% 一致，又免除了重复定义一套冗余的 PTY 字节流日志！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🔒</div>
+            <div>
+              <strong>热重载不杀终端，拥有者退场必清零</strong>
+              <p><code>TerminalSessionService</code> 作为独立中枢持有活体会话，即使外围的工具插件发生配置热重载，已打开的持久终端依然稳稳存活；只有拥有者 <code>Agent</code> 退场或整个服务停机时才会执行全树回收。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧩</div>
+          <div class="callout-content">
+            <strong class="callout-title">动手连一连：四种等待结算原因（TerminalWaitReason）对号入座</strong>
+            <p>将下方的四个结算标签拖入对应的终端运行现场虚线框内，点击「检验配对」巩固记忆：</p>
+          </div>
+        </div>
+
+        <div class="dnd-container animate-in" id="dnd-p041">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="stdin_read">stdin_read</div>
+            <div class="dnd-chip" draggable="true" data-answer="inferred_idle">inferred_idle</div>
+            <div class="dnd-chip" draggable="true" data-answer="timeout">timeout</div>
+            <div class="dnd-chip" draggable="true" data-answer="session_exit">session_exit</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="stdin_read">
+              <div class="dnd-zone-label">1. 命令执行完毕回到受控 Shell 提示符，或交互式子程序正阻塞等待键盘输入</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="inferred_idle">
+              <div class="dnd-zone-label">2. 自定义环境未产出标准信标，但在输出一段内容后持续静默超过空闲阈值</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="timeout">
+              <div class="dnd-zone-label">3. 大型任务仍在持续运行输出，单次发送等待时限已到，先返回当前视口而终端继续存活</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="session_exit">
+              <div class="dnd-zone-label">4. 模型发送了 exit 指令导致顶层 Shell 进程正式关闭退出</div>
+              <div class="dnd-zone-target">拖拽胶囊到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4)">
+            <button type="button" class="quiz-check-btn" onclick="checkDnD('dnd-p041')">检验配对</button>
+            <button type="button" class="quiz-reset-btn" onclick="resetDnD('dnd-p041')">重置配对</button>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p041">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="沙盒隔离是在 spawn 启动操作系统进程那一刻由内核施加在进程及其后代身上的，已经跑起来的旧 PTY 进程无法事后缩权或扩权！因此 ensureSandboxModeFence 在检测到 hasOwnerActivity(owner) 为真时，直接抛错拒绝切换沙盒模式，要求先关闭现有持久终端再变更模式，杜绝权限名实不符。"
+               data-explanation-wrong="回想操作系统进程的内核隔离原理：一个已经以 workspace-write 权限启动的持久 bash 进程，即使你在会话账本里写一条切换到 read-only 的记录，这个活着的老 bash 进程照样能随便改写磁盘文件！所以必须用围栏强制先关终端再切模式。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 沙盒模式切换围栏</span>
+              <p>用户在 <code>workspace-write</code>（工作区可写）模式下让智能体打开了一个持久终端 <code>pty-1</code>。终端还开着的时候，用户突然在界面上点了一下开关，想把当前会话切换成严格的 <code>read-only</code>（只读）模式。</p>
+            </div>
+            <h3 class="quiz-question">此时 <code>terminal-bash</code> 注册的 <code>ensureSandboxModeFence</code> 会做出什么反应？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>静默允许切换，任由已经打开的 <code>pty-1</code> 继续保留原来的可写权限偷偷写文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>立即抛出明确错误拦截切换：只要该智能体名下仍有开启或正在创建的持久终端，就禁止变更会话沙盒模式，必须先关闭旧终端再切换</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把整个宿主服务器重启来强制刷新权限</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="expectOwned(owner, id) 严格比对 record.owner !== owner 对象引用，跨智能体访问会立即抛出错误码为 FOREIGN_SESSION 的 TerminalError；同时同一会话并发发送也会被 SEND_ACTIVE 门禁挡住，保证多智能体协作时各自工作台绝对隔离安全。"
+               data-explanation-wrong="查看 TerminalSessionService.expectOwned 的实现：编号 pty-1 只是定位键，真正的授权检查是比对发起请求的 Agent 实例引用是否严格等于创建者 record.owner，猜中 ID 字符串也绝不允许越权染指他人的终端。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 多智能体并发安全</span>
+              <p>主智能体打开了持久终端 <code>pty-1</code> 正在里面配置生产数据库连接。此时主智能体派生的一个只读调研子智能体猜到了编号 <code>"pty-1"</code>，试图调用终端发送工具往 <code>pty-1</code> 里塞入一条命令。</p>
+            </div>
+            <h3 class="quiz-question"><code>TerminalSessionService</code> 会如何处置子智能体的这次请求？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只要编号 <code>"pty-1"</code> 存在就允许直接写入，两个智能体的按键混在一起交错执行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动帮子智能体把主智能体的终端抢过来改名归自己所有</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>通过 <code>expectOwned</code> 发现调用方 <code>Agent</code> 实例与 <code>record.owner</code> 不匹配，当场抛出 <code>FOREIGN_SESSION</code> 错误严词拒绝</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p041')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p041')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 041 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p040.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 040 讲</span>
+        <span class="tb-pager-title">显式边界典范 shell：从 Request 到 Spec 的两阶段解析源码</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p042.html">
+        <span class="tb-pager-dir">下一讲 · 第 042 讲 →</span>
+        <span class="tb-pager-title">给进程戴上紧箍咒 sandbox：Seatbelt、Landlock 与 bwrap 沙盒源码</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第三卷 · 第 7 章 · 第 041 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

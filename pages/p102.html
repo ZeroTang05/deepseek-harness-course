@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 102 讲：远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p102" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 102 讲 · 远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 17 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/defensive-patterns/remote-and-api.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/defensive-patterns/client-components.md</span>
+        </div>
+        <span class="module-number">102</span>
+        <h1 class="module-title">远程网关与客户端组件防御模式：守住业务归属与派生状态纯洁性</h1>
+        <p class="module-subtitle">API 层只做转发与校验不藏业务规则；前端组件绝不把 props 拷进本地 state 造成双份陈旧数据</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>透明快递分拣中心只负责验单投递，绝不私拆包裹篡改里面商品</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：透明快递分拣中心与拒绝「私藏包裹副本」</h2>
+        <p>
+          想象一座现代化透明快递分拣中心：它的职责是扫描面单、核验寄件人身份、按区域把包裹准确投进传送带。假如分拣员突然自己拿剪刀拆开生鲜包裹，看一眼里面的螃蟹够不够肥、顺手塞两片姜进去再封箱——一旦生鲜店换了配方，分拣中心和生鲜店两边就全乱套了！
+        </p>
+        <p>
+          在 DeepSeek Harness 中，远程接口层 <code>packages/api</code> 就是这座透明快递分拣中心：它只负责传输协议、访问控制与通用生命周期编排，每项具体<span class="term" data-definition="业务归属（Business Ownership）指特定领域的判断规则、过滤条件与状态演进必须留在拥有该功能的独立插件包内，绝不散落进通用网关或共享布局层。">业务归属（Business Ownership）</span>都留在各自的独立业务包中，通过注册表或投影结果交由网关转发。
+        </p>
+        <p>
+          跨过网络来到浏览器前端，客户端组件同样严守一条纯净铁律：数据通过插槽的<span class="term" data-definition="插槽注入面（Inject Face）是客户端组件注册时的声明式输入通道，只向组件传递纯数据、窄动作回调与受管订阅 Hook，让组件完全隔离于底层服务容器。">插槽注入面（Inject Face）</span>单向流入，凡是渲染期能直接从当前输入算出来的<span class="term" data-definition="派生状态（Derived State）指能够由现有 props 或底层数据源通过纯函数即时计算得出的界面值（如按钮禁用态、列表排序结果），无需额外调用 useState 存储第二份副本。">派生状态（Derived State）</span>，当场在渲染函数里算出即可，绝不拷进本地 <code>useState</code> 或用 <code>useEffect</code> 反向往父组件推数据。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📦</div>
+            <h4 class="pattern-title">新能力自立 @Remote 服务</h4>
+            <p class="pattern-desc">每项新增的远程业务能力都建立专属服务类并用<span class="term" data-definition="远程方法（@Remote）是 Typert 协议装饰器，标记在宿主具体业务方法上，构建期自动生成跨进程 JSON 编解码校验与前端类型声明。"><code>@Remote</code></span>标记具体执行方法；前端直接复用自动生成的类型映射，告别手抄第二份类型。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🪪</div>
+            <h4 class="pattern-title">身份只信调用上下文</h4>
+            <p class="pattern-desc">远程方法核验谁在发请求时，唯一合法来源是网关注入的<span class="term" data-definition="调用主体（Peer Principal）指网关根据已认证连接绑定的真实调用方身份凭证（ctx.invocation.peer.principal），严禁相信网络参数里自报家门的字段。">调用主体（Peer Principal）</span>，并显式声明所触碰的全部受控资源。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚡</div>
+            <h4 class="pattern-title">零 Effect 派生与稳定节点</h4>
+            <p class="pattern-desc">不在 <code>useEffect</code> 中把子组件算出的值回推给父组件，彻底消灭首帧缺值闪烁与<span class="term" data-definition="渲染级联（Render Cascade）指首次渲染提交后又在 useEffect 里触发 setState，迫使父子组件紧接着重跑第二轮甚至多轮无谓渲染的性能退化现象。">渲染级联（Render Cascade）</span>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">前端组件隔离金线：业务组件眼里「零容器」</strong>
+            <p>客户端 `.tsx` 组件永远收不到 Cordis 的 <code>ctx</code> 上下文，也不直接导入底层服务类或手写订阅缓存；外部资源统一经由注入的 <code>useResource</code> 读取，保证同一地址在全界面共享唯一新鲜数据源。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、组件交互透视：从后端业务包跨越网关直达纯净视图</h2>
+        <p>
+          点击下方架构图中的<strong>任意模块卡片</strong>，逐层检视 DeepSeek Harness 如何守住「后端业务归属」与「前端状态单向派生」的双重防线：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">ZONE 1 · 宿主业务领域层（Owning Packages）</div>
+            <div class="arch-component" data-desc="【领域服务与会话投影】具体业务判断（如判断某页面是否持久化、子智能体如何调度）100% 留在各自业务包中，通过 sessionProjections 或专属 Service 对外提供结果。">
+              <span class="arch-icon">🧠</span>
+              <span>领域包与投影<br>(Feature &amp; Projection)</span>
+            </div>
+            <div class="arch-component" data-desc="【独立 @Remote 能力类】如 SubagentRuntime 或 SettingsController：按业务边界拆分独立服务，@Remote 直接标在真正干活的具体方法上，绝不往大杂烩代理类里硬塞新业务方法。">
+              <span class="arch-icon">📡</span>
+              <span>专属远程服务<br>(@Remote Service)</span>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">ZONE 2 · 透明快递分拣中心（packages/api）</div>
+            <div class="arch-component" data-desc="【网关与权限守卫】从 ctx.invocation.peer.principal 提取真实调用者身份，逐项通过 remoteAccess.allows(resource) 过滤权限，并用生成编解码器校验纯 JSON 载荷，绝不夹带特定业务 if/else 分支！">
+              <span class="arch-icon">🛡️</span>
+              <span>API 网关与鉴权<br>(Gateway &amp; Access)</span>
+            </div>
+            <div class="arch-component" data-desc="【Typert 自动类型桥】从宿主 @Remote 签名一键生成客户端 TypertClientRemote 类型字典，前后端共享唯一类型事实源，杜绝手写双份接口悄然漂移。">
+              <span class="arch-icon">🧬</span>
+              <span>生成式类型契约<br>(Typert Client Map)</span>
+            </div>
+          </div>
+
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">ZONE 3 · 客户端插槽与纯派生组件（packages/client）</div>
+            <div class="arch-component" data-desc="【插件 apply 与 Inject 窄门面】只有插件入口闭包的 inject 工厂能接触 ctx 和 Store，只把组件真正要渲染的字段、窄动作函数和 hooks 席位挑出来喂给组件。">
+              <span class="arch-icon">🔌</span>
+              <span>插槽注入工厂<br>(Slot Inject Face)</span>
+            </div>
+            <div class="arch-component" data-desc="【模块级稳定函数组件】声明在文件顶层以保持 DOM 焦点与输入草稿不丢失；基于 useResource 做纯函数派生计算，绝不用 useState 私建第二份远程缓存或用 useEffect 反向推送数据。">
+              <span class="arch-icon">🎨</span>
+              <span>纯派生视图组件<br>(Stable Component)</span>
+            </div>
+          </div>
+
+          <div class="arch-description">👆 点击上方任意架构模块，查看它的职责红线与防御收益</div>
+        </div>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>业务包算出投影事实</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p><code>@Remote</code> 脱敏输出纯 JSON</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p><code>useResource</code> 统一缓存订阅</p>
+          </div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>渲染期纯函数即时派生 UI</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：@Remote 控制器与前端纯函数派生 Hook</h2>
+        <p>
+          先看 <code>packages/api/settings-controller/src/index.ts</code> 中的真实远程方法 <code>describe()</code>——职责极其干净：读取底层设置服务、开启敏感密钥脱敏、逐字段投影为纯 JSON 视图返回：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/api/settings-controller/src/index.ts · L97–L105</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  @Remote</span>
+<span class="code-line">  <span class="code-function">describe</span>(): SettingsDescribeValue {</span>
+<span class="code-line">    <span class="code-keyword">const</span> settings = <span class="code-keyword">this</span>.<span class="code-function">provider</span>()</span>
+<span class="code-line">    <span class="code-keyword">return</span> {</span>
+<span class="code-line">      <span class="code-property">writable</span>: settings.writable,</span>
+<span class="code-line">      <span class="code-property">hasDocument</span>: <span class="code-keyword">true</span>,</span>
+<span class="code-line">      <span class="code-property">namespaces</span>: settings.<span class="code-function">describe</span>({ <span class="code-property">redactSecrets</span>: <span class="code-keyword">true</span> }).<span class="code-function">map</span>(namespaceView),</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>@Remote</code> 直接装饰在具体能力方法 <code>describe</code> 上，Typert 自动为它生成前端调用桩与返回结构校验。</p>
+              <p class="tl">获取当前挂载的底层设置领域服务实例（缺失时抛出可操作的诊断错误）。</p>
+              <p class="tl">强制传入 <code>redactSecrets: true</code>，确保 API Key 等机密字段绝不会搭便车混入网络响应包。</p>
+              <p class="tl">通过 <code>map(namespaceView)</code> 显式挑出允许过线的纯 JSON 字段，防止底层对象多余属性意外外泄。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看前端防御式规范 <code>docs/defensive-patterns/client-components.md</code> 中的标准资源消费代码——组件没有新建一行 <code>useState</code> 或 <code>useEffect</code>，全靠纯函数即时派生：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/defensive-patterns/client-components.md · L201–L211</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">useChatMessages</span>(useResource: UseResource, id: <span class="code-keyword">string</span>) {</span>
+<span class="code-line">  <span class="code-keyword">const</span> resource = useResource&lt;<span class="code-string">'chat'</span>&gt;(<span class="code-string">`dsh-resource://chat/${id}`</span>)</span>
+<span class="code-line">  <span class="code-keyword">return</span> resource.status === <span class="code-string">'live'</span> &amp;&amp; resource.value !== <span class="code-keyword">undefined</span></span>
+<span class="code-line">    ? { <span class="code-property">messages</span>: resource.value.messages, <span class="code-property">loading</span>: <span class="code-keyword">false</span> }</span>
+<span class="code-line">    : { <span class="code-property">messages</span>: [], <span class="code-property">loading</span>: <span class="code-keyword">true</span> }</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">ChatBody</span>({ id, useResource }: Props) {</span>
+<span class="code-line">  <span class="code-keyword">const</span> { messages } = <span class="code-function">useChatMessages</span>(useResource, id)</span>
+<span class="code-line">  <span class="code-keyword">return</span> &lt;ol&gt;{messages.<span class="code-function">map</span>((message) =&gt; &lt;li key={message.id}&gt;{message.text}&lt;/li&gt;)}&lt;/ol&gt;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">领域包装 Hook 接收从组件注入面传进来的标准 <code>useResource</code>，绝不私自重造一套订阅与缓存管理。</p>
+              <p class="tl">按统一协议地址 <code>dsh-resource://chat/${id}</code> 订阅实时数据，与全应用其他角落共享同一份新鲜缓存。</p>
+              <p class="tl">在渲染当场用三元表达式直接派生出 <code>messages</code> 与 <code>loading</code>，零本地副本、零陈旧状态不同步风险。</p>
+              <p class="tl">列表项 <code>key={message.id}</code> 绑定真实的稳定业务实体 ID，严禁用数组下标 <code>index</code> 充当身份造成插入错位！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：根治前后端最常见的「失控腐化」</h2>
+        <p>
+          在长周期迭代的团队项目里，后端最容易腐化成「一个 5000 行的万能 Controller 包办全公司业务」，前端最容易腐化成「十几个 <code>useEffect</code> 互相监听改状态导致输入框丢焦点、长列表卡死」。DSH 的这两套防御规则精准掐断了这两条腐化链。
+        </p>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">长会话流式渲染的性能杀手预警（Issue #8790 真实教训）</strong>
+            <p>除了禁止整棵大 Store 向下透传外，DSH 还通过门禁 <code>verify-css-selectors</code> 严查未加类名锚点的全局 <code>:has()</code> 或 <code>:not()</code> 选择器——在 240 轮对话的长页面中，一条无锚点选择器就曾在流式输出时耗掉主线程整整 3 秒的样式重算时间！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p102">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="按业务边界独立创建专属服务类并用 @Remote 装饰具体方法，同时只从网关认证过的 this.ctx.invocation.peer.principal 读取调用者身份，完全符合 remote-and-api 的职责隔离与安全规范。"
+               data-explanation-wrong="把新业务硬塞进现有的 SessionController 会造成多领域耦合冲突；而从客户端传来的参数 userId 里读取操作者身份更是严重越权漏洞，攻击者改一下 JSON 参数就能冒充他人！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 新增远程功能与安全鉴权</span>
+              <p>你要为「团队共享书签」功能新增一组供网页端调用的增删查远程接口，并且创建书签时需要记录当前发起操作的用户身份。</p>
+            </div>
+            <h3 class="quiz-question">以下哪种后端设计完全符合 <code>remote-and-api</code> 防御准则？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接打开已有的 <code>SessionController</code> 往里加三个书签方法，并让前端在请求参数里传 <code>currentUserId: string</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在书签业务包中新建专属的 <code>TypertRemoteService</code> 子类并用 <code>@Remote</code> 标记具体方法，调用方身份仅从 <code>this.ctx.invocation.peer.principal</code> 读取</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在后端和前端各自手写一份一模一样的 <code>BookmarkRemote</code> TypeScript 接口定义</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="canSubmit 完全由当前输入草稿文本即时决定，属于典型的渲染期派生状态！直接在渲染过程中算出布尔值，并保持输入框组件实例与 DOM 节点稳定挂载（不随意绑变化 key 重建），既消除额外重绘闪烁，又保住了输入焦点。"
+               data-explanation-wrong="在 useEffect 里调用父组件传来的 setCanSubmit 会导致首帧状态缺失与二次级联重渲染；而给输入框加随内容或会话切换而变的 key 会强制卸载重建 DOM，直接丢掉用户的光标焦点！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 前端组件派生状态与焦点保持</span>
+              <p>你在编写消息输入框组件：当输入文本去掉首尾空格后非空时，「发送」按钮才允许点击。同时用户在切换面板状态时，输入框不能丢失光标焦点。</p>
+            </div>
+            <h3 class="quiz-question">哪种 React 组件写法符合 <code>client-components</code> 防御模式？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在模块顶层声明稳定函数组件，渲染时直接用 <code>const canSend = draft.trim().length &gt; 0</code> 即时派生按钮状态，保持输入框 DOM 节点常驻不重建</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>额外建一个 <code>const [canSend, setCanSend] = useState(false)</code>，再写一个 <code>useEffect</code> 监听 <code>draft</code> 变化去调用父组件的 <code>setHeaderCanSend</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在父组件的 render 函数体内部临时定义箭头函数子组件 <code>const InnerInput = () =&gt; &lt;input ... /&gt;</code></span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p102')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p102')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 102 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p101.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 101 讲</span>
+        <span class="tb-pager-title">并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p103.html">
+        <span class="tb-pager-dir">下一讲 · 第 103 讲 →</span>
+        <span class="tb-pager-title">源码平面与产物平面隔离：百包大型 Monorepo 如何零构建秒跑测试？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 17 章 · 第 102 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

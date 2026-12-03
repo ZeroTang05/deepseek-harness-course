@@ -1,0 +1,391 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：深海潜艇的下潜舱门联锁与上浮减压程序</h2>
+        <p>
+          想象一艘准备潜入万米海沟的深海潜艇：在内外两道水密舱门全部锁死、氧气循环自检完毕之前，绝不能提前打开推进器冲进深海；一旦半路发现某枚密封圈漏水，必须立刻排空过渡舱并退回母船，绝不把半成品留在海里。这正是 <code>AgentLoop</code> 管理智能体诞生时的<span class="term" data-definition="初始化回滚（Initialization Rollback）指智能体在装配、钩子执行或创建广播阶段若发生任何异常或取消，底座会自动按逆序卸载已挂载的作用域与注册表项，并关闭持久化写句柄，不留半成品残骸。">初始化回滚（Initialization Rollback）</span>机制。
+        </p>
+        <p>
+          同样地，当潜艇收到紧急上浮停机指令时，绝不能在艇员还在舱外检修时直接切断维生电源并拆毁舱体。主循环必须先拉响召回警报停止新动作，等在途作业彻底收尾归零，再按装配时的相反顺序逐层关闭写通道与局部插件槽——这套严密的退场纪律叫做<span class="term" data-definition="优雅停机（Graceful Shutdown / Ordered Teardown）指销毁智能体时先发出取消信号、等待当前执行中的模型流或工具调用彻底结束（达到静默态），再依次销毁局部作用域、刷盘关闭会话句柄并移出全局注册表。">优雅停机（Ordered Teardown）</span>。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔒</div>
+            <h4 class="pattern-title">创建门闩（Publication Latch）</h4>
+            <p class="pattern-desc">智能体刚构造出来时先进入<span class="term" data-definition="维护态（Maintenance Phase）是 ReactLoopAgent 内部的一种特殊运行阶段：对外状态显示为 idle，但独占执行槽位，期间到达的唤醒请求只会登记锁存（wakeRequested），等维护任务结束后再统一放行。">维护态（Maintenance Phase）</span>，等 <code>setup</code> 装配完成且串行跑完所有 <code>agent/created</code> 监听器后，才放行积压的收件箱消息。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏪</div>
+            <h4 class="pattern-title">半途失败自动回滚</h4>
+            <p class="pattern-desc">只要就绪标记 <code>ready</code> 尚未点亮，任何装配报错或外部取消都会携带 <code>keepInbox: true</code> 终止流程，既干净回收文件锁与注册表，又完好保住收件箱里的用户消息。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">⚓</div>
+            <h4 class="pattern-title">先排空任务、后拆解资源</h4>
+            <p class="pattern-desc">停机函数经过<span class="term" data-definition="记忆化（Memoization）指将第一次调用产生的 Promise 缓存起来复用（代码中写作 disposing ??= ...），无论调用方、工厂卸载还是作用域同时触发几次销毁，大家都共同等待同一趟清理流程走完。">记忆化（Memoization）</span>收敛：哪怕清空收件箱失败，也照样取消在途工作并死等 <code>whenIdle()</code> 归零，随后才卸载插件与关闭磁盘句柄。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一眼抓住生命周期的核心铁律</strong>
+            <p>创建时「先备齐插件与账本，最后才接单干活」；停机时「先停手里的活并等它落地，最后才拔掉账本和插件电源」。正反顺序严格镜像对称，彻底杜绝了空指针报错与数据库锁泄漏。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从潜艇下水联锁到安全减压退场</h2>
+        <p>
+          为了看清一个活体 <code>ReactLoopAgent</code> 从出生到谢幕的完整轨迹，我们把参与协作的五个核心角色摆到台面上。点击下方动画的「下一步」，观察创建门闩如何挡住早到的消息，以及停机信号如何按序排空现场：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p029-factory","label":"1. 调用 ctx.agents.create()：工厂先向持久化层申请独占写句柄 StoredSession，并构造 ReactLoopAgent 实例"},
+          {"highlight":"flow-p029-maint","label":"2. 进入 runMaintenance 维护态立起创建门闩：此时若有消息提前推入收件箱，只记录 wakeRequested 锁存标记，暂不发车","packet":true,"from":"p029-factory","to":"p029-maint"},
+          {"highlight":"flow-p029-reg","label":"3. 登记 Session 到会话仓库，执行可选 setup(agentCtx, agent) 局部插件挂载与提交","packet":true,"from":"p029-maint","to":"p029-reg"},
+          {"highlight":"flow-p029-listeners","label":"4. 登记 Agent 并串行 await 所有 agent/created 监听器——每个外围插件都能在第一轮对话开始前完成初始化","packet":true,"from":"p029-reg","to":"p029-listeners"},
+          {"highlight":"flow-p029-maint","label":"5. 全部检查通过，点亮 ready = true！退出维护态瞬间自动检查锁存标记，正式唤醒主循环处理排队消息","packet":true,"from":"p029-listeners","to":"p029-maint"},
+          {"highlight":"flow-p029-teardown","label":"6. 收到 dispose() 停机指令：先 cancel 中止信号并 await whenIdle() 等在途步骤归零，再逆序卸载 scope、关闭写句柄并移出注册表","packet":true,"from":"p029-maint","to":"p029-teardown"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p029-factory">
+              <div class="flow-actor-icon">🏭</div>
+              <span>工厂入口<br>(AgentLoop)</span>
+            </div>
+            <div class="flow-actor" id="flow-p029-maint">
+              <div class="flow-actor-icon">🚧</div>
+              <span>维护态门闩<br>(runMaintenance)</span>
+            </div>
+            <div class="flow-actor" id="flow-p029-reg">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>会话与局部装配<br>(Session &amp; setup)</span>
+            </div>
+            <div class="flow-actor" id="flow-p029-listeners">
+              <div class="flow-actor-icon">📡</div>
+              <span>串行创建通知<br>(agent/created)</span>
+            </div>
+            <div class="flow-actor" id="flow-p029-teardown">
+              <div class="flow-actor-icon">🛑</div>
+              <span>逆序排空器<br>(teardown)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」跟拍潜艇下潜联锁与上浮减压全流程</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么正向装配与逆向停机的每一步顺序都不能乱？点击下方切换按钮，对照查看「正向装配联锁」与「逆向减压拆解」的精确步骤表：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p029-init', this)">⬇️ 正向装配：下潜联锁 5 步</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p029-stop', this)">⬆️ 逆向停机：上浮减压 5 步</button>
+          </div>
+          <div class="layer-viewport" style="padding: var(--space-5); background: var(--color-surface)">
+            <div class="layer" id="layer-p029-init" style="display: block">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>获取持久化写句柄并构造驱动器</strong>
+                    <p>先拿到独占的 <code>StoredSession</code> 写句柄，再在调用方纤维上构造 <code>ReactLoopAgent</code> 及其专属插件作用域 <code>scope</code>。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>开启维护态并发布 Session</strong>
+                    <p>进入 <code>agent.runMaintenance()</code> 锁住主循环，将历史尾部事件刷盘后登记 <code>sessions.enter</code> 并广播 <code>session/created</code>。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">3</div>
+                  <div class="step-body">
+                    <strong>恢复中断认领并执行 setup 钩子</strong>
+                    <p>调用 <code>restoreInterrupted()</code> 找回上次未开步的遗留消息，再等待调用方传入的 <code>setup(agentCtx, agent)</code> 挂载局部工具或子智能体关系。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">4</div>
+                  <div class="step-body">
+                    <strong>登记 Agent 并串行等待 agent/created</strong>
+                    <p>进入 <code>agents.enter(agent)</code>，随后 <code>await loopCtx.agents.announce(...)</code> 串行跑完每一个创建监听器。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">5</div>
+                  <div class="step-body">
+                    <strong>点亮 ready 旗标并退出维护态放行</strong>
+                    <p>标记 <code>ready = true</code>；退出维护态时若发现期间有人投递过唤醒消息（<code>wakeRequested</code>），立刻无缝启动第一轮对话。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer" id="layer-p029-stop" style="display: none">
+              <div class="step-cards" style="margin: 0">
+                <div class="step-card">
+                  <div class="step-num">1</div>
+                  <div class="step-body">
+                    <strong>等待正在广播的创建通知收尾</strong>
+                    <p>若停机发生在初始化中途，先 <code>await publication.promise</code>，保证正在运行的 <code>agent/created</code> 监听器不会在半路踩空。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">2</div>
+                  <div class="step-body">
+                    <strong>发出取消指令并死等在途任务静默（whenIdle）</strong>
+                    <p>调用 <code>machine.cancel({ kind: 'disposed' }, { keepInbox: !ready })</code>，随后 <code>await machine.whenIdle()</code> 确保流式请求与工具调用全部落地并写完收尾日志。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">3</div>
+                  <div class="step-body">
+                    <strong>卸载智能体专属作用域（scope.dispose）</strong>
+                    <p>此时驱动器已彻底停稳，不再发起任何新工具调用，安全卸载挂载在 <code>agent.ctx</code> 上的局部插件与副作用。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">4</div>
+                  <div class="step-body">
+                    <strong>排空并关闭会话写句柄（handle.close）</strong>
+                    <p>在驱动器写完最后一条 <code>turn/end</code> 事件之后才关闭磁盘句柄，确保收尾事件一字不落地刷入 SQLite 或 JSONL。</p>
+                  </div>
+                </div>
+                <div class="step-card">
+                  <div class="step-num">5</div>
+                  <div class="step-body">
+                    <strong>摘除全局注册表并汇总全部异常</strong>
+                    <p>依次执行 <code>detachAgent()</code> 与 <code>detachSession()</code>（精确绑定当前对象引用，绝不误删同名新实例），若有清理报错则统一抛出。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行精读「创建门闩」与「防阻塞取消」</h2>
+        <p>
+          打开 <code>packages/core/agent-loop/src/index.ts</code>，我们先看 <code>initializeAgent</code> 方法内部最核心的发布冲刺段——它生动诠释了什么叫「串行等齐监听器再点亮 <code>ready</code>，一旦失败立刻保护现场」：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/index.ts · L639–L652</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">          detachAgent = loopCtx.<span class="code-property">agents</span>.<span class="code-function">enter</span>(agent)</span>
+<span class="code-line">          <span class="code-keyword">await</span> loopCtx.<span class="code-property">agents</span>.<span class="code-function">announce</span>(agent, source, abort.<span class="code-property">signal</span>)</span>
+<span class="code-line">          <span class="code-function">assertLive</span>()</span>
+<span class="code-line">          ready = <span class="code-keyword">true</span></span>
+<span class="code-line">          callerSignal?.<span class="code-function">removeEventListener</span>(<span class="code-string">'abort'</span>, onCallerAbort)</span>
+<span class="code-line">          <span class="code-keyword">return</span> { agent, dispose }</span>
+<span class="code-line">        } <span class="code-keyword">catch</span> (error: <span class="code-keyword">unknown</span>) {</span>
+<span class="code-line">          <span class="code-comment">// Failed initialization must not release queued input into a new turn.</span></span>
+<span class="code-line">          agent.<span class="code-function">cancel</span>({ <span class="code-property">kind</span>: <span class="code-string">'disposed'</span> }, { <span class="code-property">keepInbox</span>: <span class="code-keyword">true</span> })</span>
+<span class="code-line">          <span class="code-keyword">throw</span> error</span>
+<span class="code-line">        } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">          publication.<span class="code-function">resolve</span>()</span>
+<span class="code-line">          publication = <span class="code-keyword">undefined</span></span>
+<span class="code-line">        }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">把组装好的 <code>agent</code> 放入全局智能体注册表，并拿回精确绑定的卸载函数 <code>detachAgent</code>。</p>
+              <p class="tl">关键门闩：<code>await</code> 串行触发所有 <code>agent/created</code> 监听器！只要还有一个插件没准备好，<code>runMaintenance</code> 就不会结束，任何排队消息都不会提前开跑。</p>
+              <p class="tl"><code>assertLive()</code> 再次确认在等待监听器期间，调用方或工厂没有按下取消键。</p>
+              <p class="tl">正式点亮 <code>ready = true</code>！随后摘掉仅管辖「创建期」的 <code>callerSignal</code> 监听，向调用方交出控制句柄 <code>{ agent, dispose }</code>。</p>
+              <p class="tl">回滚防线：一旦上方任意一步抛错，立刻调用 <code>agent.cancel(..., { keepInbox: true })</code>——既打上 <code>disposed</code> 标记阻止维护态退出时误唤醒新回合，又把收件箱里的用户消息完好留存在磁盘里！</p>
+              <p class="tl"><code>finally</code> 解锁发布门闩 <code>publication.resolve()</code>，通知可能并发等待的 <code>teardown()</code> 可以安全接管清理。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再打开 <code>packages/core/agent-loop/src/agent.ts</code>，看看当停机或用户中断调用 <code>cancel()</code> 时，为什么短短 11 行代码要专门套一层 <code>try ... finally</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L188–L198</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">cancel</span>(cause: AgentCancelCause, options: CancelOptions = {}): <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!options.<span class="code-property">keepInbox</span>) <span class="code-keyword">this</span>.<span class="code-property">inbox</span>.<span class="code-function">clear</span>()</span>
+<span class="code-line">    } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">      <span class="code-comment">// Queue persistence must not prevent cancellation of admitted work.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">kind</span> !== <span class="code-string">'idle'</span>) {</span>
+<span class="code-line">        <span class="code-keyword">if</span> (!options.<span class="code-property">keepInbox</span>) <span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">wakeRequested</span> = <span class="code-keyword">false</span></span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-property">phase</span>.<span class="code-property">abort</span>.<span class="code-function">abort</span>(cause)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">定义 <code>cancel</code> 方法：接收结构化的取消原因 <code>cause</code>（如用户点击停止、父智能体取消或实例销毁）与可选保留收件箱参数。</p>
+              <p class="tl">当未指定 <code>keepInbox</code> 时，先调用 <code>this.inbox.clear()</code> 清空待处理队列——注意清空收件箱会向 Session 追加一条持久化事件！</p>
+              <p class="tl">万一此时磁盘写满或数据库报错导致 <code>inbox.clear()</code> 抛出异常怎么办？<code>finally</code> 块筑起生命线！</p>
+              <p class="tl">正如注释所写：「队列持久化异常绝不能阻止对已准入在途任务的取消」。</p>
+              <p class="tl">只要当前阶段处于工作或维护中（非 <code>'idle'</code>），立刻清除锁存的唤醒请求，并调用 <code>abort.abort(cause)</code> 向大模型流与工具子进程广播紧急停机<span class="term" data-definition="中止信号（AbortSignal）是 JavaScript 标准的异步取消令牌：控制器调用 abort() 后，所有监听该信号的网络请求（如 fetch）和子进程都会立即收到中断通知。">中止信号（AbortSignal）</span>。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：反脆弱的资源所有权</h2>
+        <p>
+          很多自研智能体框架在平时演示时跑得顺风顺水，一到高并发销毁、插件报错或磁盘抖动时就会出现「僵尸子进程还在后台改代码」或「SQLite 报 Database is locked」。DeepSeek Harness 用两条硬核工程原则根治了这类隐患：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🧲</div>
+            <div>
+              <strong>错误收集全跑完，绝不半路弃船（Collect-Then-Throw）</strong>
+              <p>在 <code>teardown()</code> 中，取消驱动器、卸载 <code>scope</code>、关闭 <code>stored.handle</code> 各自包裹在独立的 <code>try/catch</code> 里把异常推进 <code>failures</code> 数组；前一步报错绝不跳过后一步的资源释放，全部到达<span class="term" data-definition="静默态（Quiescence）指组件内部所有异步流、子进程、事件写入都已彻底停止并结算完毕，不再产生任何后续状态变化的安全静止点。">静默态（Quiescence）</span>后再通过 <code>AggregateError</code> 统一上报。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🪪</div>
+            <div>
+              <strong>按实例引用摘除，杜绝同名误伤（Exact-Instance Detach）</strong>
+              <p><code>sessions.enter(session)</code> 和 <code>agents.enter(agent)</code> 返回的卸载闭包直接绑定当前对象本身；就算旧实例正在慢速排空时新实例已准备就绪，旧的清理函数也绝不会误删后来者。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 架构师火眼金睛：找出下面「山寨版停机函数」里的致命顺序隐患</h3>
+          <p style="font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-4)">
+            假设某位同事自己写了一段销毁智能体的代码，上线后经常报错「Session 写通道已关闭，无法写入 turn/end」。请点击导致该故障的那一行代码：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="发出取消信号本身是正确的第一步，问题出在后面谁先关闭了底座依赖。">
+              <span class="line-num">1</span>
+              <code>async function badTeardown(machine, storedHandle) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="通知驱动器取消在途工作是必须执行的动作，继续往下看执行顺序！">
+              <span class="line-num">2</span>
+              <code>  machine.cancel({ kind: 'disposed' })</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="在 await machine.whenIdle() 之前就提前关闭了持久化写句柄 storedHandle！此时正在被取消的回合还没来得及写入补齐的 tool/result 和最终的 turn/end 事件，写通道就已经断了，必然引发落盘失败或账本残缺。正确做法是必须先 await machine.whenIdle()，再执行 scope.dispose() 与 storedHandle.close()。">
+              <span class="line-num">3</span>
+              <code>  await storedHandle.close()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="whenIdle() 本身没写错，但它被排在了关闭写句柄之后，已经太晚了！点击第 3 行看看。">
+              <span class="line-num">4</span>
+              <code>  await machine.whenIdle()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="卸载作用域放在 whenIdle 之后是合理的，真正闯祸的是提前关闭了写句柄的那一行。">
+              <span class="line-num">5</span>
+              <code>  await machine.scope.dispose()</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="这是函数结尾大括号，往上找找提前抽走持久化底座的那一行。">
+              <span class="line-num">6</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p029">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="AgentLoop 在 runMaintenance 维护态中串行 await 所有 agent/created 监听器，只有全部监听器无错完成后才标记 ready 并退出维护态放行消息；任何监听器抛错都会触发 keepInbox: true 的回滚，保证第一轮对话绝不会在缺胳膊少腿的环境下偷跑。"
+               data-explanation-wrong="回想一下深海潜艇的创建门闩：initializeAgent 把整个发布过程包在 runMaintenance 里，并串行 await loopCtx.agents.announce(...)，在所有监听器跑完前，排队消息都会被挡在门外，一旦监听器报错就会触发回滚并保住收件箱消息。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 插件启动时序保障</span>
+              <p>你编写了一个审计安全插件，监听 <code>agent/created</code> 事件异步加载远程合规规则表（耗时约 200ms）。恰好在智能体创建的同一毫秒，前端已经调 <code>agent.followup()</code> 塞进了一条用户提问。</p>
+            </div>
+            <h3 class="quiz-question">在 DeepSeek Harness 中，这条提前塞入的用户提问会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不等 200ms 的监听器跑完就直接发给大模型，导致第一轮对话漏掉合规规则</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>安全锁存在收件箱并登记 wakeRequested，严格等你的异步 agent/created 监听器跑完、退出维护态后才启动第一轮；若你的监听器报错抛异常，则自动回滚销毁实例且保留该提问</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为智能体还在初始化，直接把用户的提问静默丢弃</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="cancel() 将 inbox.clear() 放在 try 中，把 abort.abort(cause) 放在 finally 中；同时 teardown() 在捕获 cancel 异常后依然坚定执行 await machine.whenIdle()，确保无论外围存储如何故障，在途的大模型流和工具子进程一定会被中止并等待彻底停稳。"
+               data-explanation-wrong="再看一眼 agent.ts 的 cancel() 源码：注释明确写着 Queue persistence must not prevent cancellation of admitted work，finally 块无条件触发 abort.abort(cause)，且 teardown 随后依旧 await machine.whenIdle()。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 极端故障下的停机韧性</span>
+              <p>智能体正在执行一个耗时命令，同时收件箱里还排着 2 条后续消息。此时磁盘空间突然耗尽，用户点击了「停止」触发 <code>cancel()</code>，导致清空收件箱写日志时抛出 I/O 异常。</p>
+            </div>
+            <h3 class="quiz-question">此时正在运行中的那个耗时命令会处于什么状态？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为清空收件箱抛错中断了函数执行，耗时命令收不到取消信号，继续在后台无限期运行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>整个 Node 进程立刻未捕获崩溃退出，连错误原因都来不及汇报</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>依托 cancel() 内部的 try/finally 保护，在途任务的 AbortController 照常触发中止信号，若处于销毁流程还会继续等待 whenIdle() 排空后再释放资源</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p029')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p029')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

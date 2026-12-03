@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 005 讲：可逆副作用（Reversible Effects）：卸载插件为何不留残渣？ — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D94F30;
+      --color-accent-hover: #C4432A;
+      --color-accent-light: #FDEEE9;
+      --color-accent-muted: #E8836C;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p005" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第一卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 005 讲 · 可逆副作用（Reversible Effects）：卸载插件为何不留残渣？</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第一卷 · 第 1 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/cordis-primer.md</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/core/system-prompt/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/boot/hmr/src</span>
+        </div>
+        <span class="module-number">005</span>
+        <h1 class="module-title">可逆副作用（Reversible Effects）：卸载插件为何不留残渣？</h1>
+        <p class="module-subtitle">每一项工具注册、提示词注入与事件监听都自带退订开关，实现干净利落的热重载与销毁</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>舞台剧组的快拆布景卡扣与撤场复原机制</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：舞台剧组的快拆布景卡扣与撤场复原机制</h2>
+        <p>
+          去看一场百老汇巡演音乐剧，你会惊叹于幕间换景的速度：上一幕还是繁华街景，灯光暗下短短十秒，吊杆收起霓虹招牌、卡扣松开街角路灯、地面滑轨撤走长椅，舞台瞬间恢复得干干净净，不留一颗多余的螺丝钉，紧接着下一幕的古堡布景精准落位。
+        </p>
+        <p>
+          普通 Node.js 程序最怕「动态卸载或热更新某个模块」：旧模块塞进全局数组的工具删不掉、绑定的事件监听器还在后台偷偷触发、打开的文件监控句柄忘关导致内存泄漏。DeepSeek Harness 之所以能在不重启进程的前提下流畅开关插件与热重载配置，全靠严格执行的<span class="term" data-definition="Reversible Effect（可逆副作用）：指任何改变系统外部或共享状态的注册动作（如加工具、加提示词、绑事件、开定时器），都必须在安装时同步登记对应的撤销清理函数。">可逆副作用（Reversible Effects）</span>纪律。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🪝</div>
+            <h4 class="pattern-title">安装即带退订开关</h4>
+            <p class="pattern-desc">每次调用 <code>ctx.effect()</code>、<code>ctx.on()</code> 或服务注册方法，都会当场返回一个 <span class="term" data-definition="Disposer（退订器/清理函数）：一个无参函数（同步或返回 Promise），调用它会精确撤销刚才那次注册产生的所有状态变更，且重复调用安全幂等。">Disposer（清理函数）</span> 并记入当前插件纤程的账本。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">⏪</div>
+            <h4 class="pattern-title">后进先出逆序拆解</h4>
+            <p class="pattern-desc">就像穿衣服要先穿衬衣再穿外套、脱衣服必须先脱外套再脱衬衣一样，插件卸载时所有副作用严格按<strong>注册逆序</strong>依次拆解。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔥</div>
+            <h4 class="pattern-title">支撑无损热重载（HMR）</h4>
+            <p class="pattern-desc">得益于百分百干净的撤场机制，<span class="term" data-definition="HMR（Hot Module Replacement，热模块与配置重载）：由 @deepseek-ai/dsh-hmr 提供，监听配置文件或插件源码变更，自动卸载旧实例并挂载新实例而无需中断整个宿主进程。">HMR（热重载服务）</span> 可以随时替换运行中的配置或插件，活跃会话毫发无损。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧹</div>
+          <div class="callout-content">
+            <strong class="callout-title">DSH 代码审查的 P0 铁律</strong>
+            <p>在 DeepSeek Harness 中，任何向外部集合写入状态、启动后台监听器或占用系统句柄的操作，一律封装进 <code>ctx.effect()</code> 并返回完整复原逻辑；单程只装不拆的副作用无法通过代码生命周期审计。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一次配置热更新背后的「撤场—重装」慢镜头</h2>
+        <p>
+          当你在网页端切换插件开关，或者修改保存了本地的 <code>cordis.patch.yml</code> 配置文件时，后台在几毫秒内完成了一场严密的依赖协同撤场。甚至当插件 B 依赖插件 A 时，Cordis 还会保证<strong>先让消费者 B 完成撤场，再拆解提供者 A 的资源</strong>！
+        </p>
+        <p>
+          点击下方「下一步」，用慢镜头拆解一次插件热更新的完整生命周期流转：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p005-hmr","label":"1. 你保存了修改后的 cordis.patch.yml，dsh-hmr 文件监听器立即捕获变更并进入串行重载队列"},
+          {"highlight":"flow-p005-fiber","label":"2. 加载器定位受影响的旧插件 Fiber，将其状态切为 UNLOADING（卸载中），拒绝该实例再创建任何新副作用","packet":true,"from":"p005-hmr","to":"p005-fiber"},
+          {"highlight":"flow-p005-reg","label":"3. Fiber 按后进先出逆序逐一调用 _disposables 里的退订开关：精准摘除旧工具、旧提示词段落与旧事件监听","packet":true,"from":"p005-fiber","to":"p005-reg"},
+          {"highlight":"flow-p005-fiber","label":"4. 所有异步清理 Promise 结算完毕，旧状态彻底清零，新插件实例携最新配置进入 LOADING -> ACTIVE 重新挂载","packet":true,"from":"p005-reg","to":"p005-fiber"},
+          {"highlight":"flow-p005-reg","label":"5. 新实例向 SystemPrompt 和 Tools 重新扣上快拆卡扣并广播 change 事件，下一轮对话立即用上全新配置！","packet":true,"from":"p005-fiber","to":"p005-reg"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p005-hmr">
+              <div class="flow-actor-icon">👁️</div>
+              <span>热重载监听器<br>(dsh-hmr)</span>
+            </div>
+            <div class="flow-actor" id="flow-p005-fiber">
+              <div class="flow-actor-icon">🎬</div>
+              <span>插件生命周期管家<br>(Cordis Fiber)</span>
+            </div>
+            <div class="flow-actor" id="flow-p005-reg">
+              <div class="flow-actor-icon">🗂️</div>
+              <span>共享注册表台面<br>(Tools / SystemPrompt)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察快拆卡扣如何逆序脱落并重新挂载</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p005">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="hmr" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">监</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">HMR（舞台监督）</span>
+                <p>报告！用户刚刚在 <code>cordis.patch.yml</code> 里禁用了「代码风格检查插件」，请它的 Fiber 管家立刻组织撤场！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="fiber" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">纤</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">Plugin Fiber（插件管家）</span>
+                <p>收到！我查了一下账本 <code>_disposables</code>，它上台时先后登记了两件事：① 注册提示词章节；② 注册 <code>lint_check</code> 工具。现在我按逆序先拆 ② 再拆 ①！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="prompt" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">词</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">SystemPrompt（提示词服务）</span>
+                <p>退订开关已执行！我已经把它的提示词段落从内存表里精准剔除，并标记了退役序号 <code>disposedAt</code>，通知正在进行的会话该规则已正式退场。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p005-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看每一行「装入」如何配对一行「摘除」</h2>
+        <p>
+          打开 <code>packages/core/system-prompt/src/index.ts</code>，看看 <code>SystemPrompt.section()</code> 方法是如何通过 <span class="term" data-definition="ScopedLayers（作用域分层容器）：dsh-scope 提供的辅助结构，底层自动包装 ctx.effect()，为全局与单个智能体子作用域维护隔离的注册表并在卸载时自动触发通知。">ScopedLayers</span> 把「推入数组」与「精准剔除」焊死在同一个原子副作用里的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/system-prompt/src/index.ts · L555–L566</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> registration: SectionRegistration = { <span class="code-property">definition</span>: section }</span>
+<span class="code-line">    <span class="code-keyword">const</span> retirementOrder = <span class="code-keyword">this</span>.<span class="code-property">retirementOrder</span></span>
+<span class="code-line">    <span class="code-keyword">return this</span>.<span class="code-property">layers</span>.<span class="code-function">effect</span>(<span class="code-keyword">this</span>.<span class="code-property">ctx</span>, (layer) =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">const</span> registrations = layer.<span class="code-property">sections</span>.<span class="code-function">get</span>(section.<span class="code-property">name</span>) ?? []</span>
+<span class="code-line">      layer.<span class="code-property">sections</span>.<span class="code-function">set</span>(section.<span class="code-property">name</span>, registrations)</span>
+<span class="code-line">      registrations.<span class="code-function">push</span>(registration)</span>
+<span class="code-line">      <span class="code-keyword">return</span> () =&gt; {</span>
+<span class="code-line">        registration.<span class="code-property">disposedAt</span> = retirementOrder.<span class="code-property">next</span>++</span>
+<span class="code-line">        registrations.<span class="code-function">splice</span>(registrations.<span class="code-function">indexOf</span>(registration), <span class="code-number">1</span>)</span>
+<span class="code-line">        <span class="code-keyword">if</span> (registrations.<span class="code-property">length</span> === <span class="code-number">0</span>) layer.<span class="code-property">sections</span>.<span class="code-function">delete</span>(section.<span class="code-property">name</span>)</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }, { <span class="code-property">label</span>: <span class="code-string">'systemPrompt.section()'</span> })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">把传入的提示词段落包装成带生命周期状态的 <code>registration</code> 记录对象。</p>
+              <p class="tl">通过 <code>this.layers.effect(this.ctx, ...)</code> 将本次注册直接挂靠到<strong>调用方插件</strong>的 <code>ctx</code> 纤程上。</p>
+              <p class="tl">安装动作：按段落名取出列表并将新记录 <code>push</code> 进去（同作用域下后注册的覆盖先注册的）。</p>
+              <p class="tl">当场返回配对的快拆退订函数 <code>() =&gt; { ... }</code>！</p>
+              <p class="tl">卸载时先打上递增的 <code>disposedAt</code> 戳记，再从数组里精确抠掉自己；一旦列表清空，连 Map 里的空键名也顺手删干净，内存零残留！</p>
+              <p class="tl">附带诊断标签 <code>'systemPrompt.section()'</code>，运行期调用 <code>fiber.getEffects()</code> 一眼就能查出谁注册了它。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          更令人叫绝的是：连负责监控热重载的 <code>@deepseek-ai/dsh-hmr</code> 自己都是可逆的！打开 <code>packages/boot/hmr/src/index.ts</code>，看看它如何用 <span class="term" data-definition="AsyncGenerator（异步生成器，async* 语法）：在 Cordis 的 [Service.init] 或 ctx.effect 中使用 yield 交出清理函数，每推进一段异步初始化就同步登记一段对应的异步销毁逻辑。">AsyncGenerator（异步生成器）</span> 管理自身的文件监控器：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/boot/hmr/src/index.ts · L355–L365</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-keyword">async</span>* [Service.<span class="code-property">init</span>](): AsyncGenerator&lt;() =&gt; Promise&lt;<span class="code-keyword">void</span>&gt;, <span class="code-keyword">void</span>, <span class="code-keyword">unknown</span>&gt; {</span>
+<span class="code-line">    <span class="code-keyword">const</span> mainJob = <span class="code-keyword">this</span>.<span class="code-function">mainJob</span>()</span>
+<span class="code-line">    <span class="code-keyword">let</span> host: Promise&lt;Set&lt;<span class="code-keyword">string</span>&gt;&gt; | <span class="code-keyword">undefined</span></span>
+<span class="code-line">    <span class="code-keyword">this</span>.<span class="code-property">hostModules</span> = () =&gt; host ??= mainJob === <span class="code-keyword">undefined</span> ? Promise.<span class="code-function">resolve</span>(<span class="code-keyword">new</span> <span class="code-function">Set</span>()) : <span class="code-function">loadDependencies</span>(mainJob, <span class="code-keyword">new</span> <span class="code-function">Set</span>(), <span class="code-keyword">true</span>)</span>
+<span class="code-line">    <span class="code-keyword">yield async</span> () =&gt; {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">closing</span> = <span class="code-keyword">true</span></span>
+<span class="code-line">      <span class="code-keyword">await this</span>.<span class="code-property">watcher</span>?.<span class="code-function">close</span>()</span>
+<span class="code-line">      <span class="code-comment">// A configuration reload may remove its own HMR entry.</span></span>
+<span class="code-line">      <span class="code-keyword">if</span> (!<span class="code-keyword">this</span>.<span class="code-property">executing</span>.<span class="code-function">getStore</span>()) <span class="code-keyword">await this</span>.<span class="code-property">operations</span></span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">manifests</span>.<span class="code-function">dispose</span>()</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>[Service.init]()</code> 支持写成 <code>async*</code> 生成器：每 <code>yield</code> 一个函数，就往纤程清理栈上压入一把安全退订锁。</p>
+              <p class="tl">延迟计算宿主入口模块依赖集合，避免阻塞启动关键路径。</p>
+              <p class="tl">在真正打开文件监控器之前，先把顶层关闭逻辑 <code>yield</code> 登记好——哪怕后续初始化半途抛错，这把清理锁也必定执行！</p>
+              <p class="tl">卸载时标记 <code>closing = true</code>，等待底层 Chokidar 文件监控器彻底关闭操作系统句柄。</p>
+              <p class="tl">看这句精辟注释：「一次配置热重载甚至可能把 HMR 自己的配置行关掉」——巧妙避开自身递归死锁后等待在途任务排空，最后销毁包清单缓存。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：局部智能体生命周期同样受益</h2>
+        <p>
+          可逆副作用不仅让全局配置热重载稳如磐石，还顺便解决了「单次子智能体（Subagent）用完即焚」的资源回收难题。当主智能体临时派生一个子智能体去搜集资料时，子智能体有自己专属的子上下文 <code>agent.ctx</code>；等子任务结束销毁 <code>agent.ctx</code>，挂在它上面的所有专属工具限制、临时守卫和事件监听瞬间全部自动解绑！
+        </p>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 动手找茬：点击下方导致热重载后「定时心跳翻倍泄漏」的那一行代码</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            一位同事写了个定时巡检插件，结果每次修改 <code>cordis.patch.yml</code> 触发重载后，后台日志打印频率就翻一倍（从 1 条变 2 条、3 条……）。请点击埋下资源泄漏隐患的那一行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="声明依赖状态检查服务没有问题，继续往下排查定时器的创建方式。">
+              <span class="line-num">1</span>
+              <code>export const inject = ['healthMonitor']</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="插件入口签名标准规范，问题藏在函数体内部。">
+              <span class="line-num">2</span>
+              <code>export function apply(ctx: Context, config: { intervalMs: number }) {</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="ctx.on 注册的事件监听器会自动绑定到当前 Fiber，卸载时会自动解绑，这一行很安全！">
+              <span class="line-num">3</span>
+              <code>  ctx.on('agent/created', agent =&gt; ctx.healthMonitor.track(agent.session.id))</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="裸调全局 setInterval 脱离了 Cordis Fiber 监管！插件卸载重载时旧定时器永远不会停止。正确做法是用 ctx.effect(() => { const id = setInterval(...); return () => clearInterval(id) }) 或直接使用 @deepseek-ai/cordis-plugin-timer 的 ctx.setInterval。">
+              <span class="line-num">4</span>
+              <code>  setInterval(() =&gt; ctx.healthMonitor.ping(), config.intervalMs)</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="闭合大括号没有问题，请看第 4 行那个无人清理的原生定时器。">
+              <span class="line-num">5</span>
+              <code>}</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p005">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="Cordis 的 Fiber._unload() 专门实现了依赖计数栅栏（dependents 等待队列）：被依赖的服务提供者必须等所有依赖它的下级消费者插件先跑完各自的清理逻辑，最后才释放自己的底层连接，确保消费者撤场期间仍能正常做收尾保存。"
+               data-explanation-wrong="如果数据库服务在消费者还没撤场完就抢先断掉连接，消费者在卸载收尾时写最后一条检查点就会直接报错失败！Cordis 专门保证了「先卸消费者，再卸提供者」的安全逆序拆解。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 卸载依赖时序保障</span>
+              <p>插件 <code>SessionCache</code> 声明了 <code>inject = ['storage']</code>，它在卸载收尾时需要把内存里最后一批未落盘的缓存刷入 <code>ctx.storage</code>。此时系统收到停机信号，准备将两个插件全部卸载。</p>
+            </div>
+            <h3 class="quiz-question">Cordis 框架会按什么顺序执行这两个插件的副作用清理（Disposer）？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两个插件同时乱序销毁，能不能刷盘成功全凭运气</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先销毁底层 storage 关闭文件，再让上层 SessionCache 尝试写入并报错</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>严格等待依赖方 SessionCache 完成全部卸载刷盘并解除依赖引用后，才开始执行提供方 storage 的底层清理逻辑</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="遵守 Model-visible ⟺ logged（模型可见即入账）与历史可复现原则，中途卸载带提示词的插件后，SystemPrompt 会记录 disposedAt 并在后续组装时生成明确的退役说明，同时完整保留该会话早期轮次已提交的历史记录。"
+               data-explanation-wrong="直接篡改过去已经发生的历史账本会破坏会话可回放性与大模型前缀缓存（KV Cache）；而完全不通知模型又会让模型误以为旧规则依然有效。通过 disposedAt 退役机制平滑过渡才是兼顾准确与缓存友好的设计。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 提示词段落退役语义</span>
+              <p>在刚才精读的 <code>SystemPrompt.section()</code> 退订函数里，除了把段落从活跃数组 <code>splice</code> 删掉之外，还专门写了一行 <code>registration.disposedAt = retirementOrder.next++</code>。</p>
+            </div>
+            <h3 class="quiz-question">当某个对话进行到一半，用户动态卸载了一个曾向该会话注入过规则段落的插件时，这套机制起到了什么作用？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>保留会话此前已落盘的历史消息不动，同时让后续步骤识别出该段落已全部退场并向模型追加一条清晰的规则退役通知</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>偷偷去硬盘上涂改重写半小时前第一轮对话的日志文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>强行把用户正在聊天的当前会话直接删除清空</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p005')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p005')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 005 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p004.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 004 讲</span>
+        <span class="tb-pager-title">共享上下文（Context）与依赖注入：插件如何找到彼此？</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p006.html">
+        <span class="tb-pager-dir">下一讲 · 第 006 讲 →</span>
+        <span class="tb-pager-title">积木式装机：Profile、Bundle 与 Patch 如何拼出一台智能体</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第一卷 · 第 1 章 · 第 005 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 109 讲：架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p109" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 109 讲 · 架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 18 章</span>
+          <span class="tb-pill tb-pill-muted">📂 .agents/notes/README.md</span>
+            <span class="tb-pill tb-pill-muted">📂 .agents/skills/dsh-prose-standard/SKILL.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/AGENTS.md</span>
+        </div>
+        <span class="module-number">109</span>
+        <h1 class="module-title">架构决策记录（Agent Notes）与反思维链泄漏：让代码库永葆清澈</h1>
+        <p class="module-subtitle">记录“为什么选此方案”的持久决策，剔除“上次改错了这次修一下”的过程残渣——读懂工程记忆管理术</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>城市规划馆只陈列定稿蓝图与地质论证报告，及时清走施工期的草稿纸团</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：只陈列定稿蓝图与地质论证报告的城市规划馆</h2>
+        <p>
+          走进一座管理井然的城市规划馆，展厅里永远只保留两类档案：一份是反映今天地下真实管网走向的<strong>最新竣工总图</strong>，另一份是记录当年为何选东线、放弃西线的<strong>地质比选论证卷宗</strong>。至于施工期间反复涂改的铅笔草稿纸团和脚手架便签，竣工当天就必须清扫出馆，否则后来的维修队根本分不清哪根管道真的埋在地下。
+        </p>
+        <p>
+          当人类与 AI 智能体日夜高频提交代码时，代码库最容易退化成一座堆满施工草稿的垃圾场。DeepSeek Harness 建立了一套严密的工程记忆治理体系，由 <span class="term" data-definition="Agent Note（架构决策记录）：存放在 .agents/notes/ 下的结构化设计档案，专门记录代码与常规文档无法承载的「为什么做此权衡（Why）」以及「被淘汰方案输在哪里（Alternatives considered）」。">Agent Notes（架构决策记录）</span>、反思维链泄漏规范与文档字数预算三大支柱共同守护代码库的清澈度。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🏛️</div>
+            <h4 class="pattern-title">双轴路径归档决策</h4>
+            <p class="pattern-desc">每篇决策笔记按 <code>{生命周期}/{六大类别}/日期-主题.md</code> 编码路径，历经 <span class="term" data-definition="生命周期三态：proposed/（施工前提案）、implemented/（已落地现行事实，随代码迁移同步更新路径名）、rejected/（已否决提案，仅在能防止后人重蹈诱人覆辙时保留）。">提案、已落地、已否决</span> 三态流转，历史功成身退后封入 <span class="term" data-definition="冰封归档库（Frozen Archive）：位于 .agents/notes/archived/{class}/ 的只读历史封存区，由哈希清单门禁锁死，严禁修改且绝不作为当前系统行为的权威依据。">冰封归档库</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧹</div>
+            <h4 class="pattern-title">零容忍思维链泄漏</h4>
+            <p class="pattern-desc">注释与文档只陈述当下生效的完整契约，坚决清剿 <span class="term" data-definition="思维链泄漏（CoT Leakage）：把作者或智能体推演过程中的临时草稿痕迹写进正式注释或文档，例如「以前用旧接口（used to）」「第 2 轮评审要求修改」「后续 PR 再补齐」等失效叙事。">思维链泄漏（CoT Leakage）</span> 与过时的改稿流水账。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🏠</div>
+            <h4 class="pattern-title">一事实一归宿分层</h4>
+            <p class="pattern-desc"><span class="term" data-definition="一事实一归宿（One Home per Fact）：docs/AGENTS.md 确立的十四层文档分类法——常驻军规归根 AGENTS.md，架构全景归 architecture.md，决策理由归 Agent Notes，操作步骤归 cookbook/，其余位置一律用相对链接跳转。">一事实一归宿</span> 杜绝同一条规则在五处文档里各自抄写、改一处忘四处的腐化根源。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">⚖️</div>
+            <h4 class="pattern-title">常驻文档字数天花板</h4>
+            <p class="pattern-desc"><span class="term" data-definition="字数预算护栏（Wordcount Budgets）：由 scripts/doc-budgets.manifest.json 与 verify-doc-budgets 门禁强制执行的词数上限（如根 AGENTS.md 不超过 2080 词），防止常驻上下文被无限塞爆。">字数预算护栏</span> 给每次会话必读的核心文档戴上紧箍咒，超标即触发红灯阻断。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么每篇 Agent Note 强制要求写 <code>## Alternatives considered</code>？</strong>
+            <p>如果只记「我们选了方案 A」，半年后新同事或新智能体一定会灵机一动提议「为什么不改用看起来更简单的方案 B 呢？」。把当年方案 B 在并发或跨进程下败北的硬伤白纸黑字记下来，能彻底终结原地打转的重复争论。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一份设计提案从诞生、落地到文档净化的全周期</h2>
+        <p>
+          在 DeepSeek Harness 里，文档同样接受自动化编译与门禁脚本的严格检阅。点击下方架构图中的各个知识库节点，查看不同工程记忆的精确安放位置与门禁约束：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">决策理由层（.agents/notes/ · 记录 Why 与被淘汰备选方案）</div>
+            <div class="arch-component" data-desc="proposed/：施工前的设计提案，允许使用将来时描述 ## Proposal、## Acceptance criteria 与 ## Risks。">
+              <span class="arch-icon">📝</span>
+              <span>proposed/（提案态）</span>
+            </div>
+            <div class="arch-component" data-desc="implemented/：决策已随代码上线！必须改写为一般现在时的 ## Decision 与 ## Consequences，严禁残留 ## Plan 或 ## Acceptance criteria 等施工期标题。">
+              <span class="arch-icon">✅</span>
+              <span>implemented/（现行态）</span>
+            </div>
+            <div class="arch-component" data-desc="rejected/：经论证放弃的方案，在第 3 行 Status: rejected — <原因> 一句话点明结论，只在能阻止诱人错误重演时保留。">
+              <span class="arch-icon">🛑</span>
+              <span>rejected/（防坑态）</span>
+            </div>
+            <div class="arch-component" data-desc="archived/{class}/：已完成使命、不再指导日常开发但具史料价值的旧决策，中英双语加哈希清单三件套永久冰封。">
+              <span class="arch-icon">🧊</span>
+              <span>archived/（冰封态）</span>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">现行契约层（docs/ &amp; JSDoc · 只陈述当下生效的 What 与安全边界）</div>
+            <div class="arch-component" data-desc="Root AGENTS.md（≤ 2,080 词）：每个智能体会话默认加载的常驻立正军规，每条浓缩在 1-3 行并外链详情归宿。">
+              <span class="arch-icon">🧭</span>
+              <span>Root AGENTS.md</span>
+            </div>
+            <div class="arch-component" data-desc="subsystems/ &amp; Package README：子系统权威类型定义（配 ts type-equiv 等价校验）与单包契约及 Model Experience 披露。">
+              <span class="arch-icon">📦</span>
+              <span>Subsystems &amp; README</span>
+            </div>
+            <div class="arch-component" data-desc="postmortem/：全仓唯一允许写事故时间线叙事的地方，完整保留故障证据链、根因与防复发门禁。">
+              <span class="arch-icon">🔬</span>
+              <span>postmortem/（事故复盘）</span>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意记忆分区，看清每类知识在仓库中的唯一合法归宿</div>
+        </div>
+
+        <p>
+          当一份提案代码写完准备迁入 <code>implemented/</code> 时，门禁与文风准则会如何联手做「去残渣手术」？点击「下一条对话」直击现场：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p109">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="author" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">作</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">PR 作者</span>
+                <p>功能开发完了！我直接把笔记从 <code>proposed/</code> 拖进 <code>implemented/</code>，并在函数上加了注释：<code>// 这里以前返回数组（决策3），根据评审意见本 PR 改成返回 Map</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gate" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">门</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">verify-agent-note-format（格式门禁）</span>
+                <p>红灯拦截！<code>implemented/</code> 目录下的笔记禁止保留施工期的 <code>## Proposal</code> 与 <code>## Migration plan</code> 标题，请用现在时重写为 <code>## Decision</code> 与 <code>## Consequences</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="prose" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">准</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">dsh-prose-standard（散文与反泄漏准则）</span>
+                <p>那行函数注释属于典型的思维链泄漏！「以前返回数组」「决策3」「根据评审意见」对未来调用者毫无帮助；请直接写清当下契约：返回的 Map 按何种键索引、何时只读、所有权归谁。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="budget" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">算</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">verify-doc-budgets（字数预算门禁）</span>
+                <p>顺便提醒：你往根 <code>AGENTS.md</code> 塞了 40 行长篇示例导致词数超标！请按「先搬迁回子文档留链接、再凝练措辞」的顺序瘦身，保住常驻上下文的 5% 呼吸余量。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p109-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：看门禁如何拦截施工期废话与守护完整命题</h2>
+        <p>
+          打开验证 `.agents/notes/README.md` 契约的门禁脚本 <code>scripts/verify-agent-note-format.ts</code>，看看它怎样用短短几行正则把生命周期状态与章节骨架锁得滴水不漏：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 scripts/verify-agent-note-format.ts · L22–L36</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">const</span> STATUS: Record&lt;<span class="code-keyword">string</span>, RegExp&gt; = {</span>
+<span class="code-line">  <span class="code-property">proposed</span>: <span class="code-string">/^Status: proposed$/</span>,</span>
+<span class="code-line">  <span class="code-property">implemented</span>: <span class="code-string">/^Status: implemented$/</span>,</span>
+<span class="code-line">  <span class="code-property">rejected</span>: <span class="code-string">/^Status: rejected — .+$/</span>,</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Required `##` headings per lifecycle, beyond the universal `## Problem` opener. */</span></span>
+<span class="code-line"><span class="code-keyword">const</span> REQUIRED: Record&lt;<span class="code-keyword">string</span>, <span class="code-keyword">string</span>[]&gt; = {</span>
+<span class="code-line">  <span class="code-property">proposed</span>: [<span class="code-string">'## Proposal'</span>, <span class="code-string">'## Acceptance criteria'</span>, <span class="code-string">'## Risks'</span>],</span>
+<span class="code-line">  <span class="code-property">implemented</span>: [<span class="code-string">'## Decision'</span>, <span class="code-string">'## Consequences'</span>],</span>
+<span class="code-line">  <span class="code-property">rejected</span>: [<span class="code-string">'## Proposal'</span>],</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Headings banned in `implemented/` — proposal-era spec-speak per the slop checklist. */</span></span>
+<span class="code-line"><span class="code-keyword">const</span> BANNED_IMPLEMENTED = <span class="code-string">/^## (?:Proposal\b|Plan\b|Migration plan\b|Acceptance criteria\b)/i</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">按笔记所在的顶层目录名校验第 3 行状态声明，目录与文本必须严丝合缝。</p>
+              <p class="tl">提案目录只接受纯净的 <code>Status: proposed</code>，日期统一由文件名承载。</p>
+              <p class="tl">已落地目录只接受 <code>Status: implemented</code>。</p>
+              <p class="tl">已否决目录强制在破折号后写清一句话否决理由，读者点开首屏即知定论。</p>
+              <p class="tl">闭合状态语法字典。</p>
+              <p class="tl">空行分隔。</p>
+              <p class="tl">注释说明：除所有笔记通用的开篇 <code>## Problem</code> 与必填的备选方案对比外，各阶段专属必填章节。</p>
+              <p class="tl">定义各生命周期必填二级标题表 <code>REQUIRED</code>。</p>
+              <p class="tl">未动工前必须讲清方案、验收标准与风险代价。</p>
+              <p class="tl">一旦上线，只需讲清最终决断（<code>## Decision</code>）与双向得失后果（<code>## Consequences</code>）。</p>
+              <p class="tl">被否决提案保留原始 <code>## Proposal</code> 供历史查考。</p>
+              <p class="tl">闭合必填章节表。</p>
+              <p class="tl">空行分隔。</p>
+              <p class="tl">注释点名清理「文档垃圾清单（slop checklist）」中的提案期残留黑话。</p>
+              <p class="tl">一行正则直接封杀已落地笔记中的 <code>Proposal</code>、<code>Plan</code>、<code>Migration plan</code> 与 <code>Acceptance criteria</code>！</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          精简废话时最容易用力过猛把关键安全前提也一起删掉。打开 <code>.agents/skills/dsh-prose-standard/SKILL.md</code>，看看 DSH 如何在动刀修剪前先锁死<strong>完整逻辑命题（Complete Proposition）</strong>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 .agents/skills/dsh-prose-standard/SKILL.md · L28–L38</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">## Preserve the complete proposition</span>
+<span class="code-line"></span>
+<span class="code-line">Before editing, identify every proposition in the passage. Preserve each relevant:</span>
+<span class="code-line"></span>
+<span class="code-line">- actor and action;</span>
+<span class="code-line">- condition, timing, and ordering;</span>
+<span class="code-line">- modality such as must, may, or never;</span>
+<span class="code-line">- negative guarantee and exception;</span>
+<span class="code-line">- ownership, side effect, failure mode, and consequence.</span>
+<span class="code-line"></span>
+<span class="code-line">Remove adjectives, repetition, and narration only when every factual clause survives and the result is clearer. A smaller word count alone is not an improvement.</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">核心铁律标题：在任何文字精简中完整保留契约命题。</p>
+              <p class="tl">段落分隔。</p>
+              <p class="tl">下笔删改前，先逐一盘点原句承载的全部事实子句，以下五要素缺一不可：</p>
+              <p class="tl">列表导引。</p>
+              <p class="tl">要素一：明确的执行主体（谁负责调）与具体动作（干什么）。</p>
+              <p class="tl">要素二：触发前置条件、生命周期时机与先后顺序。</p>
+              <p class="tl">要素三：强制力情态词（必须 <code>must</code>、允许 <code>may</code>、严禁 <code>never</code>）。</p>
+              <p class="tl">要素四：反向安全承诺（例如「绝不修改原数组」）与合法例外边界。</p>
+              <p class="tl">要素五：资源所有权归属、外部副作用、失败表现与违约后果。</p>
+              <p class="tl">列表收尾。</p>
+              <p class="tl">金句收束：唯有上述事实子句全部幸存且表达更清晰时才删去空洞形容词与推演叙事——单纯字数变少绝不等于质量提升！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：别把代码库写成过去错误的博物馆</h2>
+        <p>
+          很多团队每次修完一个荒唐 Bug，就喜欢在代码里留一段三行长的回忆录：「上次张三在这里漏传了参数导致崩溃，所以我们这次专门加一行判断」。久而久之，源码里到处都是死去 PR 的墓碑。
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">如何让你的个人项目同样保持清澈？</strong>
+            <p>养成两条极简习惯：① 代码注释只回答「此刻调用者依赖什么前置条件与不变量」；② 真正的重大架构取舍单独建一个 <code>notes/</code> 目录记清背景、结论与淘汰方案，日常小修小补交给 Git 提交历史保管即可。</p>
+          </div>
+        </div>
+
+        <div class="bug-challenge animate-in">
+          <h3>🐛 代码清洁度捉虫：揪出混入 JSDoc 的「思维链泄漏」行</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4)">
+            检查下方一段准备合入主干的服务方法注释，点击其中<strong>违反 <code>dsh-trim-cot-leakage</code>（暴露栈位置与过去式改稿历史）</strong>的那一行：
+          </p>
+          <div class="bug-code">
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="说明方法并发幂等性与返回快照语义属于高价值契约事实，应该保留。">
+              <span class="line-num">1</span>
+              <code>/** Return an immutable snapshot of active worker handles; safe under concurrent calls.</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, true)" data-explanation="命中典型的思维链与评审过程泄漏！「used to return a live Set（以前返回可变集合）」「decision 4」「later PR in this stack（本 PR 栈后续提交）」都是脱离临时开发会话后毫无意义的施工期草稿残渣，应当彻底删除，只保留现行契约。">
+              <span class="line-num">2</span>
+              <code> *  This used to return a live Set (decision 4), changed for a later PR in this stack.</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="标明只读返回值契约符合 verify-export-jsdoc 要求，没有问题。">
+              <span class="line-num">3</span>
+              <code> *  @returns frozen handle array owned by the caller. */</code>
+            </div>
+            <div class="bug-line" onclick="checkBugLine(this, false)" data-hint="方法签名本身清晰规范，问题出在上面的注释正文里。">
+              <span class="line-num">4</span>
+              <code>export function listWorkers(): readonly WorkerHandle[]</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p109">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="根据 .agents/notes/README.md 与 docs/AGENTS.md，局部纯 UI 间距微调属于豁免创建 Agent Note 的机械/局部改动；而重构包路径牵涉已有 implemented/ 决策笔记中的事实引用时，应在同一次变更中把该笔记里的文件路径同步更新为当前真实路径。"
+               data-explanation-wrong="回想 Agent Notes 的创建门槛与维护规则：微小的局部 UI 调整不需要创建决策笔记（即便创建了后续归档审计也会要求删除）；而已落地的 implemented/ 笔记必须与当前代码中的包名和路径事实保持同步！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 工程记忆何时写、何时改</span>
+              <p>今天你完成了两项独立改动：改动甲只是把设置弹窗里的按钮右边距微调了 4 像素；改动乙把某个核心存储插件从旧目录迁移到了新包路径，且有一篇现行的 <code>implemented/</code> 架构笔记曾引用过该旧路径。</p>
+            </div>
+            <h3 class="quiz-question">按照 DeepSeek Harness 的工程记忆规则，这两项改动对 Agent Notes 的正确操作是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为 4 像素按钮微调隆重撰写一篇三千字的中英双语 Agent Note，并去修改 <code>archived/</code> 冰封库里的老文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两项改动都完全不管任何文档，任由现行 <code>implemented/</code> 笔记里的路径变成死链</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>改动甲属于局部 UI 调整无需新建 Agent Note；改动乙在同一个 PR 中同步更新那篇现行 <code>implemented/</code> 笔记里的包路径事实以匹配最新代码</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="docs/AGENTS.md 明确规定了 verify-doc-budgets 亮红灯时的标准三步顺序：第一步先将越界混入的下层细节搬迁（Relocate）回其真正所属的子文档并留一行链接；第二步凝练（Condense）本层冗余表述；确有必要容纳新规时才在第三步附上理由上调（Raise）预算清单上限。"
+               data-explanation-wrong="查看 docs/AGENTS.md 的 Wordcount Budgets 章节：根目录 AGENTS.md 是所有会话必加载的寸土寸金之地，详细子系统参数表本就不属于这一层；应当先搬迁下沉到所属子系统或包 README 并留链接，绝不可删掉重要安全限定词！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 化解常驻文档字数预算报警</span>
+              <p>你在新增一个子系统时，顺手把 300 词的子系统详细配置字段说明直接写进了根目录 <code>AGENTS.md</code>，运行 <code>pnpm run doc-sync</code> 时 <code>verify-doc-budgets</code> 报警词数超出了 2,080 词上限。</p>
+            </div>
+            <h3 class="quiz-question">遵循「一事实一归宿」与字数预算处理三步法，你的首选动作应该是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>优先执行「搬迁归位（Relocate）」：将 300 词的详细配置契约放回所属子系统文档或包 README，在根 <code>AGENTS.md</code> 中仅保留一两行常驻准则并附上相对链接</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了凑够字数，随机删掉根 <code>AGENTS.md</code> 里其他安全规则中的「严禁」「必须」等关键限定子句</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接把预算清单上限改成 999999 让门禁形同虚设</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p109')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p109')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 109 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p108.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 108 讲</span>
+        <span class="tb-pager-title">无密钥确定性回放测试（Keyless Snapshot Replay）：驯服随机的 AI 测试</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p110.html">
+        <span class="tb-pager-dir">下一讲 · 第 110 讲 →</span>
+        <span class="tb-pager-title">全书大贯通毕业实战：从零设计并接入一个完整的 DSH 能力插件</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 18 章 · 第 109 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

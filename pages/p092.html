@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 092 讲：编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #D95B43;
+      --color-accent-hover: #BE4B35;
+      --color-accent-light: #FDECEA;
+      --color-accent-muted: #E89585;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p092" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第五卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 092 讲 · 编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第五卷 · 第 15 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/acp/acp/src</span>
+            <span class="tb-pill tb-pill-muted">📂 packages/bundle/acp-app</span>
+        </div>
+        <span class="module-number">092</span>
+        <h1 class="module-title">编辑器自动化协议 packages/acp：面向 IDE 集成的无头服务端源码</h1>
+        <p class="module-subtitle">看 Agent Client Protocol 如何桥接代码编辑器与 DSH 智能体会话，实现零 UI 耦合的自动化编程接入</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>数控机床背后的标准化工业总线接口，任何品牌上位机插上即可联动加工</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：数控机床背后的标准化工业总线接口</h2>
+        <p>
+          现代程序员手里的代码编辑器百花齐放：有人钟情 VS Code、有人离不开 Zed 或 JetBrains、还有人用自研云端 <span class="term" data-definition="IDE（Integrated Development Environment，集成开发环境）：集成了代码编辑、语法诊断、调试器与终端的一体化编程软件；接入 ACP 后可在编辑器侧边栏内直接驱动外部智能体协同改代码。">IDE（集成开发环境）</span>与自动化外包智能体集群。如果每换一款编辑器都要给 DeepSeek Harness 单独定制一套私有插件协议，维护成本将成倍膨胀。
+        </p>
+        <p>
+          为此，<code>packages/acp/acp</code> 与 <code>packages/bundle/acp-app</code> 实现了开放标准 <span class="term" data-definition="ACP（Agent Client Protocol，智能体客户端协议）：一套面向代码编辑器与自动化宿主的标准 JSON-RPC 协议，统一规范了会话创建、流式思考与消息片段推送、工具生命周期状态及单次权限请求，就像语言服务器协议 LSP 的智能体兄弟篇。">ACP（智能体客户端协议）</span>的<span class="term" data-definition="无头服务端（Headless Server）：自身不弹出任何图形窗口、也不渲染网页，纯粹通过后台字节流接口向上位机提供计算与状态服务的后端程序。">无头服务端（Headless Server）</span>。它就像<strong>精密数控机床背后预留的标准工业总线插座</strong>：不夹带任何私有字段或界面包袱，任何支持 ACP v1 的上位机插上线就能直接驱动 DSH 干活！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔌</div>
+            <h4 class="pattern-title">100% 纯标准协议面</h4>
+            <p class="pattern-desc">严格基于官方 <code>@agentclientprotocol/sdk</code> 构建，零私有方法、零私有 <code>_meta</code> 扩展字段，开箱即连任意标准编辑器客户端或子智能体调度器。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🚪</div>
+            <h4 class="pattern-title">先验命令门卫（acp-app）</h4>
+            <p class="pattern-desc">由 <code>acp-app-startup</code> 先解析命令行参数再发布就绪服务：执行 <code>dsh --profile acp --help</code> 时干净打印说明并退出，绝不误占标准输入输出流。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🔒</div>
+            <h4 class="pattern-title">单次机器审批契约</h4>
+            <p class="pattern-desc">遇到需要审批的动作时，向宿主发起标准 <code>requestPermission</code>，仅提供「允许本次（<code>allow-once</code>）」与「拒绝本次（<code>reject-once</code>）」，绝不从未知响应推断永久放行。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🤖</div>
+          <div class="callout-content">
+            <strong class="callout-title">清晰定位：Automation-Only（纯粹面向自动化与外部 UI 宿主）</strong>
+            <p>网页卡片展示、文件弹窗与交互式问卷留在 DSH 自己的 UI 模块里；<code>dsh-acp</code> 只专注把<strong>已提交的语义事实（思考片段、回复文本、工具起止、上下文用量与单次权限决策）</strong>按严格顺序投射到标准总线上。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从 IDE 连线、MCP 注入到会话语义流映射</h2>
+        <p>
+          当一款支持 ACP 的代码编辑器启动 <code>dsh --profile acp</code> 时，内部数据如何穿过命令行门卫、建立隔离会话并把 DSH 账本事件实时翻译成编辑器的界面刷新指令？点击下方动画中的「下一步」逐步追踪：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p092-ide","label":"1. 代码编辑器拉起 dsh --profile acp 子进程，连接标准 stdin / stdout 双向流"},
+          {"highlight":"flow-p092-gate","label":"2. acp-app-startup 校验无 --help 参数，绑定 stdin 关闭即退出，并发布 acpAppStartup 服务放行桥接器","packet":true,"from":"p092-ide","to":"p092-gate"},
+          {"highlight":"flow-p092-bridge","label":"3. 编辑器发送 initialize 与 session/new（携带绝对路径 cwd 与 MCP 服务列表），dsh-acp 在未公开作用域完成组装并落盘空会话","packet":true,"from":"p092-gate","to":"p092-bridge"},
+          {"highlight":"flow-p092-session","label":"4. 收到 session/prompt 后，AcpSession 监听已提交的会话事件，按序串行转换为 agent_thought_chunk、tool_call 等标准更新","packet":true,"from":"p092-bridge","to":"p092-session"},
+          {"highlight":"flow-p092-ide","label":"5. 工具触发 approval/request 时先排空在途输出队列，再向编辑器请求单次许可，回合结束返回标准 StopReason！","packet":true,"from":"p092-session","to":"p092-ide"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p092-ide">
+              <div class="flow-actor-icon">💻</div>
+              <span>IDE / 上位机<br>(ACP Client)</span>
+            </div>
+            <div class="flow-actor" id="flow-p092-gate">
+              <div class="flow-actor-icon">🚦</div>
+              <span>启动门卫插件<br>(acp-app-startup)</span>
+            </div>
+            <div class="flow-actor" id="flow-p092-bridge">
+              <div class="flow-actor-icon">🌉</div>
+              <span>ACP 协议桥接器<br>(dsh-acp)</span>
+            </div>
+            <div class="flow-actor" id="flow-p092-session">
+              <div class="flow-actor-icon">📒</div>
+              <span>单会话托管实例<br>(AcpSession)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察 IDE 与 DSH 内核之间的标准化工业总线联动</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          在 <code>packages/acp/acp/src/updates.ts</code> 与 <code>index.ts</code> 中，DSH 内部事件与 ACP 标准通知之间建立了一套严丝合缝的投影字典：
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">reasoning 块 → agent_thought_chunk</span>
+            <span class="badge-desc">模型深度思考内容块映射为标准思维链片段，编辑器可折叠展示推理过程。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">正文/图片块 → agent_message_chunk</span>
+            <span class="badge-desc">已提交的助手回复按原始块顺序映射为标准消息片段，紧随其后附带上下文容量占用 <code>usage_update</code>。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">tool/call → tool_call (in_progress)</span>
+            <span class="badge-desc">工具落盘开跑时推送标准进行中卡片；<code>tool/result</code> 落盘后推送同 <code>toolCallId</code> 的 <code>completed</code> 或 <code>failed</code> 状态更新。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">session/list → 游标分页（Keyset Cursor）</span>
+            <span class="badge-desc">自动过滤掉子智能体会话（<code>origin === 'subagent'</code>）与当前活跃会话，采用基于 <code>[createdAt, sessionId]</code> 的规范化 <span class="term" data-definition="Keyset Cursor（键集游标分页）：把上一页最后一条记录的排序主键（创建时间戳 + 会话 ID）编码为不透明的 base64url 令牌，翻页时无论中间新增多少会话都不会漏读或重读。">键集游标</span> 实现稳定翻页。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">session/resume → realpath 物理目录核验</span>
+            <span class="badge-desc">恢复历史会话前通过 <span class="term" data-definition="realpath（物理真实路径解析）：自动解开操作系统中的所有软链接（Symlink）与相对路径别名，还原磁盘上的唯一真实目录位置，防止软链接混淆或跨工作区误恢复。">realpath</span> 校验请求 <code>cwd</code> 与历史记录的物理目录完全一致。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：依赖门控启动、能力协商与事件投影</h2>
+        <p>
+          先看 <code>packages/bundle/acp-app/src/index.ts</code> 的 8 行精巧门卫逻辑。在 <code>cordis.patch.yml</code> 里，<code>acp</code> 插件声明了 <code>inject: [acpAppStartup]</code>——只有下面这段代码确认本次调用并非 <code>--help</code> 并主动调用 <code>ctx.provide</code> 之后，真正的 ACP 服务端才会启动并接管 <code>stdio</code>：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/bundle/acp-app/src/index.ts · L41–L48</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">apply</span>(ctx: Context): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> program = <span class="code-function">acpCommand</span>()</span>
+<span class="code-line">  program.<span class="code-function">action</span>(() =&gt; {</span>
+<span class="code-line">    <span class="code-function">exitOnStdinEnd</span>(ctx, <span class="code-string">'acp-app.stdin'</span>)</span>
+<span class="code-line">    ctx.<span class="code-function">provide</span>(ACP_APP_STARTUP_SERVICE, { <span class="code-property">accepted</span>: <span class="code-keyword">true</span> })</span>
+<span class="code-line">  })</span>
+<span class="code-line">  <span class="code-function">parseCmdline</span>(ctx, program)</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">导出启动插件的入口函数 <code>apply</code>。</p>
+              <p class="tl">构造只接受 <code>-h, --help</code> 的零选项 Commander 命令定义。</p>
+              <p class="tl">注册正式运行动作（若用户传了 <code>--help</code>，框架会直接打印帮助并退出，不会进入此回调）。</p>
+              <p class="tl">将标准输入流关闭（EOF）绑定到启动器的有界优雅关机流程，上位机一断开连接即自动收尾退出。</p>
+              <p class="tl">向 Cordis 容器注册 <code>acpAppStartup</code> 服务信号灯，唤醒正在等待该依赖的 <code>dsh-acp</code> 桥接插件！</p>
+              <p class="tl">结束正常启动动作定义。</p>
+              <p class="tl">解析当前命令行参数，决定是走帮助退出分支还是点亮服务信号灯。</p>
+              <p class="tl">结束 <code>apply</code> 函数。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          接着看 <code>packages/acp/acp/src/index.ts</code> 的 <code>initialize</code> 握手实现，以及 <code>packages/acp/acp/src/updates.ts</code> 将 DSH 工具调用事件翻译为标准 ACP 协议帧的纯函数：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/acp/acp/src/index.ts · L182–L193</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      imagePromptEnabled = <span class="code-keyword">await</span> <span class="code-function">supportsAcpImagePrompts</span>(ctx, config.provider, config.model)</span>
+<span class="code-line">      <span class="code-keyword">return</span> {</span>
+<span class="code-line">        <span class="code-property">protocolVersion</span>: PROTOCOL_VERSION,</span>
+<span class="code-line">        <span class="code-property">agentInfo</span>: { <span class="code-property">name</span>: <span class="code-string">'deepseek-harness-acp'</span>, <span class="code-property">version</span>: <span class="code-string">'0.0.1'</span> },</span>
+<span class="code-line">        <span class="code-property">agentCapabilities</span>: {</span>
+<span class="code-line">          <span class="code-property">mcpCapabilities</span>: { <span class="code-property">http</span>: <span class="code-keyword">true</span> },</span>
+<span class="code-line">          <span class="code-property">promptCapabilities</span>: { <span class="code-property">image</span>: imagePromptEnabled, <span class="code-property">audio</span>: <span class="code-keyword">false</span>, <span class="code-property">embeddedContext</span>: <span class="code-keyword">false</span> },</span>
+<span class="code-line">          <span class="code-property">sessionCapabilities</span>: { <span class="code-property">close</span>: {}, <span class="code-property">list</span>: {}, <span class="code-property">resume</span>: {} },</span>
+<span class="code-line">        },</span>
+<span class="code-line">        <span class="code-property">authMethods</span>: [],</span>
+<span class="code-line">      }</span>
+<span class="code-line">    },</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">动态探测当前选定的模型适配器与附件存储是否同时具备多模态图片输入能力。</p>
+              <p class="tl">返回标准 ACP <code>InitializeResponse</code> 能力声明清单。</p>
+              <p class="tl">锁定官方协议版本号常量 <code>PROTOCOL_VERSION</code>。</p>
+              <p class="tl">如实汇报服务端身份标识 <code>deepseek-harness-acp</code>。</p>
+              <p class="tl">展开智能体支持的标准能力矩阵：</p>
+              <p class="tl">声明支持按会话动态挂载基于 HTTP（以及基础 stdio）的外部 <span class="term" data-definition="MCP（Model Context Protocol，模型上下文协议）：连接智能体与外部数据源或工具服务的通用协议；编辑器可在创建或恢复 ACP 会话时直接把当前项目配置的 MCP 服务器传给 DSH 挂载。">MCP（模型上下文协议）</span>工具服务器。</p>
+              <p class="tl">诚实广告输入模态：<code>image</code> 取决于真实模型路由检测结果，音频与内嵌上下文明确标为 <code>false</code>。</p>
+              <p class="tl">声明完整支持会话关闭（<code>close</code>）、分页列举（<code>list</code>）与跨进程断点恢复（<code>resume</code>）。</p>
+              <p class="tl">结束能力矩阵对象。</p>
+              <p class="tl">本地受信子进程通过环境变量与凭证系统工作，无需额外的协议层登录方法。</p>
+              <p class="tl">结束返回对象。</p>
+              <p class="tl">结束 <code>initialize</code> 方法。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/acp/acp/src/updates.ts · L52–L61</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">toolCallUpdate</span>(event: SessionEvent&lt;<span class="code-string">'tool/call'</span>&gt;): SessionUpdate {</span>
+<span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    <span class="code-property">sessionUpdate</span>: <span class="code-string">'tool_call'</span>,</span>
+<span class="code-line">    <span class="code-property">toolCallId</span>: event.data.callId,</span>
+<span class="code-line">    <span class="code-property">title</span>: event.data.name,</span>
+<span class="code-line">    <span class="code-property">kind</span>: <span class="code-string">'other'</span>,</span>
+<span class="code-line">    <span class="code-property">status</span>: <span class="code-string">'in_progress'</span>,</span>
+<span class="code-line">    <span class="code-property">rawInput</span>: <span class="code-function">parseToolArguments</span>(event.data.arguments),</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">纯函数接收一条已经落盘的 DSH <code>tool/call</code> 会话事件，返回标准 ACP 更新对象。</p>
+              <p class="tl">构造无副作用的协议数据包。</p>
+              <p class="tl">标准更新判别标签设为 <code>'tool_call'</code>。</p>
+              <p class="tl">透传工具调用唯一编号 <code>callId</code>，后续审批请求与执行结果全靠它精确配对。</p>
+              <p class="tl">将工具名称作为编辑器界面卡片标题。</p>
+              <p class="tl">统一使用通用工具分类 <code>'other'</code>，不耦合特定编辑器的内置渲染假设。</p>
+              <p class="tl">状态标为进行中（<code>'in_progress'</code>）。</p>
+              <p class="tl">安全解析模型生成的原始参数字符串，供编辑器展示调用入参详情。</p>
+              <p class="tl">完成映射对象。</p>
+              <p class="tl">结束纯投影函数。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：第 15 章五种宿主形态全景收官</h2>
+        <p>
+          学完本讲，我们已经走完了第 15 章的全部五块版图。你会发现无论是<strong>桌面端 Electron、TypeScript SDK、极简赛道版 sdk-minimal、跨语言 Python SDK，还是面向 IDE 的 ACP 服务端</strong>，底层驱动的永远是同一颗插件化心脏，只是在最外圈换上了适配不同宿主的通信外壳！
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🛡️</div>
+            <div>
+              <strong>防冒充句柄核验（Owned-Agent Identity Check）</strong>
+              <p>注意 <code>packages/acp/acp/src/index.ts</code> 里的 <code>ownedRecord(agent)</code>：桥接器监听全局事件时，既查会话 ID 是否在表里，还要核对内存中的 <code>agent</code> 对象引用就是自己亲手创建的那一个，严防同进程其他模块注入同 ID 实例引发串台。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🌊</div>
+            <div>
+              <strong>先排空输出、再发起审批（Drain Before Permission）</strong>
+              <p>触发 <code>approval/request</code> 时，代码先执行 <code>record.drainUpdates()</code> 把此前已产出的思考与工具调用卡片全部推到编辑器屏幕上，随后才弹出权限确认框——保证人类或上位机永远先看清前因后果再做授权决定。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🎓</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构选型速查指南：我该选 SDK 还是选 ACP？</strong>
+            <p>如果你正在接入一款现成支持 Agent Client Protocol 的代码编辑器（如 Zed 等 IDE 插件生态）或跨产品标准子智能体总线，直接连 <code>dsh --profile acp</code>；如果你在自己的业务后台用 TypeScript 或 Python 深度编排智能体工作流、读取完整底层 <code>SessionEvent</code> 账本或使用自定义斜杠命令，优先选用官方双语 SDK。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p092">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="ACP 桥接器的 approval/request 处理器严格遵循最小授权原则：只提供 allow-once 与 reject-once 两个单次选项，对于取消通知返回 cancelled，对于任何非 allow-once 的未知选项一律按 rejected 拒绝处理，绝不越权升级为永久放行。"
+               data-explanation-wrong="查看 packages/acp/acp/src/index.ts 第 155–175 行的注释与实现：The bridge offers one-shot choices only and never infers a durable grant from an unknown client response。非 allow-once 的响应都会安全收口为 rejected。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 上位机返回未知权限选项时的安全兜底</span>
+              <p>某第三方编辑器插件在对接 <code>dsh --profile acp</code> 的 <code>session/request_permission</code> 请求时出现 Bug，返回了一个服务端从未声明过的选项 ID <code>"allow-forever-all-disks"</code>。</p>
+            </div>
+            <h3 class="quiz-question"><code>dsh-acp</code> 服务端会如何处理这份异常授权回执？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>看到包含 allow 字样就猜测用户同意，自动为后续所有工具调用开启永久免审批权限</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>严格只认精确匹配的 'allow-once' 为单次放行，任何未知 optionId 一律判定为 'rejected' 拒绝本次执行，绝不推断出持久授权</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>忽略该工具的沙盒限制，直接跳过审批强行执行命令</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="dsh-acp 的 resumeSession 会检查历史会话头：一是不允许恢复子智能体会话（origin === 'subagent'），二是通过 realpath 核对物理目录是否与原会话 cwd 一致；目录不匹配会立即返回 invalidParams 协议错误，防止在错误的项目目录里误改代码。"
+               data-explanation-wrong="回看 packages/acp/acp/src/index.ts 的 resumeSession 实现：恢复会话前会调用 sameDirectory(persisted.cwd, params.cwd) 比对物理真实路径，若工作目录不一致会立即抛出 session cwd does not match 参数错误予以拦截。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 跨项目目录误恢复历史会话</span>
+              <p>用户在编辑器里打开了新项目 <code>/Users/dev/project-b</code>，但编辑器插件由于缓存错乱，拿着昨天在 <code>/Users/dev/project-a</code> 创建的 <code>sessionId</code>，带着新目录 <code>cwd: "/Users/dev/project-b"</code> 调用了 <code>session/resume</code>。</p>
+            </div>
+            <h3 class="quiz-question"><code>dsh-acp</code> 会做出怎样的响应以保护用户代码仓库？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>默默把旧会话的工作目录改写成 project-b，让智能体拿着 project-a 的记忆去改 project-b 的文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接清空磁盘上 project-a 的历史会话文件</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>通过物理路径比对发现历史 cwd 与请求 cwd 不一致，立即拒绝恢复并返回清晰的 invalidParams 错误</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p092')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p092')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 092 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p091.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 091 讲</span>
+        <span class="tb-pager-title">Python SDK 与二进制分发 python/：跨语言投影对齐的工程艺术</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p093.html">
+        <span class="tb-pager-dir">下一讲 · 第 093 讲 →</span>
+        <span class="tb-pager-title">哲学一：可替换性高于继承——全插件对称架构如何消灭上帝类？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第五卷 · 第 15 章 · 第 092 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

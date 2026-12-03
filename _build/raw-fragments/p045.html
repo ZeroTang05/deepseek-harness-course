@@ -1,0 +1,347 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：从每步手工按一次计算器升级为自动批处理宏公式</h2>
+        <p>
+          假设你要核对仓库里 80 个微服务配置文件的端口冲突。在常规逐轮工具调用模式下，云端大模型每读一个文件都要走完一趟「发起请求 → 等待底座读盘 → 把几百行原文塞进历史记录 → 再次呼叫大模型」的漫长往返，80 轮下来既耗时数分钟，又把上下文窗口塞得满满当当。
+        </p>
+        <p>
+          现在换一种思路：就像财务高手告别手工逐次按计算器，直接写下一段自动批处理宏公式——这就是 <span class="term" data-definition="PTC（Programmatic Tool Calling，编程式工具调用）让大模型直接编写一段 TypeScript 脚本，在受控沙盒运行时中用循环、条件分支和并发函数一次性编排数十上百次工具调用。">PTC（编程式工具调用）</span>。大模型只需生成一段几十行的 TypeScript 代码，在沙盒 Node 进程里并发读完 80 个文件、就地比对过滤，最后只把提炼出的 5 行冲突清单交回上下文！
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">📐</div>
+            <h4 class="pattern-title">服务定义：<code>dsh-ptc-runtime</code></h4>
+            <p class="pattern-desc">定义纯粹的程序执行契约：接收代码文本与<span class="term" data-definition="宿主绑定命名空间（PtcBindingNamespace）是将宿主侧异步函数挂载到脚本全局作用域的命名容器（如全局对象 tools），供脚本以 await tools.xxx() 形式调用。">宿主绑定命名空间（PtcBindingNamespace）</span>，返回打印输出与无损 JSON 结果，对工具或会话概念完全无感。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🟢</div>
+            <h4 class="pattern-title">Node 提供者：<code>dsh-ptc-runtime-node</code></h4>
+            <p class="pattern-desc">在沙盒隔离的子进程中运行 TypeScript（支持单次纯净函数体或按<span class="term" data-definition="状态归属者（stateOwner）是用对象引用标识的持久化内存持有者（如某个 Agent 实例）；REPL 模式下同一个归属者可跨轮次保留内存变量，销毁时通过 release(owner) 统一回收进程。">状态归属者（stateOwner）</span>保留内存的 REPL 模式），通过专用控制流与宿主双向通信。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🎛️</div>
+            <h4 class="pattern-title">工具消费层：<code>dsh-tool-registry-ptc</code></h4>
+            <p class="pattern-desc">向大模型只暴露唯一入口工具 <code>run_code</code>，自动将所有底层工具实时编译为 TypeScript SDK 声明注入提示词，并严格管控并发与调用配额。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚀</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么 PTC 能让复杂任务提速十倍、省下 90% Token？</strong>
+            <p>因为循环分支判断和原始大文本清洗全部在沙盒 Node 子进程的内存里毫秒级跑完！中间 80 次文件读取的庞大原文留在脚本局部变量里用完即焚，最终进入大模型历史消息账本的只有脚本精挑细选后的返回值与控制台摘要。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：一段 <code>run_code</code> 脚本如何跨进程调度百次工具？</h2>
+        <p>
+          在 PTC 模式下，如果大模型试图绕过脚本直接点名调用 <code>read_file</code>，底座会当场返回 <code>UNKNOWN_TOOL</code> 拒绝执行。所有工具调用必须从 <code>run_code</code> 脚本内部的 <code>tools.*</code> 全局对象发起，并重新流经宿主标准工具管线接受审计与审批。
+        </p>
+        <p>
+          点击下方动画中的「下一步」，跟拍一段批量检索脚本从生成、跨进程桥接到记账收敛的全流程：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p045-reg","label":"1. PtcToolRegistry 扫描当前作用域工具，自动生成精确的 TypeScript tools.* 类型声明放入系统提示词"},
+          {"highlight":"flow-p045-llm","label":"2. 大模型阅读 SDK 声明后，调用唯一公开工具 run_code，提交一段使用 Promise.all 并发查文件的脚本","packet":true,"from":"p045-reg","to":"p045-llm"},
+          {"highlight":"flow-p045-reg","label":"3. 注册表收到脚本，构造绑定命名空间 tools，并调用 NodePtcRuntime.resolve() 锁定工作目录、超时与沙盒策略","packet":true,"from":"p045-llm","to":"p045-reg"},
+          {"highlight":"flow-p045-node","label":"4. NodePtcRuntime 拉起受沙盒限制的 Node Worker 子进程，剥离类型注解后开始执行脚本","packet":true,"from":"p045-reg","to":"p045-node"},
+          {"highlight":"flow-p045-pipe","label":"5. 脚本每执行一次 await tools.read_file()，就经 fd 7 控制通道跨进程回调宿主 ToolExecutionPipeline 校验并执行","packet":true,"from":"p045-node","to":"p045-pipe"},
+          {"highlight":"flow-p045-node","label":"6. 宿主记下仅日志事件 tool/ptc-dispatch 供界面实时渲染进度，随后将无损 JSON 结果回传给脚本内存","packet":true,"from":"p045-pipe","to":"p045-node"},
+          {"highlight":"flow-p045-llm","label":"7. 脚本过滤汇总出 5 行精华结论并 return，宿主排空在途调用后将精简结果交回大模型！","packet":true,"from":"p045-node","to":"p045-llm"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p045-llm">
+              <div class="flow-actor-icon">🧠</div>
+              <span>大语言模型<br>(编写 TS 脚本)</span>
+            </div>
+            <div class="flow-actor" id="flow-p045-reg">
+              <div class="flow-actor-icon">🎛️</div>
+              <span>PTC 工具注册表<br>(PtcToolRegistry)</span>
+            </div>
+            <div class="flow-actor" id="flow-p045-node">
+              <div class="flow-actor-icon">📦</div>
+              <span>沙盒 Node 子进程<br>(NodePtcRuntime)</span>
+            </div>
+            <div class="flow-actor" id="flow-p045-pipe">
+              <div class="flow-actor-icon">🛡️</div>
+              <span>宿主工具执行管线<br>(ExecutionPipeline)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察一段脚本如何在沙盒与宿主管线之间高效穿梭</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>配额与并发双闸门（<code>Config</code>）</strong>
+              <p>默认限制每分钟最多发起 <code>1024</code> 次子工具调用（含失败尝试），且最多允许 <code>10</code> 个并发安全工具同时重叠执行，防止模型写出死循环瞬间打垮宿主磁盘或外部 API。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>无原型对象隔离（Null-Prototype Namespace）</strong>
+              <p>挂载 <code>tools</code> 全局对象时使用无原型字典构造，把 <code>__proto__</code> 或 <code>constructor</code> 等特殊名字一律当作普通自有属性处理，并禁止覆盖 <code>console</code>、<code>inspect</code> 与 <code>Image</code>。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong><span class="term" data-definition="无损 JSON 边界（Lossless JSON Boundary）要求跨进程传递的参数与脚本最终返回值必须是严格可还原的纯 JSON（或受支持的专用图片/可检视句柄），遇到函数、Symbol 等有损数据直接判为 invalid-output 报错。">无损 JSON 边界（Lossless JSON Boundary）</span></strong>
+              <p>脚本最终 <code>return</code> 的完成值必须通过严格的无损 JSON 校验与体积上限检查；一旦超限或包含不可序列化对象，明确标记失败原因通知模型修正，绝不静默丢弃字段。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong><span class="term" data-definition="仅日志子派发事件（Log-Only Sub-Dispatch）指写入会话账本的 tool/ptc-dispatch-start 与 tool/ptc-dispatch 事件：前端界面用它们实时画出每个嵌套子调用的加载态与耗时，而模型消息派生器自动跳过它们以保护上下文空间。">仅日志子派发事件（Log-Only Sub-Dispatch）</span></strong>
+              <p>每次嵌套调用在真正启动和落定瞬间都会写入持久化账本，前端 UI 像展示原生工具一样逐条展示卡片，而 <code>deriveMessages()</code> 拼装模型历史时自动略过它们。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：正交失败分类、跨世界复用与动态 SDK 注入</h2>
+        <p>
+          先看服务定义包 <code>dsh-ptc-runtime</code> 中的 <code>PtcRunFailure</code> 接口。模型临时编写的脚本随时可能语法写错、运行超时或撑爆子进程内存——源码采用<span class="term" data-definition="错误值化返回（Error-as-Field）指预期内的脚本执行失败全部装入 PtcRunResult.error 普通字段正常返回，把失败诊断文本直接喂回给大模型自愈重试，只有调用方传参违背服务契约时才抛出异常。">错误值化返回（Error-as-Field）</span>，将失败精确划分为八种互不重叠的正交类别：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/ptc-runtime/ptc-runtime/src/types.ts · L146–L151</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export interface</span> <span class="code-function">PtcRunFailure</span> {</span>
+<span class="code-line">  <span class="code-comment">/** The failure class (see the interface doc for each kind's meaning). */</span></span>
+<span class="code-line">  <span class="code-property">kind</span>: <span class="code-string">'exception'</span> | <span class="code-string">'timeout'</span> | <span class="code-string">'abort'</span> | <span class="code-string">'worker-exit'</span> | <span class="code-string">'invalid-output'</span> | <span class="code-string">'output-limit'</span> | <span class="code-string">'protocol'</span> | <span class="code-string">'sandbox-unavailable'</span></span>
+<span class="code-line">  <span class="code-comment">/** Human-readable detail, suitable for feeding back to a model to self-correct. */</span></span>
+<span class="code-line">  <span class="code-property">message</span>: <span class="code-keyword">string</span></span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明单次脚本运行的失败描述结构，作为 <code>PtcRunResult.error</code> 的可选字段返回。</p>
+              <p class="tl">注释点明设计原则：超时是预算耗尽，中止是外部信号，进程暴毙是底座异常，各自独立绝不混为一谈。</p>
+              <p class="tl">八类正交标签一目了然：脚本抛错（<code>exception</code>）、执行超时（<code>timeout</code>）、外部取消（<code>abort</code>）、进程崩溃如内存溢出（<code>worker-exit</code>）、返回值非无损 JSON（<code>invalid-output</code>）、返回值超体积上限（<code>output-limit</code>）、控制流违例（<code>protocol</code>）及沙盒不可用（<code>sandbox-unavailable</code>）。</p>
+              <p class="tl">注释直接点出 AI 体验核心：错误信息专为「喂回给大模型阅读并自我修正代码」而精心格式化。</p>
+              <p class="tl"><code>message</code> 携带干净清晰的诊断详情，让模型下一轮能精准改对脚本。</p>
+              <p class="tl">闭合接口定义。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看 <code>NodePtcRuntime</code> 类的头部声明——你将在这里看到本章前两讲能力接缝威力的大合流：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/ptc-runtime/ptc-runtime-node/src/index.ts · L24–L34</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export class</span> <span class="code-function">NodePtcRuntime</span> <span class="code-keyword">extends</span> PtcRuntime {</span>
+<span class="code-line">  <span class="code-keyword">static</span> <span class="code-property">inject</span> = [<span class="code-string">'fs'</span>, <span class="code-string">'subprocess'</span>, <span class="code-string">'sandbox'</span>, <span class="code-string">'sandboxPolicy'</span>]</span>
+<span class="code-line">  <span class="code-keyword">static</span> <span class="code-property">Config</span> = NodeConfig</span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">language</span> = <span class="code-string">'typescript'</span></span>
+<span class="code-line">  <span class="code-keyword">readonly</span> <span class="code-property">isolation</span> = <span class="code-string">'process'</span></span>
+<span class="code-line">  <span class="code-keyword">private readonly</span> <span class="code-property">execution</span>: ReturnType&lt;<span class="code-keyword">typeof</span> createExecution&gt;</span>
+<span class="code-line">  <span class="code-keyword">private readonly</span> <span class="code-property">processes</span>: PolicyProcesses</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">override get</span> <span class="code-function">programFormat</span>(): PtcProgramFormat { <span class="code-keyword">return this</span>.execution.mode.format }</span>
+<span class="code-line">  <span class="code-keyword">override get</span> <span class="code-function">retainsState</span>(): <span class="code-keyword">boolean</span> { <span class="code-keyword">return this</span>.execution.mode.retainsState }</span>
+<span class="code-line">  <span class="code-keyword">override get</span> <span class="code-function">executionInstructions</span>(): <span class="code-keyword">string</span> { <span class="code-keyword">return this</span>.execution.mode.executionInstructions }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>NodePtcRuntime</code> 实现抽象服务 <code>PtcRuntime</code>，注册到 <code>ctx.ptcRuntime</code>。</p>
+              <p class="tl">全章最妙的一行：它注入抽象的 <code>fs</code>、<code>subprocess</code> 与 <code>sandbox</code>！因此当第 043 讲换成 SSH 三剑客时，PTC 脚本子进程也自动在远程 Linux 服务器的沙盒里启动！</p>
+              <p class="tl">挂载配置校验器（管理超时预算、最大帧字节数、函数体或持久 REPL 执行模式等）。</p>
+              <p class="tl">声明源码语言为 <code>'typescript'</code>，消费层据此确认可以向模型输出 TS 类型声明。</p>
+              <p class="tl">声明隔离基底为独立子进程（<code>'process'</code>），死循环时可硬杀回收，绝不卡死主进程事件循环。</p>
+              <p class="tl">持有底层执行策略实例（按配置装配单次进程或持久化 REPL 进程池）。</p>
+              <p class="tl"><code>PolicyProcesses</code> 盯紧沙盒策略：一旦用户在会话中途切换沙盒权限档位，立即中止并清理旧权限下启动的进程！</p>
+              <p class="tl">空行分隔内部字段与公开只读访问器。</p>
+              <p class="tl">向上层暴露当前求值形态（如支持顶层 <code>return</code> 的 <code>'function-body'</code> 或保留变量的 <code>'repl'</code>）。</p>
+              <p class="tl">告知调用方当前模式是否跨轮次保留内存变量。</p>
+              <p class="tl">提供与当前求值形态配套的编写说明，供提示词层拼装给大模型。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看消费层 <code>PtcToolRegistry.mountRoot()</code> 如何接管整个作用域的工具树，并动态向系统提示词注入唯一入口铁律与实时 TypeScript SDK：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tool-registry-ptc/src/index.ts · L174–L186</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">      <span class="code-keyword">yield</span> ctx.tools.<span class="code-function">setRoot</span>(registry)</span>
+<span class="code-line">      <span class="code-keyword">yield</span> ctx.systemPrompt.<span class="code-function">section</span>({</span>
+<span class="code-line">        <span class="code-property">name</span>: <span class="code-string">'tools:ptc-only'</span>,</span>
+<span class="code-line">        <span class="code-property">order</span>: ctx.systemPrompt.<span class="code-function">getSectionOrder</span>(<span class="code-string">'PTC_ONLY'</span>),</span>
+<span class="code-line">        <span class="code-property">interpolate</span>: <span class="code-keyword">false</span>,</span>
+<span class="code-line">        <span class="code-property">text</span>: ({ toolStep }) =&gt; registry.<span class="code-function">declaredBy</span>(toolStep) ? PTC_ONLY_INSTRUCTION : <span class="code-string">''</span>,</span>
+<span class="code-line">      })</span>
+<span class="code-line">      <span class="code-keyword">yield</span> ctx.systemPrompt.<span class="code-function">section</span>({</span>
+<span class="code-line">        <span class="code-property">name</span>: <span class="code-string">'tools:sdk'</span>,</span>
+<span class="code-line">        <span class="code-property">order</span>: ctx.systemPrompt.<span class="code-function">getSectionOrder</span>(<span class="code-string">'TOOLS_SDK'</span>),</span>
+<span class="code-line">        <span class="code-property">interpolate</span>: <span class="code-keyword">false</span>,</span>
+<span class="code-line">        <span class="code-property">text</span>: ({ toolStep }) =&gt; toolStep !== <span class="code-keyword">undefined</span> &amp;&amp; registry.<span class="code-function">declaredBy</span>(toolStep) ? registry.<span class="code-function">renderSdk</span>(toolStep) : <span class="code-string">''</span>,</span>
+<span class="code-line">      })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">在 Cordis 生成器副作用中将自身设为根工具表：对外 <code>getAll()</code> 只返回 <code>[run_code]</code>，其他注册进来的工具全部转为内部绑定！</p>
+              <p class="tl">注册第一段系统提示词章节，插件卸载时由 <code>yield</code> 自动回收清理。</p>
+              <p class="tl">章节命名为 <code>'tools:ptc-only'</code>。</p>
+              <p class="tl">按全局统一顺序槽位 <code>PTC_ONLY</code> 排列，保证提示词结构稳定可缓存。</p>
+              <p class="tl">关闭模板变量插值，防止工具描述里的花括号被误解析。</p>
+              <p class="tl">当本轮步骤声明了 <code>run_code</code> 时，注入明确规则：只能直接调用 <code>run_code</code>，其余工具一律在脚本内调用。</p>
+              <p class="tl">闭合第一段提示词注册。</p>
+              <p class="tl">注册第二段系统提示词章节：动态生成的 TypeScript 工具开发包说明书。</p>
+              <p class="tl">章节命名为 <code>'tools:sdk'</code>。</p>
+              <p class="tl">挂载到紧随其后的 <code>TOOLS_SDK</code> 顺序槽位。</p>
+              <p class="tl">同样关闭模板插值，原样输出生成的 TypeScript 代码签名。</p>
+              <p class="tl">调用 <code>renderSdk(toolStep)</code> 将每个绑定工具的输入与输出 JSON Schema 实时翻译成强类型 TS 函数声明，并锁定该步绑定快照！</p>
+              <p class="tl">闭合第二段提示词注册。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：代理体验（AX）与零信任隔离的双赢</h2>
+        <p>
+          为什么 PTC 选择让大模型写 TypeScript 调用 <code>tools.*</code>，同时还要大费周章地保留宿主侧的工具执行管线？这背后凝聚了<strong>代理体验（Agent Experience, AX）</strong>与<strong>纵深防御（Defense in Depth）</strong>的精妙平衡。
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">📘</div>
+            <div>
+              <strong>TypeScript 是大模型最熟悉的母语（AX 最优化）</strong>
+              <p>把几十份冗长的 JSON Schema 压缩成紧凑的 <code>declare namespace tools { ... }</code> TypeScript 签名，不仅提示词体积大幅缩小，还能直接激活大模型在海量代码语料中练就的类型推导、解构赋值与异步错误处理本领。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🧱</div>
+            <div>
+              <strong>脚本视作敌对节点，每次子调用照过安检（Hostile Peer Isolation）</strong>
+              <p>底座将运行脚本的 Node 子进程视作不可信对等方：脚本自身的文件读写受内核沙盒严密限制；而脚本通过 <code>tools.*</code> 发起的每一次嵌套工具调用，都必须跨进程回到宿主的 <code>ToolExecutionPipeline</code>，人类审批、路径校验与速率限制一道都不会少。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">第 7 章收官全景串联：四大基石如何严丝合缝咬合？</strong>
+            <p>回望本章：<code>subprocess</code> 管住进程树与控制通道，<code>sandbox</code> 给子进程戴上内核文件紧箍咒，<code>working-directory</code> 锁死会话活跃根与可写边界，<code>ssh</code> 让整套坐标跨网瞬移，而 <code>ptc-runtime</code> 直接建立在这四块基石之上——无论本地还是远程 SSH，模型都能在铁桶般安全的沙盒里用代码掀起百倍生产力风暴！</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p045">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="tool/ptc-dispatch-start 与 tool/ptc-dispatch 属于仅日志（Log-Only）事件：持久化账本完整记录了全部 60 次子调用供 Web 界面实时展示卡片和审计回放，而 deriveMessages() 在组装下一轮大模型消息时自动跳过它们，只保留父级 run_code 的精简返回结果。"
+               data-explanation-wrong="回想 PtcDispatchEventData 的设计精髓：持久化日志与模型上下文各司其职！子调用事件写入会话日志供界面渲染进度，但 deriveMessages() 会跳过这些内部子事件，只有父级 run_code 的最终输出会进入下一轮模型上下文。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 可观测性与上下文开销</span>
+              <p>你在 Web 界面开启了 PTC 模式，让智能体扫描全仓 60 个包依赖。执行期间，你在网页上亲眼看到 <code>run_code</code> 卡片下方实时弹出了 60 条子工具调用的进度与耗时，担心下一轮对话会把这 60 份原始结果全部重复发给大模型烧光 Token。</p>
+            </div>
+            <h3 class="quiz-question">真实源码中是如何同时兼顾「界面逐条可见」与「模型上下文精简」的？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>执行完后立刻从磁盘上把刚才那 60 条日志物理擦除，刷新网页后就再也看不到了</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>子调用写入仅日志事件 tool/ptc-dispatch 供界面与 SDK 完整渲染；消息派生函数 deriveMessages() 自动忽略子事件，只将父级 run_code 的最终汇总输出送入模型上下文</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>确实会把 60 次完整原文全部拼进下一轮用户消息，只能靠频繁触发会话压缩来挽救</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="NodePtcRuntime 内部的 PolicyProcesses 会将每个活跃运行及持久化进程与当时的 sandboxPolicy 绑定。一旦会话切换沙盒模式（如收紧为只读），系统立即触发取消信号中止在途运行并销毁按旧策略启动的持久进程，绝不允许高权限旧进程继续留存。"
+               data-explanation-wrong="查看 NodePtcRuntime.run() 与 PolicyProcesses 源码：当会话沙盒模式发生改变时，之前在宽权限下启动的子进程如果继续存活就会形成越权后门，因此系统会立即以 sandbox mode changed 中止在途运行并清理旧进程。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 持久进程与权限降级安全</span>
+              <p>在开启了跨轮次保留内存变量的持久化 PTC 模式下，智能体刚在「允许工作区写入（workspace-write）」模式下跑完一段初始化脚本。紧接着，你在界面上将该会话的沙盒档位切换为「严格只读（read-only）」。</p>
+            </div>
+            <h3 class="quiz-question"><code>NodePtcRuntime</code> 面对已按旧可写权限启动的 Node 子进程会如何处置？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>PolicyProcesses 监听到沙盒模式变更后，立即中止在途执行并销毁旧权限下保留的子进程，确保后续代码只能在新建的只读沙盒进程中运行</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为了保住内存里的变量，继续复用原来那个拥有磁盘写入权限的旧 Node 子进程</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>忽略界面上的只读设置，等到整个应用重启时再生效</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p045')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p045')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

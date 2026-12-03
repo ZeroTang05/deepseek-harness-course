@@ -1,0 +1,325 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：海关双通道查验岗与封闭作业区</h2>
+        <p>
+          上一讲模型吐完回答定格落盘后，主循环立刻扫描里面的内容块。一旦发现模型夹带了 <code>type: 'tool-call'</code> 的申请单（比如「我想在终端运行 <code>npm test</code>」），真正的操作系统交互大戏才刚刚拉开帷幕。
+        </p>
+        <p>
+          大模型来自不可全信的概率推理世界，绝对不能拿到申请单就直接往本机 Shell 里塞。DeepSeek Harness 在 <code>ctx.tools.execute()</code> 中修筑了一整条像<strong>国际机场海关</strong>一样严密的<span class="term" data-definition="工具执行管线（Tool Execution Pipeline）是由 dsh-tools 统一托管的调用通道，负责 JSON 参数校验、并发调度、前置审批、沙盒执行、后置审查以及 tool/call 与 tool/result 账本记录。">工具执行管线（Tool Execution Pipeline）</span>。
+        </p>
+
+        <div class="step-cards animate-in">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>入口挂号留底（tool/call 落盘）</strong>
+              <p>刚拿到调用请求、连一行外部代码都还没跑之前，先在会话账本写下 <code>tool/call</code> 事件，前端据此立即渲染出「正在运行中」的终端卡片。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>前置安检与人工问询（tools/pre-execute &amp; Monotonic Guards）</strong>
+              <p>依次穿过可扩展的<span class="term" data-definition="tools/pre-execute 是工具真正运行前的瀑布流拦截点，安全策略插件可在此返回 allow（放行）、deny（直接拒绝）、ask（挂起等待人类点击批准）或 cancel（取消）。">前置拦截瀑布流（tools/pre-execute）</span>、一次性<span class="term" data-definition="人工审批服务（ctx.approval）在前置策略返回 ask 时向用户界面弹出授权确认框；只有用户明确点击单次允许（allowed-once）才继续往下走，无响应或缺失服务一律按拒绝处理。">人工审批（Approval）</span>，以及拥有一票否决权的<span class="term" data-definition="单调守卫（Monotonic ToolGuard）是在前置瀑布流之后执行的硬性安全检查函数：它只能返回拒绝理由或弃权，不存在放行返回值，保证任何插件顺序都无法把已被否决的高危调用重新洗白。">单调守卫（Monotonic Guard）</span>。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>封闭作业区运行（tools/execute &amp; Tool Body）</strong>
+              <p>外层包裹超时计时与遥测统计，内层真正调用像 <code>tool-bash</code> 这样的工具主体，在受控沙盒中拉起子进程并实时监听取消信号。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <strong>出口复核与结果归档（tools/post-execute &amp; tool/result）</strong>
+              <p>校验返回值符合<span class="term" data-definition="输出契约（ToolOutputDefinition）要求每个工具声明返回值的 JSON Schema 及纯函数渲染器 render()，将内部结构化结果转换为模型可读的文本或图片块。">输出契约（Output Schema）</span>，经过后置策略复核后，最终写入单笔 <code>tool/result</code> 事件喂回下一步推理。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🛃</div>
+          <div class="callout-content">
+            <strong class="callout-title">安检门铁律：已登记的申请单绝不允许暗箱篡改参数</strong>
+            <p>因为 <code>tool/call</code> 事件在进安检门前就已经落盘并展示在用户屏幕上了，前置策略只准裁决「放行、拒绝、询问或取消」，严禁偷偷改写参数导致「账本显示跑 A 命令、实际暗地里跑了 B 命令」。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：拆解海关查验全景图与越权审批现场</h2>
+        <p>
+          当大模型一口气开出多张工具调用单时，管线还会根据工具声明的<span class="term" data-definition="并发安全性（isConcurrencySafe）是工具定义上的纯同步分类函数：只读类工具（如读文件、搜索）返回 true 可并排并发加速；有副作用的工具（如写文件、跑命令）默认返回 false 独占串行执行。">并发安全性（isConcurrencySafe）</span>智能编排：安全的只读查询并排快跑，带修改副作用的操作严格独占运行，且最终写回账本的顺序依然严格对齐模型请求顺序。
+        </p>
+        <p>
+          点击下方海关架构图中的各个岗亭，查看一张工具申请单通关时的精确职责分工：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">第一关 · 入口登记与双层安检岗</div>
+            <div class="arch-component" data-desc="Session event tool/call：在执行任何动作前先落盘挂号，同时触发 presentCall(args) 让前端立刻画出执行中的终端卡片。">
+              <span class="arch-icon">📝</span>
+              <strong>tool/call 挂号</strong>
+            </div>
+            <div class="arch-component" data-desc="tools/pre-execute 瀑布流：挂载权限规则与前置 Hook。若返回 ask，立即移交 ctx.approval 弹窗请用户拍板；若缺少审批服务则遵循安全闭合原则直接拒绝。">
+              <span class="arch-icon">🚦</span>
+              <strong>pre-execute 瀑布流</strong>
+            </div>
+            <div class="arch-component" data-desc="Monotonic Guards（单调守卫）：在前置瀑布流和审批通过后运行的硬性防线，只能投反对票或弃权票，杜绝任何监听器顺序漏洞。">
+              <span class="arch-icon">🛡️</span>
+              <strong>单调硬性守卫</strong>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">第二关 · 封闭作业区（以 tool-bash 为例）</div>
+            <div class="arch-component" data-desc="tools/execute 环绕瀑布流：像洋葱皮一样包裹真实调用，注入超时截止器（timeout-policy）与耗时指标采集，同时将新信号与调用方原始取消信号强制融合。">
+              <span class="arch-icon">⏱️</span>
+              <strong>tools/execute 环绕层</strong>
+            </div>
+            <div class="arch-component" data-desc="tool-bash -> ctx.shell：校验参数、申请工作目录与环境变量，调用 ctx.shell.resolve 生成明确规格，再在沙盒限制下拉起真实 bash 子进程。">
+              <span class="arch-icon">💻</span>
+              <strong>tool-bash 作业体</strong>
+            </div>
+          </div>
+
+          <div class="arch-zone">
+            <div class="arch-zone-label">第三关 · 出口复核与结果结算岗</div>
+            <div class="arch-component" data-desc="tools/post-execute 瀑布流：检查工具产出的内容，支持原样放行（accept）、拦截替换为纠错反馈（block），或顺带挂载需要注入下一步的补充上下文（additionalContexts）。">
+              <span class="arch-icon">🔍</span>
+              <strong>post-execute 复核</strong>
+            </div>
+            <div class="arch-component" data-desc="Session event tool/result：无论成功还是被拒报错，最终都收敛为一条冻结的 tool/result 事件写入账本，并触发 presentResult 更新界面卡片。">
+              <span class="arch-icon">📦</span>
+              <strong>tool/result 结算</strong>
+            </div>
+          </div>
+          <div class="arch-description">👆 点击上方任意海关岗亭，查看它如何守护本地机器安全</div>
+        </div>
+
+        <div class="chat-window animate-in" id="chat-p010">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="llm" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">脑</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">LLM（大语言模型）</span>
+                <p>测试需要联网拉取依赖，我开一张 <code>bash</code> 调用单：执行 <code>pnpm test</code>，并附上沙盒提权理由 <code>justification</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="pre" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">检</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">tools/pre-execute &amp; Approval（安检审批）</span>
+                <p>检测到外部命令与提权诉求！先挂起执行弹出审批框……收到用户点击「本次允许（<code>allowed-once</code>）」，单调守卫无异议，准予通行！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="bash" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">壳</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">tool-bash &amp; ctx.shell（终端工具）</span>
+                <p>已在会话工作目录下执行完毕！退出码 <code>0</code>，标准输出共 18 行绿灯通过，超长部分自动旁路落盘防刷屏。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="pipe" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">管</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">ctx.tools.execute（工具管线）</span>
+                <p>输出结构校验通过！已将结果冻结写入 <code>tool/result</code> 事件，界面终端卡片同步亮起绿色成功徽章。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p010-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：前置安检四裁决与显式规格执行</h2>
+        <p>
+          先看 <code>packages/core/tools/src/contracts.ts</code> 中的 <code>PreToolDecision</code> 类型定义——所有前置安检插件能够做出的全部裁决只有这清清楚楚的四种：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/tools/src/contracts.ts · L390–L394</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">PreToolDecision</span> =</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'allow'</span> }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'deny'</span>; <span class="code-property">reason</span>: <span class="code-keyword">string</span>; <span class="code-property">info</span>?: ToolErrorInfo }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'cancel'</span> }</span>
+<span class="code-line">  | { <span class="code-property">kind</span>: <span class="code-string">'ask'</span>; <span class="code-property">reason</span>?: <span class="code-keyword">string</span>; <span class="code-property">displayReason</span>?: { <span class="code-keyword">readonly</span> <span class="code-property">en</span>: <span class="code-keyword">string</span>; <span class="code-keyword">readonly</span> [locale: <span class="code-keyword">string</span>]: <span class="code-keyword">string</span> } }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明工具派发前的准入裁决联合类型 <code>PreToolDecision</code>（注意完全没有修改参数的字段）。</p>
+              <p class="tl"><code>'allow'</code>：绿灯放行，继续进入后续单调守卫与工具主体。</p>
+              <p class="tl"><code>'deny'</code>：红灯拦截！跳过工具主体，直接把 <code>reason</code> 包装成错误结果告诉大模型为什么不让跑。</p>
+              <p class="tl"><code>'cancel'</code>：标记为派发前取消（生成标准取消码，免得模型误以为遇到了权限封禁而反复换花样尝试）。</p>
+              <p class="tl"><code>'ask'</code>：黄灯人工问询！附带审计原因与多语言弹窗文案 <code>displayReason</code>，交由审批服务请人类定夺。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          穿过安检门进入 <code>packages/shell/tool-bash/src/index.ts</code> 后，看 <code>bash</code> 工具如何调用底层 <code>ctx.shell</code> 服务完成前台命令执行：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/shell/tool-bash/src/index.ts · L568–L576</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">const</span> spec = ctx.<span class="code-property">shell</span>.<span class="code-function">resolve</span>({ ...request, <span class="code-property">signal</span>: exec.<span class="code-property">signal</span> })</span>
+<span class="code-line">        <span class="code-keyword">let</span> result: ShellRunResult</span>
+<span class="code-line">        <span class="code-keyword">try</span> {</span>
+<span class="code-line">          result = <span class="code-keyword">await</span> (<span class="code-keyword">await</span> ctx.<span class="code-property">shell</span>.<span class="code-function">execute</span>(spec)).<span class="code-function">result</span>()</span>
+<span class="code-line">        } <span class="code-keyword">catch</span> (error) {</span>
+<span class="code-line">          <span class="code-keyword">throw</span> <span class="code-function">launchFailure</span>(error, exec.<span class="code-property">signal</span>)</span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-keyword">if</span> (result.<span class="code-property">aborted</span>) <span class="code-keyword">throw</span> <span class="code-function">toolAborted</span>()</span>
+<span class="code-line">        <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'foreground'</span> <span class="code-keyword">as const</span>, ...<span class="code-function">canonicalBashResult</span>(result, spec.<span class="code-property">workdir</span>) }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">先调 <code>ctx.shell.resolve</code> 把请求显式解析为确定性的执行规格 <code>spec</code>（补齐默认超时与目录，并绑紧取消信号 <code>exec.signal</code>）。</p>
+              <p class="tl">声明用于接收终端运行结果的局部变量 <code>result</code>。</p>
+              <p class="tl">启动子进程并异步等待其运行结束拿到输出（注意 <code>tool-bash</code> 本身不调 Node 的 <code>child_process</code>，只调抽象的 <code>ctx.shell</code> 能力接缝，本地和远程 SSH 都能无缝切换！）。</p>
+              <p class="tl">若子进程拉起阶段就报错，交给 <code>launchFailure</code> 区分是用户取消还是启动故障并向上抛出。</p>
+              <p class="tl">若运行中途因取消信号终止（<code>result.aborted</code>），抛出标准工具取消错误交由管线统一收口。</p>
+              <p class="tl">正常跑完则返回带 <code>kind: 'foreground'</code> 标签的规范 JSON 对象，交由管线校验 Schema 并渲染成文本返回模型。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战演练：一票否决防线与错误自愈闭环</h2>
+        <p>
+          思考两个极易在大型插件系统里踩坑的工程问题：第一，如果插件 A 在前置检查里拒绝了危险命令，结果排在后面的插件 B 粗心直接返回了 <code>{ kind: 'allow' }</code>，安全防线岂不是被绕过了？第二，如果大模型传错了文件名导致读文件报错，难道要让整个智能体直接崩溃退出吗？
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔒</div>
+            <div>
+              <strong>单调守卫一票否决（Monotonic Denial）</strong>
+              <p>核心底线策略注册为 <code>ToolGuard</code>：它的返回类型里压根没有 <code>allow</code> 选项，只能返回拒绝原因或 <code>undefined</code>（无异议）。只要任意一个守卫开口拒绝，结果立刻锁死，任何插件加载顺序都无法推翻！</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">🩹</div>
+            <div>
+              <strong>预期错误转对话反馈（Errors as Model Feedback）</strong>
+              <p>参数格式不对、文件不存在或沙盒拦截，管线都会将其平稳转化为 <code>isError: true</code> 的 <code>tool/result</code> 事件写回对话。大模型下一步读到报错文本，马上就能自己改对路径重试！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">安全闭合默认原则（Fail-Closed Approval）</strong>
+            <p>如果策略对某次高危调用返回了 <code>{ kind: 'ask' }</code> 请求人工审批，但当前运行在无人值守的无头（Headless）自动化环境里没有挂载审批界面，管线会自动将其判为拒绝（<code>deny</code>），绝不默认静默放行。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p010">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="单调守卫（ToolGuard）运行在所有 tools/pre-execute 瀑布流与审批之后，且函数签名只允许返回拒绝原因或 undefined，从类型与机制上彻底杜绝了下游插件误覆盖放行的隐患。"
+               data-explanation-wrong="回顾海关安检岗的双层设计：普通瀑布流监听器如果不慎漏调或覆盖返回值容易受加载顺序影响；不可妥协的红线规则应注册为单调守卫（Monotonic ToolGuard），它只拥有否决权而无放行覆盖权。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 不可绕过的红线策略设计</span>
+              <p>公司安全团队要求开发一条铁律：「任何工具在任何情况下都绝对不准访问工作区以外的 <code>~/.ssh</code> 私钥目录」，并且要求哪怕未来其他业务团队安装了第三方前置 Hook 插件，也绝对不能因为插件顺序问题把这条禁令覆盖掉。</p>
+            </div>
+            <h3 class="quiz-question">在 DeepSeek Harness 工具体系中，哪种机制专门为此类不可逆转的否决规则而生？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只在工具的英文 <code>description</code> 字符串末尾写一句「请自觉不要读取 ssh 目录」</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>注册单调守卫（Monotonic <code>ToolGuard</code>）及底层文件系统门禁：它只能返回拒绝理由或弃权，没有任何插件能将其重置为允许</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>等命令把私钥打印出来发给云端大模型之后，在网页界面用星号打码隐藏</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="工具调用的参数错误、权限拒绝或命令非零退出，都会由工具执行管线归一化封装成带清晰说明的 tool/result 事件（标记 isError: true）记入会话账本，让大模型在紧接着的下一步里看见失败原因并自主修正。"
+               data-explanation-wrong="回想一下为什么 AI 能够连续自动修 Bug：当工具传参不合法或执行受阻时，管线将其封装成结构化的错误型 tool/result 回传给大模型，模型读懂错误原因后就能在下一步换用正确的参数自愈。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 工具传参失误的数据流向</span>
+              <p>大模型第一次调用 <code>bash</code> 工具时粗心漏传了必填的 <code>description</code> 字段（或者传了一个空字符串 <code>""</code>），触发了 <code>ToolArgsError</code>。</p>
+            </div>
+            <h3 class="quiz-question">此时运行底座的主循环会发生什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>管线捕获该错误并生成一条 <code>isError: true</code> 的 <code>tool/result</code> 写入账本，紧接着进入下一步让大模型看到具体的参数校验提示并自动补全重调</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>整个 Node.js 宿主进程当场崩溃退出，丢失整个会话</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>管线随便编造一段英文描述替模型填上去并静默修改账本里的历史记录</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p010')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p010')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

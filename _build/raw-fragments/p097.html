@@ -1,0 +1,284 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：国际机场外围严密的边防海关与候机隔离区内免检自由通行的走廊</h2>
+        <p>
+          翻开许多大型项目的源码，常会看到一种荒诞的错位：在接收外部网络请求或大模型 JSON 的大门口随便写个 <code>as UserData</code> 蒙混过关；等进了内部业务函数，却每隔三行就写一堆 <code>if (typeof id === 'string')</code> 和 <code>a?.b?.c?.d ?? ''</code>，连自己人传过来的参数都防贼一样反复盘查。
+        </p>
+        <p>
+          DeepSeek Harness 把整套进程空间规划成一座<strong>现代化国际机场</strong>：凡是来自外部世界的入口都是<span class="term" data-definition="物理边界（Physical Boundary）指数据跨越进程外部进入当前内存空间的真实交界处，包括配置文件解析、异步队列、大模型/工具 JSON、磁盘持久化文件、Worker 线程、子进程管道与网络通信（Wire）。">物理边界（Physical Boundary）</span>，必须设立荷枪实弹的边防海关逐字段安检；一旦通关盖章进入同进程的<span class="term" data-definition="静态类型信任区（Static Type Trust Zone）指已完成外部边界校验、受 TypeScript strict: true 编译器严格保护的同进程内存调用链；在此区域内完全信任类型签名，不再编写冗余的运行时类型判断。">静态类型信任区</span>，所有旅客免检自由通行，走廊清爽得不留一行废话。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🛂</div>
+            <h4 class="pattern-title">外围海关：七大边界铜墙铁壁</h4>
+            <p class="pattern-desc">在配置解析、队列、模型工具 JSON、磁盘文件、Worker、子进程与网络 RPC 七大关口，强制用 <span class="term" data-definition="运行时模式校验（Runtime Schema Validation，如 Schemastery 或 Zod）指在程序实际运行期间，对未知的 unknown 原始数据逐字段核查类型、范围与必填项，拦截非法输入并构造出类型安全的对象。">Schema 校验器</span>核验每一个字节。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🔖</div>
+            <h4 class="pattern-title">防伪通关章：品牌化 ID（Branded）</h4>
+            <p class="pattern-desc">跨边界的不透明标识符（如 <code>SessionId</code>、<code>ToolCallId</code>）一律贴上<span class="term" data-definition="品牌化类型（Branded Type，来自 dsh-brand 的 Branded<B>）指在编译期给普通 string 贴上不可伪造的专属标签，防止不小心把 WorkspaceId 误传给需要 SessionId 的函数参数。">品牌化类型（Branded&lt;B&gt;）</span>标签，杜绝裸字符串张冠李戴。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">🛤️</div>
+            <h4 class="pattern-title">内部走廊：零冗余防御与零强转</h4>
+            <p class="pattern-desc">同进程内部函数完全信任 TypeScript 静态契约，同时启用<span class="term" data-definition="零 unknown 强转基线（No-Unknown-Casts Baseline）指仓库通过 verify-no-unknown-casts 门禁禁止新代码编写 as unknown 双重类型强转绕过编译器，强制用真实类型收窄或边界校验解决问题。">零 unknown 强转基线</span>门禁与编译期<span class="term" data-definition="穷尽性检查（Exhaustiveness Check，通过 assertNever 实现）指在 switch 末尾断言不可能到达的分支；一旦联合类型新增成员而漏写处理逻辑，TypeScript 编译阶段会直接报错拦截。">穷尽性检查（assertNever）</span>。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🎯</div>
+          <div class="callout-content">
+            <strong class="callout-title">一值一事原则（One Value States One Fact）</strong>
+            <p>海关放行的数据结构绝不用一个含糊的 <code>null</code> 同时代表「还没查」「查过了是空的」和「查询出错」三种不同事实；内部统一使用带 <code>kind</code> 标签的<span class="term" data-definition="可辨识联合类型（Discriminated Union）指每个分支都带有唯一字面量标签字段（如 kind: 'empty' | 'value'）的联合类型，配合 switch 与 assertNever 可在编译期保证不漏掉任何一种业务情况。">可辨识联合类型</span>精准分流。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、架构防线漫游：分清哪里该设卡安检，哪里该大胆放行</h2>
+        <p>
+          点击下方机场平面图中的外围海关关口与内部候机走廊模块，查看 DSH 在每一处采取的具体策略：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">🌍 外围物理边界（Untrusted unknown Inputs · 必须执行运行时 Schema 校验）</div>
+            <div class="arch-component active" data-desc="配置文件海关（Schemastery）：加载 cordis.yml 与用户补丁时，Static Config Schema 自动校验字段类型、数值步长与最小边界，非法配置当场拦截报错。">
+              <span class="arch-icon">📄</span>
+              <strong>Config 解析口</strong>
+              <small>Schemastery 海关</small>
+            </div>
+            <div class="arch-component" data-desc="模型输出海关（Tool Pipeline）：大模型生成的 ToolCallBlock.arguments 是不可信的原始字符串，进入工具管线时先做 JSON.parse 与参数 Schema 校验，报错自动转成模型可读的自愈提示。">
+              <span class="arch-icon">🤖</span>
+              <strong>模型 JSON 口</strong>
+              <small>工具入参海关</small>
+            </div>
+            <div class="arch-component" data-desc="网络与跨进程海关（Typert / Zod）：浏览器发往 Host 的 @Remote 调用与 JSON-RPC 消息全部经由生成的运行时类型图（Typert）做双向封包核验。">
+              <span class="arch-icon">🌐</span>
+              <strong>@Remote 网络口</strong>
+              <small>Typert 网关海关</small>
+            </div>
+            <div class="arch-component" data-desc="磁盘持久化海关（Session Codec）：读取历史 session.vN.jsonl 或投影缓存时，先跑版本解码器与 validateSessionLog / stateSchema，防止损坏文件污染内存。">
+              <span class="arch-icon">💾</span>
+              <strong>磁盘存档口</strong>
+              <small>Codec 校验海关</small>
+            </div>
+          </div>
+
+          <div class="arch-zone" style="border-color: var(--color-accent-muted); background: var(--color-surface-warm)">
+            <div class="arch-zone-label">🏛️ 同进程静态类型信任区（Trusted TypeScript Zone · 零 typeof 盘查、零 ?. 逃避）</div>
+            <div class="arch-component" data-desc="品牌通行证（Branded<SessionId>）：边界校验通过后调用 brandString 打上专属品牌戳，内部几十个服务传递时编译器自动防呆，绝不会把文件路径错传成会话 ID。">
+              <span class="arch-icon">🪪</span>
+              <strong>Branded ID</strong>
+              <small>防伪品牌印章</small>
+            </div>
+            <div class="arch-component" data-desc="纯净业务服务（Service Methods）：参数写明 SessionHeader 就 100% 是合法对象，不写冗长的 if (!header || typeof header.id !== 'string')，更不为伪造的恶意内存对象写无意义的单元测试！">
+              <span class="arch-icon">⚡</span>
+              <strong>内部 Service 走廊</strong>
+              <small>零防御冗余代码</small>
+            </div>
+            <div class="arch-component" data-desc="穷尽分支路由（switch + assertNever）：对封闭联合类型的 kind 标签做 switch 分发，末尾放一行 assertNever(x)；日后新增分支忘写处理逻辑时，编译直接红牌拦停。">
+              <span class="arch-icon">🔀</span>
+              <strong>assertNever 终检</strong>
+              <small>编译期穷尽保障</small>
+            </div>
+          </div>
+          <div class="arch-description">配置文件海关（Schemastery）：加载 cordis.yml 与用户补丁时，Static Config Schema 自动校验字段类型、数值步长与最小边界，非法配置当场拦截报错。</div>
+        </div>
+
+        <p>
+          切换下方两个代码图层，直观感受「堆砌防御性问号链」与「边界清晰的可辨识契约」在可读性上的云泥之别：
+        </p>
+
+        <div class="layer-demo animate-in">
+          <div class="layer-tabs">
+            <button type="button" class="layer-tab active" onclick="showLayer('layer-p097-bad', this)">❌ 糊涂防御风（层层 ?. 掩盖问题）</button>
+            <button type="button" class="layer-tab" onclick="showLayer('layer-p097-good', this)">✅ DSH 纯净契约风（一值一事）</button>
+          </div>
+          <div class="layer-viewport" style="background: var(--color-bg-code); color: #CDD6F4; padding: var(--space-5); font-family: var(--font-mono); font-size: var(--text-sm)">
+            <div class="layer" id="layer-p097-bad" style="display: block">
+              <div>// 糟糕示范：连写四个可选链 + 空字符串兜底，没人知道 c 或 d 缺失到底是合法业务还是严重 Bug</div>
+              <div style="color:#F38BA8;margin-top:8px">const targetDir = session?.meta?.workspace?.cwd ?? ''</div>
+              <div style="color:#F38BA8">if (!targetDir) return null // null 同时代表「没配目录」「会话不存在」「读取失败」三种含义！</div>
+            </div>
+            <div class="layer" id="layer-p097-good" style="display: none">
+              <div>// DSH 标准示范：内部对象结构由边界保证完整，可选含义用显式联合类型表达得清清楚楚</div>
+              <div style="color:#A6E3A1;margin-top:8px">type CwdLookup = { kind: 'unset' } | { kind: 'configured'; cwd: AbsolutePath }</div>
+              <div style="color:#89B4FA">function readCwd(header: SessionHeader): CwdLookup {</div>
+              <div style="color:#CDD6F4">  return header.cwd === undefined ? { kind: 'unset' } : { kind: 'configured', cwd: header.cwd }</div>
+              <div style="color:#89B4FA">}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：研读 Schemastery 海关内核与双分支显式契约</h2>
+        <p>
+          先看 <code>vendor/schemastery/src/index.ts</code> 中实现 Standard Schema V1 标准的校验入口——它完美诠释了边防海关如何把类型未知的 <code>unknown</code> 原始数据转化为可信内部值：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 vendor/schemastery/src/index.ts · L292–L305</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">return</span> {</span>
+<span class="code-line">      <span class="code-property">version</span>: <span class="code-number">1</span>,</span>
+<span class="code-line">      <span class="code-property">vendor</span>: <span class="code-string">'schemastery'</span>,</span>
+<span class="code-line">      <span class="code-property">validate</span>: (value: <span class="code-keyword">unknown</span>) =&gt; {</span>
+<span class="code-line">        <span class="code-keyword">try</span> {</span>
+<span class="code-line">          <span class="code-keyword">return</span> { <span class="code-property">value</span>: Schema.<span class="code-function">resolve</span>(value, <span class="code-keyword">this</span>, {})[<span class="code-number">0</span>] }</span>
+<span class="code-line">        } <span class="code-keyword">catch</span> (error) {</span>
+<span class="code-line">          <span class="code-keyword">if</span> (ValidationError.<span class="code-function">is</span>(error)) {</span>
+<span class="code-line">            <span class="code-keyword">return</span> { <span class="code-property">issues</span>: [{ <span class="code-property">message</span>: error.message, <span class="code-property">path</span>: error.options.path }] }</span>
+<span class="code-line">          }</span>
+<span class="code-line">          <span class="code-keyword">throw</span> error</span>
+<span class="code-line">        }</span>
+<span class="code-line">      },</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">暴露业界通用的 Standard Schema v1 验证协议对象，让配置加载器与表单工具无缝对接。</p>
+              <p class="tl">注意入参声明 <code>(value: unknown)</code>：在物理边界入口，我们对外部传进来的数据不做任何侥幸假设，一律视为完全未知的 <code>unknown</code>。</p>
+              <p class="tl">调用 <code>Schema.resolve</code> 递归执行类型核对、默认值填充与转换，通关成功后包进 <code>{ value }</code> 正式放行进入信任区。</p>
+              <p class="tl">一旦捕获到结构违例（<code>ValidationError.is(error)</code>），精确提取出错字段的嵌套路径 <code>path</code> 与原因返回结构化问题单。</p>
+              <p class="tl">若发生校验器以外的未知程序故障，果断向上 <code>throw error</code> 绝不误判为普通格式错误。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          进入信任区后，遇到确实可选的业务字段该怎么写？打开防御式规范 <code>docs/defensive-patterns/general.md</code>，看官方标准范本：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/defensive-patterns/general.md · L55–L62</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">// Both behaviors are in the contract: no options object means "unknown", not "skip".</span></span>
+<span class="code-line"><span class="code-keyword">interface</span> <span class="code-function">ResolveInput</span> { <span class="code-property">options</span>?: <span class="code-keyword">readonly</span> <span class="code-keyword">string</span>[] }</span>
+<span class="code-line"><span class="code-keyword">type</span> <span class="code-function">Resolution</span> = { <span class="code-property">kind</span>: <span class="code-string">'unknown'</span> } | { <span class="code-property">kind</span>: <span class="code-string">'value'</span>; <span class="code-property">value</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">resolve</span>(input: ResolveInput): Resolution {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (input.options === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'unknown'</span> }</span>
+<span class="code-line">  <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'value'</span>, <span class="code-property">value</span>: input.options.<span class="code-function">join</span>(<span class="code-string">','</span>) }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">可选输入必须把「传了怎样、没传又怎样」写进公开返回类型契约里。</p>
+              <p class="tl"><code>Resolution</code> 使用带 <code>kind</code> 标签的可辨识联合类型，清晰拆开 <code>'unknown'</code> 与 <code>'value'</code> 两种结果。</p>
+              <p class="tl">函数体内信任 <code>input</code> 一定是合法的 <code>ResolveInput</code> 对象，只对真正声明为可选的 <code>input.options === undefined</code> 做精准分流。</p>
+              <p class="tl">下游调用者拿到 <code>Resolution</code> 后必须显式面对 <code>'unknown'</code> 分支，彻底消灭把「未传参」误当成「空字符串 <code>''</code>」的隐蔽 Bug。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：指挥 AI 写代码时如何根治「过度防御症」？</h2>
+        <p>
+          今天的大语言模型在写代码时有一个典型通病：特别喜欢在内部私有辅助函数里写满 <code>if (!arr || !Array.isArray(arr)) return []</code>，同时遇到类型对不上的地方又随手写个 <code>as unknown as TargetType</code> 糊弄编译器。掌握本讲哲学后，你可以直接用两条硬指令把 AI 代码质量拉升一个台阶：
+        </p>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">给 AI 编程助手的两条黄金护栏指令</strong>
+            <p>1. <strong>守住边界入口</strong>：「所有读取 JSON、网络报文、磁盘文件与模型输出的地方，先写 Zod 或 Schemastery Schema 解析，禁止直接 <code>as</code> 断言。」<br>
+               2. <strong>净化内部逻辑</strong>：「同进程已标注类型的内部函数，100% 信任 TypeScript 签名，删掉所有防御性的 <code>typeof</code> 盘查与无意义的恶意错型入参测试，严禁使用 <code>as unknown</code>。」</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p097">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="大模型产出的 JSON 字符串属于典型的外部不可信物理边界，必须用 Schema 做运行时解析校验；而校验通过后传入同进程内部计算函数时已处于静态类型信任区，无需再重复写 typeof 防御代码。"
+               data-explanation-wrong="回想国际机场模型：外部运进来的包裹（大模型生成的原始 JSON 字符串）必须过海关 X 光机（Schema 运行时校验）；进了候机隔离区的内部函数之间传递已盖章对象，则直接信任静态类型。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 识别真实的物理校验边界</span>
+              <p>在一个工具插件里包含两步调用：第一步 <code>parseToolArgs(rawJson: string)</code> 接收大模型刚生成的参数字符串；第二步 <code>computeLineDiff(oldLines: readonly string[], newLines: readonly string[])</code> 是同模块内的纯算法辅助函数。</p>
+            </div>
+            <h3 class="quiz-question">按照 DSH 第五哲学，运行时数据格式校验应该放在哪里？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>第一步直接写 <code>JSON.parse(rawJson) as ToolArgs</code> 跳过校验，第二步开头写十行 <code>Array.isArray</code> 仔细检查</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在第一步 <code>parseToolArgs</code> 物理边界处用 Schema 严格校验并构造可信类型；第二步 <code>computeLineDiff</code> 完全信任 TypeScript 签名，专注纯粹算法逻辑</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两步都不做任何校验，全靠运气运行</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-c"
+               data-explanation-right="跨边界标识符一旦全部定义为裸 string，编译器无法阻止把 workspaceId 传给需要 sessionId 的接口；使用 dsh-brand 的 Branded<B> 品牌化类型能在零运行时内存开销的前提下，在编译期彻底封死 ID 混用漏洞。"
+               data-explanation-wrong="加前缀正则在每个内部函数里跑一遍属于冗余运行时防御，而改成数字也无法区分不同业务域的数字 ID；TypeScript 编译期的 Branded<B> 品牌化类型才是零成本根治之道。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 防止跨领域 ID 张冠李戴</span>
+              <p>代码审查中，你发现一次严重线上事故是因为同事调用 <code>deleteRecord(workspaceId, sessionId)</code> 时把两个字符串参数的顺序传反了，而由于两个参数类型都是普通的 <code>string</code>，TypeScript 编译顺利通过，半点警告都没报。</p>
+            </div>
+            <h3 class="quiz-question">DSH 采用什么标准武器在编译期彻底杜绝这类参数传反事故？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>要求所有程序员背熟每个函数的参数顺序</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在每个内部函数第一行都写一段正则表达式检查字符串前缀</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>为跨边界不透明 ID 定义独立的品牌化类型（如 <code>Branded&lt;'WorkspaceId'&gt;</code> 与 <code>Branded&lt;'SessionId'&gt;</code>），顺序一旦传反立即编译报错</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p097')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p097')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

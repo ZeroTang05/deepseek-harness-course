@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 100 讲：无回调公共接口（准则 G.2）与精确契约表达规范 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #1E6B7B;
+      --color-accent-hover: #16525F;
+      --color-accent-light: #E3F1F4;
+      --color-accent-muted: #5299A8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p100" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第六卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 100 讲 · 无回调公共接口（准则 G.2）与精确契约表达规范</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第六卷 · 第 17 章</span>
+          <span class="tb-pill tb-pill-muted">📂 docs/core-guidelines/general.md</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/defensive-patterns/general.md</span>
+        </div>
+        <span class="module-number">100</span>
+        <h1 class="module-title">无回调公共接口（准则 G.2）与精确契约表达规范</h1>
+        <p class="module-subtitle">剖析公共方法传入回调函数带来的重入、异常归属与退订泄漏灾难，掌握结构化返回值与事件替代方案</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>窗口取餐牌呼叫制度替代让顾客把私家车钥匙塞进后厨口袋</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：窗口取餐牌呼叫制度与精确契约表达</h2>
+        <p>
+          去餐厅点一份现烤披萨时，稳妥的流程是前台递给你一块电子取餐牌：每烤好一道工序亮一次灯，出炉时震动提醒，你不想等了随时把牌子退回前台取消订单。假如餐厅规定「请把你的私家车钥匙塞进后厨厨师口袋，烤好后厨师自己开你的车送货」，你一定会吓出一身冷汗：厨师什么时候开、开几次、半路剐蹭算谁的责任？
+        </p>
+        <p>
+          在公共函数参数里直接接收裸<span class="term" data-definition="回调函数（Callback）指调用方把一段可执行函数当作参数传给被调方，交由被调方在未来某个不确定的时机反向调用。">回调函数（Callback）</span>，就等于把私家车钥匙塞进别人的口袋。DeepSeek Harness 通用核心准则 <strong>G.2</strong> 明确规定：公共接口参数严禁传入裸回调函数，统一改用结构化返回值（如 <code>Promise</code>、<span class="term" data-definition="异步可迭代对象（AsyncIterable）是 JavaScript 标准的数据流接口，调用方可用 for await...of 按序拉取产出的事件，跳出循环即自动触发取消清理。"><code>AsyncIterable</code></span>）或类型化的 Cordis 事件。
+        </p>
+        <p>
+          与接口签名同样严苛的是 DSH 的<strong>精确契约表达规范</strong>：注释与文档拒绝堆砌含糊其辞的抽象套话，只写调用方与实现方真正依赖的<span class="term" data-definition="契约（Contract）指调用方、被调方、生产者或消费者彼此依赖的前置条件、后置结果、异常行为、时序保证与资源归属承诺。">契约（Contract）</span>，让每一句话都能直接对应到可验证的代码事实。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">🔍</div>
+            <h4 class="pattern-title">消除时序与异常黑盒</h4>
+            <p class="pattern-desc">函数类型签名 <code>onProgress?: () =&gt; void</code> 无法表达它会不会在主任务结束后迟到触发、会不会并发<span class="term" data-definition="重入（Reentrancy）指前一次函数调用尚未执行完毕时，同一逻辑又被再次触发进入，极易把共享状态改乱。">重入（Reentrancy）</span>，也说不清回调抛错时谁来兜底。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🌐</div>
+            <h4 class="pattern-title">天然跨越进程与网络</h4>
+            <p class="pattern-desc">JavaScript 函数无法被<span class="term" data-definition="序列化（Serialization）指将内存中的数据结构转换为纯文本 JSON 或字节流，以便跨进程、跨网络传输或写入磁盘保存。">序列化（Serialization）</span>成 JSON；一旦接口带了回调参数，它就永远无法直接暴露为远程网关 <code>@Remote</code> 方法或跨语言 SDK 接口。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📐</div>
+            <h4 class="pattern-title">正交事实独立汇报</h4>
+            <p class="pattern-desc">防御式准则要求把彼此独立的<span class="term" data-definition="正交结果（Orthogonal Outcomes）指两个可以同时独立成立的运行结果（例如子进程既超时被杀，又因捕获信号而返回退出码 0），必须分开字段独立汇报。">正交结果（Orthogonal Outcomes）</span>拆成平级字段，可选参数同时写明传值与缺省两种行为。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">准则 G.2 的两条合理豁免</strong>
+            <p>第一类是显式事件注册（如返回退订函数的 <code>ctx.on()</code> 或前端组件的 <code>onClick</code> 属性）；第二类是被调方在当前调用返回前就同步或受控跑完、绝不私自留存引用的纯工具函数（如数组排序比较器 <code>sort(compare)</code> 或互斥锁内执行的任务闭包）。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从「塞车钥匙回调」升级为「拉取式事件流」</h2>
+        <p>
+          假设我们要设计一个分块上传大文件的公共接口 <code>upload(data)</code>，调用方既想实时更新进度条，又希望用户点取消时立刻中断上传。点击下方群聊剧场，旁听调用方、上传服务与远程网关是如何敲定接口方案的：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p100">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="caller" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">调</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">Caller（上层业务调用方）</span>
+                <p>我打算这样调你：<code>upload(data, (p) =&gt; updateUI(p))</code>，把我的界面更新函数直接塞给你，省事吧？</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="gateway" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">网</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">Remote Gateway（跨进程网关）</span>
+                <p>立刻黄牌拦截！网页客户端跟宿主服务隔着 WebSocket 电线呢，你的 JavaScript 回调函数根本没法转成 JSON 发过来！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="service" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">服</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">UploadService（上传服务）</span>
+                <p>而且万一你的 <code>updateUI</code> 报错抛异常，我是该停掉网络上传还是吞掉错误？咱们按准则 G.2 改成返回 <code>AsyncIterable&lt;UploadEvent&gt;</code> 吧！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="caller" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">调</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">Caller（上层业务调用方）</span>
+                <p>秒懂！我用 <code>for await (const ev of upload(data))</code> 自己在循环里更新界面：异常留在我自己的作用域，想取消时直接 <code>break</code> 退出循环就行！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p100-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          动手练一练！将上方蓝色方案标签拖放到下方对应的业务场景槽位中，掌握准则 G.2 的四大标准无回调替代武器：
+        </p>
+
+        <div class="dnd-container animate-in" id="dnd-p100">
+          <div class="dnd-chips">
+            <div class="dnd-chip" draggable="true" data-answer="async-iter">返回 AsyncIterable 事件流</div>
+            <div class="dnd-chip" draggable="true" data-answer="cordis-event">广播 Cordis 类型化事件</div>
+            <div class="dnd-chip" draggable="true" data-answer="split-calls">拆分为调用方顺序编排的两个方法</div>
+            <div class="dnd-chip" draggable="true" data-answer="cordis-service">声明可替换的 Cordis Service</div>
+          </div>
+          <div class="dnd-zones">
+            <div class="dnd-zone" data-correct="async-iter">
+              <div class="dnd-zone-label">场景 1：单个调用方需要按顺序读取一串分块进度，并在跳出循环时自动取消任务</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="split-calls">
+              <div class="dnd-zone-label">场景 2：创建子任务后需要先拿到它的 ID 做登记，随后再决定何时正式启动它</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="cordis-event">
+              <div class="dnd-zone-label">场景 3：状态变化时需要同时通知任意多个互不相识的订阅插件（各自经 ctx.on 挂载）</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+            <div class="dnd-zone" data-correct="cordis-service">
+              <div class="dnd-zone-label">场景 4：原本想在参数里传一个自定义鉴权策略函数或工厂函数供运行时替换</div>
+              <div class="dnd-zone-target">将上方标签拖放到此处</div>
+            </div>
+          </div>
+          <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3)">
+            <button type="button" class="btn btn-primary" onclick="checkDnD('dnd-p100')">核对配对</button>
+            <button type="button" class="btn" onclick="resetDnD('dnd-p100')">重置</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：无回调流式契约与双向明确的可选参数</h2>
+        <p>
+          先看通用编码准则 <code>docs/core-guidelines/general.md</code> 中准则 G.2 的标准范本——注意它的类型定义与三行注释是如何把顺序、报错和取消规则交代得滴水不漏的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/core-guidelines/general.md · L85–L93</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">export type</span> <span class="code-function">UploadEvent</span> =</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">type</span>: <span class="code-string">'progress'</span>; <span class="code-keyword">readonly</span> <span class="code-property">loaded</span>: <span class="code-keyword">number</span>; <span class="code-keyword">readonly</span> <span class="code-property">total</span>?: <span class="code-keyword">number</span> }</span>
+<span class="code-line">  | { <span class="code-keyword">readonly</span> <span class="code-property">type</span>: <span class="code-string">'done'</span>; <span class="code-keyword">readonly</span> <span class="code-property">fileId</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment"> * Upload `data`. Yields one `progress` per chunk, then one `done`.</span></span>
+<span class="code-line"><span class="code-comment"> * A failure rejects the next read; leaving the loop cancels the upload.</span></span>
+<span class="code-line"><span class="code-comment"> */</span></span>
+<span class="code-line"><span class="code-keyword">export declare function</span> <span class="code-function">upload</span>(data: Uint8Array): AsyncIterable&lt;UploadEvent&gt;</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">把流转中的所有消息定义为纯数据判别联合 <code>UploadEvent</code>，天然支持 JSON 序列化传输。</p>
+              <p class="tl"><code>'progress'</code> 分支携带已传字节数与可选总大小，全部字段只读防篡改。</p>
+              <p class="tl"><code>'done'</code> 分支代表收尾完成，精准交出最终生成的 <code>fileId</code>。</p>
+              <p class="tl">注释第一句锁死时序承诺：每个分块产出一个 <code>progress</code>，最后产出唯一一个 <code>done</code>。</p>
+              <p class="tl">注释第二句锁死异常与取消契约：上传失败会让下一次读取抛出拒绝；调用方提前跳出循环即自动取消上传！</p>
+              <p class="tl">函数参数里只留纯数据 <code>Uint8Array</code>，调用方自己的界面逻辑异常永远留在调用方循环体内。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看防御式模式文档 <code>docs/defensive-patterns/general.md</code> 中的「可选参数双向声明与单一事实表达」代码——绝不用满屏的 <code>a?.b?.c ?? fallback</code> 掩盖语义：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/defensive-patterns/general.md · L56–L62</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-keyword">interface</span> <span class="code-function">ResolveInput</span> { <span class="code-property">options</span>?: <span class="code-keyword">readonly</span> <span class="code-keyword">string</span>[] }</span>
+<span class="code-line"><span class="code-keyword">type</span> <span class="code-function">Resolution</span> = { <span class="code-property">kind</span>: <span class="code-string">'unknown'</span> } | { <span class="code-property">kind</span>: <span class="code-string">'value'</span>; <span class="code-property">value</span>: <span class="code-keyword">string</span> }</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">resolve</span>(input: ResolveInput): Resolution {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (input.options === <span class="code-keyword">undefined</span>) <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'unknown'</span> }</span>
+<span class="code-line">  <span class="code-keyword">return</span> { <span class="code-property">kind</span>: <span class="code-string">'value'</span>, <span class="code-property">value</span>: input.options.<span class="code-function">join</span>(<span class="code-string">','</span>) }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">声明带有可选字段 <code>options?</code> 的输入结构。</p>
+              <p class="tl">用显式判别联合 <code>Resolution</code> 把「尚未确定（<code>'unknown'</code>）」和「确切结果值（<code>'value'</code>）」彻底分开，绝不混用一个含糊的 <code>null</code>。</p>
+              <p class="tl">当 <code>options</code> 缺省时，正面返回明确的 <code>{ kind: 'unknown' }</code> 分支，调用方看一眼返回值就能精准区分「未配置」与「配置了空数组 <code>[]</code> 拼出空串」。</p>
+              <p class="tl">当 <code>options</code> 存在时，确定性地拼接字符串返回，零猜测、零隐式兜底。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：把模糊套话换成精确工程语言</h2>
+        <p>
+          DeepSeek Harness 在 <code>AGENTS.md</code> 与 <code>dsh-prose-standard</code> 中立下了一条极具辨识度的写作纪律：每当你想下笔写 <code>shape</code>、<code>boundary</code> 或 <code>surface</code> 这类万能抽象词时，先停下来问自己——能不能直接写出那个确切的技术名词？
+        </p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <span class="badge-code">response fields（响应字段）</span>
+            <span class="badge-desc">取代含糊的 <code>response shape</code>：直接指明接口返回对象里包含哪些字段。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">JSON validation（JSON 校验）</span>
+            <span class="badge-desc">取代含糊的 <code>validation boundary</code>：直接说明此处执行外部 JSON 输入解析校验。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">ESM exports（ESM 导出项）</span>
+            <span class="badge-desc">取代含糊的 <code>module shape</code>：直接点明模块向外暴露的具名或默认导出成员。</span>
+          </div>
+          <div class="badge-item">
+            <span class="badge-code">process / wire boundary（进程与电线边界）</span>
+            <span class="badge-desc">保留真正的物理隔离边界用法：跨越操作系统子进程、网络套接字或安全沙盒时名副其实。</span>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">对指挥 AI 写代码的直接启发</strong>
+            <p>给大模型下达开发需求时，同样要遵循「一值一事、双向说清」：明确告诉它缺省参数返回什么、超时与退出码如何分开字段汇报、流式结果用 <code>AsyncIterable</code> 产出。你的需求契约越精确，AI 自由发挥写出防御性垃圾兜底代码的概率就越低。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p100">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="超时（timedOut）与退出码（exitCode）是两个彼此独立的正交事实：进程完全可能在超时收到信号后自行清理并以退出码 0 退出。把 timedOut、signal、exitCode 作为平级独立字段返回，调用方才不会把被腰斩的任务误判为圆满成功。"
+               data-explanation-wrong="回想防御式模式中的「正交结果独立汇报」：子进程捕获超时终止信号后仍可能自行 exit(0)。如果只在 exitCode !== 0 的分支里汇报超时，调用方看到 exitCode 为 0 就会把半途而废的任务当成完整成功！">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 正交结果数据结构设计</span>
+              <p>你正在封装子进程命令执行器的返回结果类型。测试发现：某些脚本在超时收到终止信号后，会捕获信号并调用 <code>process.exit(0)</code> 退出。</p>
+            </div>
+            <h3 class="quiz-question">怎样设计返回结果结构，才能防止调用方把「超时被腰斩的命令」误判为正常跑完？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只在 <code>exitCode !== 0</code> 的错误分支对象里附带 <code>timedOut</code> 字段，退出码为 0 时一律视为完全成功</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>遇到超时或无输出都统一返回 <code>null</code>，让上层调用方自己猜发生了什么</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>将 <code>timedOut</code>、<code>signal</code> 与 <code>exitCode</code> 作为平级独立字段同时暴露，不把任何一个事实藏在另一个条件的分支里</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-b"
+               data-explanation-right="日志检索结果天然是一串按序到达的数据项，且需要支持跨进程 @Remote 暴露与中途停止读取；返回 AsyncIterable<LogMatch> 既满足纯数据可序列化要求，又让异常和取消权稳稳留在调用方循环内。"
+               data-explanation-wrong="往公共服务方法里塞 onMatch / onError 回调函数直接违反了准则 G.2：函数无法跨进程序列化为 @Remote 接口，且回调抛错与取消生命周期难以界定。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 公共服务接口评审（准则 G.2）</span>
+              <p>同事提交了一个跨工作区搜索日志的新服务方法：<code>searchLogs(query: string, onMatch: (hit: LogMatch) =&gt; void): Promise&lt;number&gt;</code>，并计划下周将它暴露给网页端远程调用。</p>
+            </div>
+            <h3 class="quiz-question">在代码评审中，你应该给出哪条修改方案？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>再加一个 <code>onError?: (err: Error) =&gt; void</code> 回调参数凑成一对直接合入</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>移除 <code>onMatch</code> 回调参数，改为返回 <code>AsyncIterable&lt;LogSearchEvent&gt;</code>，由调用方按序迭代并在跳出循环时自动终止检索</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 <code>onMatch</code> 函数用 <code>fn.toString()</code> 转成代码字符串发过网络去动态执行</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p100')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p100')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 100 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p099.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 099 讲</span>
+        <span class="tb-pager-title">事件驱动生命周期 vs 轮询泥潭（准则 B.1 &amp; B.2）</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p101.html">
+        <span class="tb-pager-dir">下一讲 · 第 101 讲 →</span>
+        <span class="tb-pager-title">并发、取消与销毁顺序防御模式：根治竞态条件与早产释放惨案</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第六卷 · 第 17 章 · 第 100 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>

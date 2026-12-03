@@ -1,0 +1,308 @@
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：天文台唯一的原子钟母钟与全楼自动同步的子钟表盘</h2>
+        <p>
+          你一定见过这类让人抓狂的软件灵异故障：顶部状态栏显示「任务已完成」，聊天框底部却还在转圈，一按刷新又退回了半小时前的进度。病根往往只有一个——系统里同时维护了两份可变状态，只要存两份账，迟早有一天对不上账。
+        </p>
+        <p>
+          DeepSeek Harness 用国家授时天文台的架构根治了这一顽疾：地底恒温舱里只放唯一一台<span class="term" data-definition="单一事实来源（Single Source of Truth, 简称 SSOT）指每一项业务事实在全系统中只保存在唯一的一处权威存储中，其余所有展示状态全部从该权威源单向派生。">单一事实来源（SSOT）</span>母钟——即只追加写入的会话事件日志；整栋大楼走廊里的几十块子钟表盘，全部是<span class="term" data-definition="纯投影（Pure Projection）指不持有独立修改入口、完全通过确定性纯函数将事件序列折叠（Fold）为当前状态与界面视图的只读派生机制。">纯投影（Pure Projection）</span>视图，谁也不许私自伸手拨表针。
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">⏱️</div>
+            <h4 class="pattern-title">原子钟母钟：事件溯源账本</h4>
+            <p class="pattern-desc">采用<span class="term" data-definition="事件溯源（Event Sourcing）指系统不直接覆盖数据库里的旧字段，每次变化都追加一条不可篡改的事件记录；任意时刻的完整状态都可由重放事件序列精确还原。">事件溯源（Event Sourcing）</span>：无论是模型选型变更、收件箱排队还是计划模式切换，统统追加写入 <code>SessionEvent</code> 日志。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🧮</div>
+            <h4 class="pattern-title">同步电缆：纯函数折叠驱动</h4>
+            <p class="pattern-desc">各业务插件向 <code>ctx.sessionProjections</code> 注册同步纯函数 <code>apply(state, event)</code>；每落盘一条新事件，框架主动往前推进一步状态。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-success-light)">📦</div>
+            <h4 class="pattern-title">全值事件法则（Whole-Value Rule）</h4>
+            <p class="pattern-desc">遵循<span class="term" data-definition="全值事件法则（Whole-Value Event Rule）指承载状态的会话事件必须记录变更后的完整状态对象，省去零碎差量拼接，保证单步折叠计算极度廉价且每一份输出值完全自解释。">全值事件法则</span>：承载状态的日志事件必须记录变更后的<strong>完整新值</strong>，杜绝零碎差量补丁，让每一次折叠计算极度廉价且自解释。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">⚖️</div>
+          <div class="callout-content">
+            <strong class="callout-title">双向铁律：模型可见 ⟺ 必入日志（Model-Visible ⟺ Logged）</strong>
+            <p>凡是发给大模型看的任何上下文信息，必须 100% 能从会话日志中一模一样地重建出来；凡是客户端界面展示的会话衍生数据，必须 100% 经由注册的投影单元读取。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：从母钟滴答一响到前端表盘无闪烁刷新</h2>
+        <p>
+          当智能体切换进「规划模式（Plan Mode）」时，系统是如何做到既零延迟更新前端徽章、又在断电重启后丝毫不差的？点击「下一步」追踪这趟单向水流：
+        </p>
+
+        <div class="flow-animation animate-in" data-steps='[
+          {"highlight":"flow-p095-log","label":"1. 业务动作向 ctx.sessions 追加一条不可变的 plan/mode 会话事件，母钟刻度前进一格"},
+          {"highlight":"flow-p095-reg","label":"2. SessionProjectionRegistry 监听到已提交事件，立即同步驱动所有已注册的投影单元","packet":true,"from":"p095-log","to":"p095-reg"},
+          {"highlight":"flow-p095-fold","label":"3. plan 单元执行纯函数 apply(state, event) 算出新状态；无关单元原样返回旧引用（Object.is 短路零开销）","packet":true,"from":"p095-reg","to":"p095-fold"},
+          {"highlight":"flow-p095-cache","label":"4. 水位线状态在回合并节点写入持久化投影缓存（SessionProjectionCache），免去下次列表冷读全量日志","packet":true,"from":"p095-fold","to":"p095-cache"},
+          {"highlight":"flow-p095-ui","label":"5. wire.view(state) 通过 Zod 校验后推送到浏览器，React 组件通过 useProjection 读取最新徽章！","packet":true,"from":"p095-fold","to":"p095-ui"}
+        ]'>
+          <div class="flow-actors">
+            <div class="flow-actor" id="flow-p095-log">
+              <div class="flow-actor-icon">📜</div>
+              <span>唯一母钟账本<br>(Session Log)</span>
+            </div>
+            <div class="flow-actor" id="flow-p095-reg">
+              <div class="flow-actor-icon">⚡</div>
+              <span>主动投影驱动器<br>(Projections)</span>
+            </div>
+            <div class="flow-actor" id="flow-p095-fold">
+              <div class="flow-actor-icon">🔄</div>
+              <span>同步纯折叠函数<br>(init + apply)</span>
+            </div>
+            <div class="flow-actor" id="flow-p095-cache">
+              <div class="flow-actor-icon">💾</div>
+              <span>水位线检查点<br>(ProjectionCache)</span>
+            </div>
+            <div class="flow-actor" id="flow-p095-ui">
+              <div class="flow-actor-icon">🖥️</div>
+              <span>前端子钟表盘<br>(useProjection)</span>
+            </div>
+          </div>
+          <div class="flow-packet"></div>
+          <div class="flow-step-label">点击「下一步」观察单一事实来源如何单向驱动全链路</div>
+          <div class="flow-controls">
+            <button type="button" class="btn btn-primary flow-next-btn">下一步</button>
+            <button type="button" class="btn flow-reset-btn">重置演示</button>
+            <span class="flow-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          为什么 DSH 防御式规范严禁前端组件自己发 HTTP 请求去查会话状态？点开下方群聊，听听架构评审现场的交锋：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p095">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="ui" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">端</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">偷懒的前端组件（PlanChip）</span>
+                <p>我直接在 <code>useEffect</code> 里调一个 <code>fetchSessionPlan(id)</code> 接口把状态存进本地 <code>useState</code> 吧，写起来多省事！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="proj" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">投</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">SessionProjectionRegistry（投影驱动器）</span>
+                <p>立刻打住！你一旦自己拉取一份拷贝，系统里就同时存在「拉取副本」与「流式推送值」两条读取路径。网络稍微乱序，界面就会显示母钟早已推翻的过期状态！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="cache" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">缓</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">SessionProjectionCache（投影缓存）</span>
+                <p>而且遇到未打开的历史会话列表时，查我的快照要是没命中，必须返回显式的 <code>{ kind: 'unknown' }</code> 状态，严禁在 <code>else</code> 分支里偷偷全量冷读几百兆的原始日志拖垮主线程！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="ui" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-4)">端</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-4)">顿悟的前端组件（PlanChip）</span>
+                <p>明白了！我删掉本地 <code>useState</code> 和 <code>useEffect</code>，只在渲染位置老老实实调用 <code>useProjection('plan')</code> 读取唯一权威发布值。</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p095-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：纯转移函数与单路径渲染契约</h2>
+        <p>
+          打开 <code>packages/session/session-projection/src/index.ts</code>，看投影单元接口 <code>ProjectionDefinition</code> 是如何用类型与注释锁死纯函数契约的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/session/session-projection/src/index.ts · L94–L103</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">  <span class="code-function">init</span>(header: SessionHeader, inheritedEventCount: SessionLogOffset): NoInfer&lt;S&gt;</span>
+<span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line"><span class="code-comment">   * Pure transition: previous state + one committed event → next state. A</span></span>
+<span class="code-line"><span class="code-comment">   * unit uninterested in an event MUST return the same state reference — an</span></span>
+<span class="code-line"><span class="code-comment">   * unchanged reference (`Object.is`) produces zero downstream work.</span></span>
+<span class="code-line"><span class="code-comment">   * @param state - the state covering all prior events.</span></span>
+<span class="code-line"><span class="code-comment">   * @param event - the next committed session event.</span></span>
+<span class="code-line"><span class="code-comment">   * @returns the next state (same reference when the event is not the unit's).</span></span>
+<span class="code-line"><span class="code-comment">   */</span></span>
+<span class="code-line">  <span class="code-function">apply</span>(state: NoInfer&lt;S&gt;, event: SessionEvent): NoInfer&lt;S&gt;</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl"><code>init</code>：给定空白日志的不可变会话头与分叉继承长度，生成确定性的零号初始状态（同步返回，禁止异步撕裂一致性切面）。</p>
+              <p class="tl">注释点明核心数学模型：<strong>纯状态转移</strong> = 上一时刻状态 + 一条已落盘事件 → 下一时刻状态。</p>
+              <p class="tl">性能关键契约：如果当前事件与本业务无关，<strong>必须原封不动返回旧的 <code>state</code> 对象引用</strong>！</p>
+              <p class="tl">底层驱动器使用 <span class="term" data-definition="Object.is 引用判等是 JavaScript 极速比较两个变量是否指向同一块内存对象的原生操作；引用未变说明状态零改动，可直接跳过序列化和网络广播。">Object.is 引用判等</span>：只要引用没变，后续视图转换、Schema 校验与网络推送直接产生<strong>零开销</strong>。</p>
+              <p class="tl"><code>NoInfer&lt;S&gt;</code> 让 TypeScript 严格以 <code>stateSchema</code> 声明的类型为准，防止手写函数返回值意外拓宽状态类型。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          再看防御式规范 <code>docs/defensive-patterns/conversation-and-session.md</code> 中给出的合规标准范本——服务端注册计算单元与客户端单路径读取浑然一体：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 docs/defensive-patterns/conversation-and-session.md · L20–L33</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">// The client reads the published value; it never fetches Session data itself.</span></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">PlanChip</span>({ useProjection }: PlanChipProps) {</span>
+<span class="code-line">  <span class="code-keyword">const</span> plan = <span class="code-function">useProjection</span>(<span class="code-string">'plan'</span>)</span>
+<span class="code-line">  <span class="code-keyword">return</span> plan === <span class="code-keyword">undefined</span> ? <span class="code-keyword">null</span> : &lt;Chip label={plan.label} /&gt;</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">// The computation is a registered unit; the registry drives it and publishes changes.</span></span>
+<span class="code-line"><span class="code-keyword">const</span> planDefinition: ProjectionDefinition&lt;<span class="code-string">'plan'</span>, <span class="code-keyword">typeof</span> emptyPlan&gt; = {</span>
+<span class="code-line">  <span class="code-property">key</span>: <span class="code-string">'plan'</span>,</span>
+<span class="code-line">  <span class="code-property">stateVersion</span>: <span class="code-number">1</span>,</span>
+<span class="code-line">  <span class="code-property">init</span>: () =&gt; emptyPlan,</span>
+<span class="code-line">  <span class="code-property">apply</span>: (state, event) =&gt; <span class="code-function">foldPlan</span>(state, event),</span>
+<span class="code-line">  <span class="code-property">wire</span>: { <span class="code-property">viewSchema</span>: planSchema, <span class="code-property">view</span>: planView },</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">前端组件 <code>PlanChip</code> 只有短短三行：不发请求、不建本地副本，直接读取 <code>useProjection('plan')</code> 发布的权威值。</p>
+              <p class="tl">服务端定义 <code>planDefinition</code>：声明唯一键名 <code>'plan'</code> 与持久化检查点版本号 <code>stateVersion: 1</code>。</p>
+              <p class="tl"><code>init</code> 提供空会话起点，<code>apply</code> 把纯业务折叠逻辑委托给无副作用函数 <code>foldPlan</code>。</p>
+              <p class="tl"><code>wire</code> 同时声明导出给客户端的裁剪函数 <code>planView</code> 与出境安检器 <code>planSchema</code>，宿主内部隐私字段永远不会意外漏到前端。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念升华与实战检验：连内存释放都只认唯一标尺</h2>
+        <p>
+          「单一事实来源」在 DSH 中不仅管业务数据，还管会话对象的生死回收与内存防泄漏。看看下面这两条从真实线上教训凝练出来的硬核护栏：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🎫</div>
+            <div>
+              <strong>显式引用计数回收（<code>refCount == 0 &amp;&amp; inflight == 0</code>）</strong>
+              <p>严禁搞全局模块变量 <code>let currentSessionId</code> 或按枚举业务状态来猜测谁空闲！客户端必须通过 <code>sessions.retain(id)</code> 持有显式<span class="term" data-definition="会话引用句柄（SessionReference）是调用方借用活跃会话时领取的实名凭证；用完调用 release() 归还，当引用计数与在途任务双双归零时，宿主即可安全回收内存。">会话引用句柄（SessionReference）</span>，归零即安全释放。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">✂️</div>
+            <div>
+              <strong>截断长字符串必做物理深拷贝（防 V8 驻留泄漏）</strong>
+              <p>为规避 <span class="term" data-definition="切片字符串驻留陷阱（V8 Sliced-String Retention）指 V8 引擎对 13 字符以上的截取子串默认共享母字符串底层内存；长期保存摘要前必须显式拷贝独立缓冲区，否则几十兆原始大文本将一直驻留内存无法回收。">切片字符串驻留陷阱</span>，从 16MB 大文件文本里截取 200 字符存入会话日志前，必须用 <code>Buffer.from(text, 'utf16le').toString('utf16le')</code> 切断母串引用。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p095">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-b"
+               data-explanation-right="遵循唯一母钟与纯投影原则，新提示信息若对模型可见则写入 SessionEvent 日志；前端徽章统一通过向 ctx.sessionProjections 注册纯同步投影单元并在渲染处调用 useProjection 读取，实现崩溃可恢复、回放全一致。"
+               data-explanation-wrong="如果直接建一个内存 Map 存开关并通过私有接口让前端轮询，一旦进程重启或会话分叉（Fork），内存 Map 瞬间丢失，且前端轮询状态极易与真实会话日志脱节。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 会话新状态设计</span>
+              <p>你要为智能体开发一个「代码只读审查模式」开关：开启后不仅大模型每一轮都会收到只读约束提示，Web 聊天框顶栏还要实时亮起一枚「只读保护中」绿色盾牌徽章，且重启软件后打开历史会话仍需保持原状态。</p>
+            </div>
+            <h3 class="quiz-question">完全符合「单一事实来源」哲学的实现路径是哪一条？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在服务端建一个全局 <code>Map&lt;SessionId, boolean&gt;</code>，前端每隔 2 秒发请求轮询这个 Map</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>切换时向会话账本追加一条承载完整新状态的 <code>SessionEvent</code>，注册纯同步 <code>ProjectionDefinition</code> 折叠该状态，前端用 <code>useProjection</code> 渲染盾牌</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>只把开关状态存在浏览器的 <code>localStorage</code> 里，换台电脑打开就丢失</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="投影驱动器在每次事件推进后用 Object.is 比较前后状态引用；每次都新建 {...state} 会迫使每次普通文本流或工具事件都触发无谓的视图计算、Schema 校验与网络推送，白白烧掉大量 CPU。"
+               data-explanation-wrong="再看一眼 ProjectionDefinition.apply 的源码注释：A unit uninterested in an event MUST return the same state reference — an unchanged reference (Object.is) produces zero downstream work。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 投影性能排障</span>
+              <p>某同事写了一个统计会话待办事项的投影函数：<code>apply(state, event) { if (event.type !== 'todo/updated') return { ...state }; ... }</code>。上线后发现每当其他无关工具输出日志时，待办视图都在疯狂重新校验和广播。</p>
+            </div>
+            <h3 class="quiz-question">引发这场性能雪崩的罪魁祸首是什么？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>遇到无关事件时写了 <code>return { ...state }</code> 创建了新对象引用，破坏了 <code>Object.is</code> 引用相等性零开销短路机制，应直接写 <code>return state</code></span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 <code>apply</code> 函数没有加上 <code>async</code> 关键字变成异步函数</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为待办事项的数组长度超过了 3 条</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p095')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p095')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>

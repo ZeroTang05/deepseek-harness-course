@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第 030 讲：步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码 — DeepSeek Harness 深度交互式架构教材</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400;1,9..40,500&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="../assets/textbook.css">
+  <style>
+    :root {
+      --color-accent:       #2A7B9B;
+      --color-accent-hover: #1F6280;
+      --color-accent-light: #E4F2F7;
+      --color-accent-muted: #5A9DB8;
+    }
+  </style>
+  <script src="../assets/course-manifest.js" defer></script>
+  <script src="../assets/main.js" defer></script>
+  <script src="../assets/textbook.js" defer></script>
+</head>
+<body class="tb-has-sidebar" data-page-id="p030" data-base-path="..">
+  <aside class="tb-sidebar" id="tb-sidebar" aria-label="全书课程目录"></aside>
+  <div class="tb-backdrop" id="tb-backdrop"></div>
+
+  <nav class="nav" id="nav">
+    <div class="progress-bar" id="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="nav-inner">
+      <div class="tb-nav-left">
+        <button type="button" class="tb-sidebar-toggle" id="tb-sidebar-toggle" title="切换目录侧边栏 (快捷键 [)">☰</button>
+        <div class="tb-breadcrumbs">
+          <a href="../index.html">首页</a>
+          <span class="tb-crumb-sep">/</span>
+          <span class="tb-crumb-hide-sm">第二卷</span>
+          <span class="tb-crumb-sep tb-crumb-hide-sm">/</span>
+          <span class="tb-crumb-current">第 030 讲 · 步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码</span>
+        </div>
+      </div>
+      <div class="nav-dots" id="nav-dots" role="tablist">
+        <button class="nav-dot" data-target="sec-1" data-tooltip="一、概念与隐喻" role="tab" aria-label="第 1 节：一、概念与隐喻"></button>
+          <button class="nav-dot" data-target="sec-2" data-tooltip="二、数据流追踪" role="tab" aria-label="第 2 节：二、数据流追踪"></button>
+          <button class="nav-dot" data-target="sec-3" data-tooltip="三、核心源码精读" role="tab" aria-label="第 3 节：三、核心源码精读"></button>
+          <button class="nav-dot" data-target="sec-4" data-tooltip="四、设计理念与测验" role="tab" aria-label="第 4 节：四、设计理念与测验"></button>
+      </div>
+      <div class="tb-nav-right">
+        <button type="button" class="tb-search-trigger" data-open-search>
+          <span>🔍 搜索</span>
+          <span class="tb-kbd">⌘K</span>
+        </button>
+        <a class="tb-nav-link tb-crumb-hide-sm" href="../glossary.html">📖 术语表</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+<section class="module" id="sec-1" style="background: var(--color-bg)">
+  <div class="module-content">
+      <header class="module-header animate-in">
+        <div class="tb-lesson-meta">
+          <span class="tb-pill">第二卷 · 第 5 章</span>
+          <span class="tb-pill tb-pill-muted">📂 packages/core/agent-loop/src</span>
+            <span class="tb-pill tb-pill-muted">📂 docs/architecture.md</span>
+        </div>
+        <span class="module-number">030</span>
+        <h1 class="module-title">步前准入关卡 agent/pre-step：消息改写、拒绝与请求序列源码</h1>
+        <p class="module-subtitle">看监听器如何审查认领到的消息、触发 startsRequestSeries 开启新请求头或无步关闭空回合</p>
+        <div class="tb-metaphor-banner">
+          <span style="font-size:1.35rem">🧭</span>
+          <div><strong>本讲核心直觉隐喻：</strong>登机口检票员核验登机牌、升舱改签或劝返空行程旅客</div>
+        </div>
+      </header>
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一、概念直觉：登机口检票员核验登机牌、升舱改签或劝返空行程旅客</h2>
+        <p>
+          把智能体的一次模型调用想象成一架昂贵的洲际航班起飞。旅客们刚从候机大厅（<code>Inbox</code> 收件箱）走到廊桥登机口，此时飞机引擎尚未点火，一滴燃油（大模型 Token 额度）都还没烧，连飞行黑匣子里的「本航段起飞记录」<code>step/start</code> 也尚未落笔。
+        </p>
+        <p>
+          守在廊桥入口的检票长，就是步前准入关卡 <span class="term" data-definition="agent/pre-step 是主循环在认领收件箱消息、快照好工具与提示词之后，正式开启 step/start 之前触发的瀑布流事件；监听器可以放行、增删改写消息、标记开启新请求序列，或直接拒绝本步。"><code>agent/pre-step</code></span>。所有外围策略插件排成一条<span class="term" data-definition="瀑布流事件（Waterfall Event）是 Cordis 的链式拦截机制：每个监听器收到参数与 next() 函数，调用 await next() 即可交给下一位处理并拿到返回结果做二次加工；不调 next() 直接返回即可短路拦截。">瀑布流（Waterfall）</span>检票通道，对刚认领出来的消息批次做最终裁决：
+        </p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-accent-light)">✍️</div>
+            <h4 class="pattern-title">放行与附言改写（enter）</h4>
+            <p class="pattern-desc">检票员可以修饰、过滤或补充消息；队列最末端的默认兜底员还会自动对比并附上最新的<span class="term" data-definition="运行时上下文（Runtime Context）指当前工作目录、活跃状态等随环境变化的会话事实，以 &lt;system-reminder&gt; 用户消息形式按需追加在对话末尾，避免改动前文破坏缓存。">运行时上下文（Runtime Context）</span>提醒单。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-info-light)">🏷️</div>
+            <h4 class="pattern-title">盖章开启新航段（startsRequestSeries）</h4>
+            <p class="pattern-desc">当压缩插件或目标管理插件改变了历史结构时，可在放行决定上盖一枚 <code>startsRequestSeries: true</code> 印章，通知底座稍后写入全新的<span class="term" data-definition="请求头锚点（request/header）是记录在会话日志中的模型调用信封快照（含模型参数、工具定义列表与开启原因），用于精确还原每一次模型请求的完整契约。">请求头锚点（request/header）</span>。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top-color: var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-error-light)">🚧</div>
+            <h4 class="pattern-title">劝返拦截与空舱停飞（reject / 空回合）</h4>
+            <p class="pattern-desc">若返回 <code>reject</code>，回合以 <code>blocked</code> 结束；若首步消息被撤空导致无人登机，回合直接以 <code>completed</code> 无步关闭——两种情况都零成本省下模型调用！</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么「先检票、后开步」如此关键？</strong>
+            <p>因为在 <code>step/start</code> 写入之前拦截或取消，新系统提示词与用户消息都尚未提交进对话历史，已认领的消息也能原封不动退回队首等待下一次唤醒，会话账本保持绝对干净。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">二、数据流追踪：登机口群聊剧场与四区准入架构图</h2>
+        <p>
+          当一轮新对话开启时，收件箱、提示词装配器、外围监听器与主循环是怎样在几毫秒内完成配合的？点击下方群聊剧场的「下一条对话」，旁听它们在廊桥口的现场调度：
+        </p>
+
+        <div class="chat-window animate-in" id="chat-p030">
+          <div class="chat-messages">
+            <div class="chat-message" data-sender="inbox" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-2)">箱</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-2)">ReactLoopInbox（收件箱）</span>
+                <p>第 1 回合 <code>turn/start</code> 已登记！我把积压的所有 <code>next-step</code> 插话外加 1 条 <code>next-turn</code> 用户提问打包认领（<code>claim</code>）给你啦。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ReactLoopAgent（主循环机长）</span>
+                <p>收到！我先锁定本步的 <code>modelSelection</code>（模型路由）和 <code>ToolStep</code>（可见工具快照），请系统提示词服务组装好说明书，现在送交 <code>agent/pre-step</code> 检票通道！</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="guard" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-5)">卫</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-5)">Pre-Step Listener（外围准入插件）</span>
+                <p>我检查了这批消息，合规放行！我先调 <code>const res = await next()</code> 拿到下游结果，再用 <code>{ ...res, messages }</code> 返回，绝不弄丢别人盖的 <code>startsRequestSeries</code> 印章。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="fallback" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-3)">底</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-3)">Waterfall Fallback（末端兜底函数）</span>
+                <p>所有监听器都点头了！我对比发现工作目录刚切换过，顺手生成一条 <code>&lt;system-reminder&gt;</code> 运行时上下文拼在 <code>messages</code> 队尾，返回 <code>kind: 'enter'</code>。</p>
+              </div>
+            </div>
+            <div class="chat-message" data-sender="loop" style="display:none">
+              <div class="chat-avatar" style="background: var(--color-actor-1)">环</div>
+              <div class="chat-bubble">
+                <span class="chat-sender" style="color: var(--color-actor-1)">ReactLoopAgent（主循环机长）</span>
+                <p>检票通过且消息非空！现在正式落盘 <code>step/start</code>，提交系统提示词与用户消息，并按需记录 <code>request/header</code> 发往大模型！</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-typing" style="display:none">
+            <div class="chat-avatar" id="chat-p030-typing-avatar">?</div>
+            <div class="chat-typing-dots"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+          </div>
+          <div class="chat-controls">
+            <button type="button" class="btn btn-primary chat-next-btn">下一条对话</button>
+            <button type="button" class="btn chat-all-btn">自动播放全部</button>
+            <button type="button" class="btn chat-reset-btn">重播</button>
+            <span class="chat-progress"></span>
+          </div>
+        </div>
+
+        <p>
+          点击下方架构图中的任意模块，查看该节点在步前准入与请求序列生成中的精确职责与分支走向：
+        </p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone">
+            <div class="arch-zone-label">STAGE A · 步前冻结与瀑布流检票（step/start 落盘前）</div>
+            <div class="arch-component active" data-desc="【1. 认领与三件套快照】调用 inbox.claim() 取出待处理消息，同时固定本步及重试期间不变的 modelSelection（提供商与模型）、ToolStep（可用工具快照）与 PromptAssembly（系统提示词装配体）。">
+              <span class="arch-icon">📸</span>
+              <strong>1. 认领与快照捕获</strong>
+            </div>
+            <div class="arch-component" data-desc="【2. agent/pre-step 瀑布流】监听器链依次运行：既可只读观察（如 repeat-tool-reminder 发现用户插话重置计数），也可改写 messages、附加 startsRequestSeries: true，或直接返回 { kind: 'reject' } 拦截。">
+              <span class="arch-icon">🛂</span>
+              <strong>2. agent/pre-step 检票链</strong>
+            </div>
+            <div class="arch-component" data-desc="【3. 无步闭合旁路】若裁决为 reject，回合记为 blocked 并结束；若处于第 0 步（首步）但 messages 为空数组（例如唤醒消息刚被用户撤回），回合直接记为 completed 闭合，不产生 step/start，也不请求大模型。">
+              <span class="arch-icon">↩️</span>
+              <strong>3. 无步闭合旁路</strong>
+            </div>
+          </div>
+          <div class="arch-zone" style="margin-bottom: 0">
+            <div class="arch-zone-label">STAGE B · 正式开步与请求序列锚定（step/start 落盘后）</div>
+            <div class="arch-component" data-desc="【4. 延迟提交历史】通过检票并写入 step/start、跑完 prepareCall() 之后，首次尝试才将 system/message 更新与准入的 user/message 批次真正追加进 Session 账本；此前若取消则零污染退出。">
+              <span class="arch-icon">📝</span>
+              <strong>4. 准入消息落盘</strong>
+            </div>
+            <div class="arch-component" data-desc="【5. request/header 序列判定】buildRequest 综合判断：首次请求记 initial、恢复记 resume、配置或工具变更记 change；若信封未变但 pre-step 声明了 startsRequestSeries（或历史表面代数 contentGeneration 发生替换），则专门追加一条 reason: 'series' 的新请求头！">
+              <span class="arch-icon">🔖</span>
+              <strong>5. request/header 序列锚点</strong>
+            </div>
+          </div>
+          <div class="arch-description">【1. 认领与三件套快照】调用 inbox.claim() 取出待处理消息，同时固定本步及重试期间不变的 modelSelection（提供商与模型）、ToolStep（可用工具快照）与 PromptAssembly（系统提示词装配体）。</div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-3" style="background: var(--color-bg)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">三、深入真实源码：逐行拆解 preStep、空回合关闭与请求序列头</h2>
+        <p>
+          我们先打开 <code>packages/core/agent-loop/src/agent.ts</code> 查看 <code>preStep()</code> 的下半段——看主循环如何驱动 <code>agent/pre-step</code> 瀑布流，并在默认终点把运行时环境快照丝滑拼入消息列表：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L297–L310</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">const</span> decision = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-property">dispatch</span>.<span class="code-function">waterfall</span>(</span>
+<span class="code-line">      <span class="code-string">'agent/pre-step'</span>, { <span class="code-property">messages</span>: claimed, ...position, signal, <span class="code-property">modelSelection</span>: selection },</span>
+<span class="code-line">      (): Promise&lt;PreStepDecision&gt; =&gt; {</span>
+<span class="code-line">        <span class="code-keyword">const</span> sections = <span class="code-function">renderContextSections</span>(assembly)</span>
+<span class="code-line">        <span class="code-keyword">const</span> context = <span class="code-keyword">this</span>.<span class="code-property">runtimeContext</span>.<span class="code-function">project</span>(sections)</span>
+<span class="code-line">        <span class="code-keyword">return</span> Promise.<span class="code-function">resolve</span>&lt;PreStepDecision&gt;({</span>
+<span class="code-line">          <span class="code-property">kind</span>: <span class="code-string">'enter'</span>,</span>
+<span class="code-line">          <span class="code-property">messages</span>: context === <span class="code-keyword">undefined</span> ? claimed : [...claimed, context],</span>
+<span class="code-line">        })</span>
+<span class="code-line">      },</span>
+<span class="code-line">    )</span>
+<span class="code-line">    signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">    <span class="code-keyword">if</span> (decision.<span class="code-property">kind</span> === <span class="code-string">'reject'</span>) <span class="code-keyword">return</span> decision</span>
+<span class="code-line">    <span class="code-keyword">return</span> { ...decision, assembly, selection, toolStep }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">发起 <code>agent/pre-step</code> 瀑布流，把刚认领的 <code>claimed</code> 消息、当前回合/步号、取消信号以及锁定的模型路由一并交给监听器链。</p>
+              <p class="tl">传入第三个参数作为瀑布流最底层的默认函数：当所有外围监听器都调用了 <code>next()</code> 后就会抵达这里。</p>
+              <p class="tl">提取本次装配收集到的环境片段，交由 <code>runtimeContext.project()</code> 比对是否与上一版已提交的快照有变化（无变化则返回 <code>undefined</code> 省流量）。</p>
+              <p class="tl">构造默认的 <code>enter</code> 放行裁决：若有新增环境快照，就追加在 <code>claimed</code> 数组末尾。</p>
+              <p class="tl">监听器链执行完后立即用 <code>throwIfAborted()</code> 检查期间是否被取消。</p>
+              <p class="tl">若被某个监听器裁定为 <code>'reject'</code> 则原样返回；若放行，则用展开运算符 <code>...decision</code> 完整保留 <code>messages</code> 与可选的 <code>startsRequestSeries</code> 标记，并打包上本步锁定的三件套。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          拿到 <code>preStep</code> 的裁决后，<code>turn()</code> 循环是怎样处理「拒绝」与「空回合」的？再看紧接着的 14 行真实源码：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L334–L347</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">        <span class="code-keyword">const</span> decision = <span class="code-keyword">await</span> <span class="code-keyword">this</span>.<span class="code-function">preStep</span>(target, { turn, step })</span>
+<span class="code-line">        <span class="code-keyword">if</span> (decision.<span class="code-property">kind</span> === <span class="code-string">'reject'</span>) {</span>
+<span class="code-line">          turnEnds = { <span class="code-property">kind</span>: <span class="code-string">'blocked'</span> }</span>
+<span class="code-line">          <span class="code-keyword">return</span> <span class="code-keyword">false</span></span>
+<span class="code-line">        }</span>
+<span class="code-line">        <span class="code-keyword">if</span> (turnEnds &amp;&amp; decision.<span class="code-property">messages</span>.<span class="code-property">length</span> === <span class="code-number">0</span>) <span class="code-keyword">break</span></span>
+<span class="code-line">        <span class="code-comment">// A removed waking message or an enter decision rewritten to empty</span></span>
+<span class="code-line">        <span class="code-comment">// still owns the initial turn boundary, but it spends no model call.</span></span>
+<span class="code-line">        <span class="code-keyword">if</span> (phase.<span class="code-property">step</span> === <span class="code-number">0</span> &amp;&amp; decision.<span class="code-property">messages</span>.<span class="code-property">length</span> === <span class="code-number">0</span>) {</span>
+<span class="code-line">          turnEnds = { <span class="code-property">kind</span>: <span class="code-string">'completed'</span> }</span>
+<span class="code-line">          <span class="code-keyword">return</span> <span class="code-keyword">false</span></span>
+<span class="code-line">        }</span>
+<span class="code-line">        signal.<span class="code-function">throwIfAborted</span>()</span>
+<span class="code-line">        <span class="code-keyword">this</span>.<span class="code-property">session</span>.<span class="code-function">append</span>(<span class="code-string">'step/start'</span>, { turn, step })</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">调用 <code>preStep</code> 请求第 <code>step</code> 步的登机许可（首步 <code>target</code> 为 <code>'next-turn'</code>，续步为 <code>'next-step'</code>）。</p>
+              <p class="tl">分支一：遇到 <code>'reject'</code> 拒绝裁决，将回合结束原因设为 <code>{ kind: 'blocked' }</code> 并立刻退出（外层 <code>finally</code> 会自动补上匹配的 <code>turn/end</code>）。</p>
+              <p class="tl">分支二：上一模型步已经跑完（<code>turnEnds</code> 非空），且收件箱里没有新的 <code>next-step</code> 插话，正常跳出步循环准备收尾。</p>
+              <p class="tl">分支三（精妙边界）：处于本轮第 0 步（尚未跑过任何步骤），但唤醒消息已被撤回或被监听器清空——直接标为 <code>completed</code> 关闭空回合，省掉一次无意义的 API 请求！</p>
+              <p class="tl">只有顺利闯过以上三道筛查且未被中断，主循环才正式向会话日志写入 <code>step/start</code> 开启真实步骤。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>
+          最后看一眼 <code>buildRequest()</code> 中这 9 行短小精悍的判定逻辑——它揭开了 <code>startsRequestSeries</code> 是如何落盘成<span class="term" data-definition="请求序列（Request Series）指共享同一连续上下文前缀的一组模型调用；当上下文压缩替换了历史节点或插件显式标记 startsRequestSeries 时，底座写入新的 request/header 划分新序列边界。">请求序列（Request Series）</span>锚点的：
+        </p>
+
+        <div class="tb-source-header animate-in">
+          <span class="tb-source-path">📄 packages/core/agent-loop/src/agent.ts · L664–L672</span>
+          <button type="button" class="tb-copy-btn">复制源码</button>
+        </div>
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">REAL SOURCE CODE</span>
+            <pre><code><span class="code-line">    } <span class="code-keyword">else if</span> (baseline === <span class="code-keyword">undefined</span> || !<span class="code-function">headerEquals</span>(baseline, header)) {</span>
+<span class="code-line">      headerSeq = <span class="code-keyword">this</span>.<span class="code-property">session</span>.<span class="code-function">append</span>(<span class="code-string">'request/header'</span>, {</span>
+<span class="code-line">        header,</span>
+<span class="code-line">        <span class="code-property">reason</span>: <span class="code-string">'change'</span>,</span>
+<span class="code-line">        ...startsSeries ? { <span class="code-property">startsSeries</span>: <span class="code-keyword">true</span> } : {},</span>
+<span class="code-line">      }).<span class="code-property">seq</span></span>
+<span class="code-line">    } <span class="code-keyword">else if</span> (startsSeries) {</span>
+<span class="code-line">      <span class="code-keyword">this</span>.<span class="code-property">session</span>.<span class="code-function">append</span>(<span class="code-string">'request/header'</span>, { header, <span class="code-property">reason</span>: <span class="code-string">'series'</span> })</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">逐行大白话精讲</span>
+            <div class="translation-lines">
+              <p class="tl">对比当前计算出的规范化信封 <code>header</code> 与会话里上一条基准信封 <code>baseline</code>（比对模型配置与工具定义）。</p>
+              <p class="tl">若配置或工具列表发生了实质改变，追加 <code>reason: 'change'</code> 的新请求头；若本步同时开启了新序列，一并附带 <code>startsSeries: true</code>。</p>
+              <p class="tl">即便模型参数与工具列表分毫不差，只要 <code>startsSeries</code> 为真（来自 <code>pre-step</code> 盖章或上下文压缩导致的表面代数变化），依然专门写入一条 <code>reason: 'series'</code> 的 <code>request/header</code>，为后续回放与观测划清界碑！</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="module" id="sec-4" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <div class="module-body">
+      <section class="screen animate-in">
+        <h2 class="screen-heading">四、设计理念扩展与实战检验：编写瀑布流监听器的黄金守则</h2>
+        <p>
+          在全插件化的 DeepSeek Harness 中，上下文压缩、目标驱动（Goal）、重复调用卫士等多个插件都会同时挂载到 <code>agent/pre-step</code> 上。想要多个插件和平共处、互不踩脚，必须遵守两条简洁的协作守则：
+        </p>
+
+        <div class="icon-rows animate-in">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-accent-light)">🔗</div>
+            <div>
+              <strong>加工消息时用对象展开保留兄弟字段（Preserve Sibling Fields）</strong>
+              <p>当你调用 <code>const decision = await next()</code> 拿到下游返回的 <code>enter</code> 对象并准备修改 <code>messages</code> 时，务必写成 <code>return { ...decision, messages: nextMessages }</code>，这样上游或下游插件设置的 <code>startsRequestSeries: true</code> 才会完好无损地传回主循环。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-info-light)">📬</div>
+            <div>
+              <strong>步前异常自动退件（Claim Return Before step/start）</strong>
+              <p>只要在 <code>step/start</code> 写入之前发生异常或保留队列的停止（Stop with <code>keepInbox</code>），<code>ReactLoopInbox</code> 的<span class="term" data-definition="认领退回（Claim Return）指当回合在 step/start 开启前因报错或保留队列取消而提前结束时，收件箱投影会自动把本步刚认领出来的消息按原顺序塞回 next-turn 队列头部，防止用户输入凭空丢失。">认领退回（Claim Return）</span>机制会在记录 <code>turn/end</code> 前把那批消息塞回 <code>next-turn</code> 队首，绝不吞掉用户辛苦敲下的长段指令。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🛠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">架构师心法：什么时候该用 agent/pre-step？</strong>
+            <p>凡是需要在「烧 Token 调模型之前」动态增补上下文、做回合准入审批、或者在开启新一段压缩后对话时打下请求序列锚点的需求，统统挂在 <code>agent/pre-step</code> 上，一行 <code>agent-loop</code> 源码都无需改动。</p>
+          </div>
+        </div>
+
+        <div class="quiz-container animate-in" id="quiz-p030">
+          <h3 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-5)">🎯 本讲实战演练（全部答对自动打卡）</h3>
+
+          <div class="quiz-question-block"
+               data-correct="q1-c"
+               data-explanation-right="在 Cordis 瀑布流中，下游监听器可能已经在返回的 enter 裁决上标记了 startsRequestSeries: true；直接手写 { kind: 'enter', messages: cleaned } 会把 startsRequestSeries 抹掉，导致压缩或分段后的新请求头丢失。使用 { ...decision, messages: cleaned } 才能无损透传所有扩展字段。"
+               data-explanation-wrong="仔细对比两种返回对象的字段差异：下游监听器返回的 PreStepDecision 除了 kind 和 messages，还可能携带 startsRequestSeries: true！如果重新手写字面量只保留两个字段，就会把别人辛苦打上的新序列印章弄丢。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 1 · 瀑布流插件协作排障</span>
+              <p>你在开发一个脱敏插件，监听 <code>agent/pre-step</code> 将消息里的密钥替换成星号。同事发现自从启用了你的插件后，另一个插件设置的 <code>startsRequestSeries: true</code> 标记总是莫名其妙失效，日志里再也没出现过 <code>reason: 'series'</code> 的 <code>request/header</code>。</p>
+            </div>
+            <h3 class="quiz-question">检查你的监听器代码，最可能是下面哪一种写法导致了这个问题，又该如何修正？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q1-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为你在监听器里调用了 await next()，应该删掉 next() 直接返回新数组</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>因为 agent/pre-step 根本不允许修改 messages 数组</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q1-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>你在拿到下游 decision 后写成了 return { kind: 'enter', messages: cleaned } 覆盖掉了附加属性；应改为 return { ...decision, messages: cleaned } 保留 startsRequestSeries</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="q2-a"
+               data-explanation-right="查看 turn() 源码 L342–L345：当 phase.step === 0 且 decision.messages.length === 0 时，主循环将 turnEnds 设为 { kind: 'completed' } 并直接返回 false，在 finally 中写入 turn/end，全程既不写 step/start 也不发起大模型请求。"
+               data-explanation-wrong="回看源码 L340 注释：A removed waking message or an enter decision rewritten to empty still owns the initial turn boundary, but it spends no model call。主循环会在 step/start 之前直接以 completed 关闭这个空回合，绝不浪费 API 调用。">
+            <div class="scenario-context">
+              <span class="scenario-label">实战情境 2 · 空消息唤醒边界推演</span>
+              <p>智能体原本处于空闲态，用户发送了一条排队消息触发了唤醒，但在主循环刚打开 <code>turn/start</code> 准备进入第 1 步前，<code>agent/pre-step</code> 监听器判断这是一条无需模型介入的纯噪音通知，将其改写成了空数组 <code>messages: []</code>（且当前没有运行时上下文变更）。</p>
+            </div>
+            <h3 class="quiz-question">接下来 <code>ReactLoopAgent</code> 会怎样处理这一回合？</h3>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option" data-value="q2-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不写入 step/start，也不向大模型发送任何请求，直接将回合结束原因标为 completed 并写入 turn/end 干净收尾</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>照常写入 step/start 并把空消息发给大模型，让大模型自己回复一句「请问有什么可以帮您」</span>
+              </button>
+              <button type="button" class="quiz-option" data-value="q2-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>直接抛出未捕获异常使整个智能体进程崩溃</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button type="button" class="quiz-check-btn" onclick="checkQuiz('quiz-p030')">核对答案</button>
+          <button type="button" class="quiz-reset-btn" onclick="resetQuiz('quiz-p030')">重新作答</button>
+        </div>
+      </section>
+    </div>
+  
+      <footer class="tb-lesson-footer">
+        <div class="tb-complete-bar">
+          <div>
+            <strong style="display:block;font-size:var(--text-base)">完成第 030 讲学习打卡</strong>
+            <span style="font-size:var(--text-xs);color:var(--color-text-secondary)">全部答对上方实战测验将自动打卡；也可手动标记掌握进度（支持 Alt + ← / → 快捷翻页）</span>
+          </div>
+          <button type="button" class="tb-complete-btn" id="tb-complete-btn">○ 标记本讲已学完掌握</button>
+        </div>
+        <div class="tb-pager-grid">
+          <a class="tb-pager-card prev" id="tb-prev-link" href="p029.html">
+        <span class="tb-pager-dir">← 上一讲 · 第 029 讲</span>
+        <span class="tb-pager-title">拆解 AgentLoop 生命周期：初始化回滚、创建门闩与优雅停机</span>
+      </a>
+          <a class="tb-pager-card next" id="tb-next-link" href="p031.html">
+        <span class="tb-pager-dir">下一讲 · 第 031 讲 →</span>
+        <span class="tb-pager-title">缺席补齐机制：步骤异常中断时如何补录缺失的 tool/result？</span>
+      </a>
+        </div>
+        <p class="tb-site-colophon">
+          DeepSeek Harness 深度交互式架构教材 · 第二卷 · 第 5 章 · 第 030 / 110 讲
+        </p>
+      </footer>
+  </div>
+</section>
+  </main>
+</body>
+</html>
